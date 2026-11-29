@@ -1,0 +1,1 @@
+document.querySelector('#reset').onclick=async()=>{const s=document.querySelector('#status');try{await window.AcantoAuth.api('/api/auth/reset-password',{token:new URLSearchParams(location.search).get('token'),newPassword:document.querySelector('#password').value});s.textContent='Senha atualizada.'}catch(e){s.textContent=e.message}};

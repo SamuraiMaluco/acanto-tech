@@ -1,0 +1,1 @@
+CREATE TABLE "ContentBlock" ("id" TEXT NOT NULL PRIMARY KEY,"payload" TEXT NOT NULL,"published" BOOLEAN NOT NULL DEFAULT false,"updatedAt" DATETIME NOT NULL);

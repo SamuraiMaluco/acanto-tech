@@ -1,0 +1,115 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "sqlite"
+  url = env("DATABASE_URL")
+}
+model User {
+  id String @id
+  name String
+  email String @unique
+  emailVerified Boolean @default(false)
+  image String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  sessions Session[]
+  accounts Account[]
+}
+model Session {
+  id String @id
+  expiresAt DateTime
+  token String @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  adminGrant AdminGrant?
+  @@index([userId])
+}
+model Account {
+  id String @id
+  accountId String
+  providerId String
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  accessToken String?
+  refreshToken String?
+  idToken String?
+  accessTokenExpiresAt DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope String?
+  password String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId])
+  @@unique([providerId,accountId])
+}
+model Verification {
+  id String @id
+  identifier String
+  value String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([identifier])
+}
+model Category {
+  id String @id
+  name String
+  type String
+  short String?
+  products Product[]
+}
+model Product {
+  id String @id
+  cat String
+  category Category @relation(fields:[cat],references:[id],onDelete:Restrict)
+  name String
+  cond String
+  priceCents Int
+  colors String
+  options String
+  specs String
+  lenses Int @default(2)
+  published Boolean @default(false)
+  available Boolean @default(true)
+  featured Boolean @default(false)
+  position Int @default(0)
+  updatedAt DateTime @updatedAt
+  @@index([published,position])
+}
+model Media {
+  id String @id
+  createdAt DateTime @default(now())
+}
+model AdminGrant {
+  sessionId String @id
+  session Session @relation(fields:[sessionId],references:[id],onDelete:Cascade)
+  expiresAt DateTime
+}
+model AdminOtp {
+  userId String @id
+  step Int
+}
+model Audit {
+  id String @id @default(cuid())
+  actor String
+  action String
+  resource String
+  createdAt DateTime @default(now())
+}
+model RateBucket {
+  id String @id
+  count Int
+  expiresAt DateTime
+  @@index([expiresAt])
+}
+model ContentBlock {
+  id String @id
+  payload String
+  published Boolean @default(false)
+  updatedAt DateTime @updatedAt
+}

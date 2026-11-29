@@ -1,0 +1,7 @@
+import {S3Client,PutObjectCommand,GetObjectCommand} from '@aws-sdk/client-s3';
+import sharp from 'sharp';
+import {randomUUID} from 'node:crypto';
+import {db} from './db';
+function storage(){const {R2_ACCOUNT_ID,R2_ACCESS_KEY_ID,R2_SECRET_ACCESS_KEY,R2_BUCKET}=process.env;if(!R2_ACCOUNT_ID||!R2_ACCESS_KEY_ID||!R2_SECRET_ACCESS_KEY||!R2_BUCKET)throw new Error('Storage não configurado');return {client:new S3Client({region:'auto',endpoint:`https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,credentials:{accessKeyId:R2_ACCESS_KEY_ID,secretAccessKey:R2_SECRET_ACCESS_KEY}}),bucket:R2_BUCKET}}
+export async function upload(input:Buffer){const image=sharp(input,{limitInputPixels:24000000,failOn:'error'});const meta=await image.metadata();if(!['jpeg','png','webp'].includes(meta.format||'')||(meta.pages||1)>1)throw new Error('Imagem inválida');const body=await image.rotate().resize(1600,1600,{fit:'inside',withoutEnlargement:true}).webp({quality:84}).toBuffer();const id=randomUUID(),{client,bucket}=storage();await client.send(new PutObjectCommand({Bucket:bucket,Key:`products/${id}.webp`,Body:body,ContentType:'image/webp'}));await db.media.create({data:{id}});return `/api/media/${id}`}
+export async function readMedia(id:string){const {client,bucket}=storage();const result=await client.send(new GetObjectCommand({Bucket:bucket,Key:`products/${id}.webp`}));return result.Body?.transformToByteArray()}
