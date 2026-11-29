@@ -86,6 +86,9 @@ model Product {
 }
 model Media {
   id String @id
+  kind String @default("image")
+  mime String @default("image/webp")
+  size Int @default(0)
   createdAt DateTime @default(now())
 }
 model AdminGrant {
@@ -115,4 +118,34 @@ model ContentBlock {
   payload String
   published Boolean @default(false)
   updatedAt DateTime @updatedAt
+}
+model SiteSection {
+  id String @id
+  draft String
+  live String?
+  position Int @default(0)
+  hidden Boolean @default(false)
+  publishedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([position])
+}
+model Promotion {
+  id String @id
+  draft String
+  live String?
+  position Int @default(0)
+  publishedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+model ContentVersion {
+  id String @id @default(cuid())
+  kind String
+  refId String
+  action String
+  payload String
+  actor String
+  createdAt DateTime @default(now())
+  @@index([kind,refId,createdAt])
 }

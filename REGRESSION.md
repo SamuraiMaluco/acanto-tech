@@ -55,3 +55,20 @@ Inventário feito a partir do commit `4b56080` (estrutura inicial). Marque cada 
 | 36 | Pop-up de vídeo uma vez por sessão | Preservado + pop-up de imagem | Auto (código) / Manual |
 | 37 | CSP, cabeçalhos de segurança, verificação de origem, rate limit, auditoria, validação Zod, WebP via sharp | Preservados; rate limit agora limpa registros vencidos | Manual |
 | 38 | Seed com dados ilustrativos **não publicados** por padrão | Preservado | Auto (teste estático) |
+
+## Entrega 3: autonomia administrativa
+
+| # | Funcionalidade | Situação | Verificação |
+|---|---|---|---|
+| 39 | Login sem "Invalid callbackURL" no domínio do Railway (Google, e-mail, verificação, recuperação) | Corrigido: origem canônica única + destinos relativos internos | Auto (`tests/auth.test.mts`, Better Auth real) / Manual (Google real) |
+| 40 | Open redirect, CSRF e bloqueio de e-mail não verificado | Preservados | Auto |
+| 41 | Seleção preservada no login e preço/disponibilidade revalidados no servidor | Preservado; mensagem inclui a promoção vencedora | Auto (interface) / Manual |
+| 42 | Personalizar site: criar, editar, duplicar, reordenar (arrastar, botões, teclado), ocultar, publicar, agendar, excluir, desfazer | Novo | Auto (Playwright + `tests/site.test.mts`) |
+| 43 | Rascunho não aparece na loja; publicado não muda ao editar o rascunho | Novo | Auto |
+| 44 | Histórico e restauração de versões (inclusive itens excluídos) | Novo | Auto |
+| 45 | Pré-visualização computador/celular com os mesmos componentes da loja | Novo | Auto (Playwright) |
+| 46 | Promoções com nome livre, selo, cor, variantes, período, sem prazo, temporizador, prateleira e pop-up | Novo | Auto |
+| 47 | Regras de sobreposição e fim automático das promoções | Novo | Auto (`tests/pricing.test.mts`, paridade 2.000 casos) |
+| 48 | Vídeos próprios (MP4/WebM até 60 MB, validados pelo conteúdo, com Range para iOS) | Novo | Auto (detecção) / Manual (R2 real) |
+| 49 | Catálogo público sem rascunhos; rotas administrativas recusam visitantes | Novo | Auto (`tests/api.test.mts`, handler real) |
+| 50 | Dependências: 0 vulnerabilidades no `npm audit` | Corrigido sem `--force` | Auto |

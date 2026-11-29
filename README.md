@@ -36,12 +36,19 @@ Ver `DESIGN.md` (identidade, tokens, componentes e motion) e `REGRESSION.md` (ch
 - Ao mudar `name`, `headline` ou `region` em `public/js/config.js`, atualize também o `<h1 id="hero-title">` de `public/index.html` (o topo vem no HTML para pintar rápido e sem salto de layout).
 
 ### QA visual sem banco
-`tests/mock-server.cjs` serve `public/` e imita as rotas públicas (e, opcionalmente, as administrativas em memória) para testes com Playwright:
+`tests/mock-server.mjs` serve `public/` usando o código real do servidor (catálogo, construtor e promoções) sobre um banco em memória:
 
 ```powershell
-$env:MOCK_CATALOG="full"; $env:PORT="4310"; node tests/mock-server.cjs   # catálogo de exemplo
-$env:MOCK_CATALOG="empty"; node tests/mock-server.cjs                     # catálogo vazio
-$env:MOCK_PRICES="true"; node tests/mock-server.cjs                       # preços visíveis + promoção
-$env:MOCK_ADMIN="true"; node tests/mock-server.cjs                        # painel com dados em memória
+node --import ./tests/ts-resolve.mjs tests/mock-server.mjs                                  # catálogo de exemplo na porta 4310
+$env:MOCK_CATALOG="empty"; node --import ./tests/ts-resolve.mjs tests/mock-server.mjs       # catálogo vazio
+$env:MOCK_ADMIN="true"; $env:MOCK_PRICES="true"; node --import ./tests/ts-resolve.mjs tests/mock-server.mjs   # painel liberado + preços
 ```
-Não usar em produção.
+A sessão de administrador do simulador é falsa: não usar em produção.
+
+## Autonomia administrativa (branch `dev/autonomia-admin`)
+- **Login no Railway:** defina `BETTER_AUTH_URL=https://<domínio público>` (sem barra no fim). Sem ela, o servidor usa `RAILWAY_PUBLIC_DOMAIN`, que o Railway injeta. Com domínio próprio e domínio do Railway ao mesmo tempo, coloque o outro em `TRUSTED_ORIGINS`. No Google Cloud, a URI de redirecionamento autorizada deve ser `<BETTER_AUTH_URL>/api/auth/callback/google`.
+- **Migration nova:** `20261129030000_site_builder` (tabelas `SiteSection`, `Promotion`, `ContentVersion` e colunas `kind`/`mime`/`size` em `Media`). Só acréscimos; roda com `npm run db:deploy` no start, como as anteriores.
+- **Personalizar site** e **Promoções** ficam no painel. Os blocos do painel anterior continuam funcionando e aparecem como "Blocos antigos" enquanto existirem.
+- **Vídeos próprios:** MP4 (H.264) ou WebM até 60 MB, guardados no R2 em `videos/`. A CSP agora inclui `media-src 'self'` e o player do Vimeo.
+- **Testes:** `npm test` roda os testes estáticos e os de autenticação (Better Auth real com adaptador em memória), preços, construtor, promoções, API e mídia. Os testes trocam o cliente Prisma por `tests/fake-prisma.mjs`.
+- **Dependências:** `zod` 4.6.7 (a mesma versão já usada pelo Better Auth), `sharp` 0.35.6 e `overrides` para `postcss`, `effect` e `deepmerge-ts`; `npm audit` sem vulnerabilidades. Next 15 e Prisma 6 mantidos.

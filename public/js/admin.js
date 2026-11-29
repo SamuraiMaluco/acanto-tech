@@ -87,7 +87,7 @@
     video: ['Vídeo', 'Vídeo do YouTube, carregado só quando o cliente clicar.'],
     popup: ['Pop-up', 'Imagem ou vídeo em janela, uma vez por visita.']
   };
-  var ACTION = { 'product.publish': 'Produto publicado/salvo', 'product.draft': 'Produto salvo como rascunho', 'product.save': 'Produto salvo', 'product.archive': 'Produto despublicado', 'category.save': 'Categoria salva', 'content.publish': 'Conteúdo publicado', 'content.draft': 'Conteúdo salvo como rascunho', 'content.save': 'Conteúdo salvo', 'content.delete': 'Conteúdo excluído', 'media.upload': 'Imagem enviada', 'admin.unlock': 'Painel desbloqueado' };
+  var ACTION = { 'section.publish': 'Espaço publicado', 'section.draft': 'Espaço salvo como rascunho', 'section.unpublish': 'Espaço despublicado', 'section.hide': 'Espaço ocultado', 'section.show': 'Espaço exibido', 'section.reorder': 'Ordem dos espaços alterada', 'section.duplicate': 'Espaço duplicado', 'section.delete': 'Espaço excluído', 'section.restore': 'Versão de espaço restaurada', 'promotion.publish': 'Promoção publicada', 'promotion.draft': 'Promoção salva como rascunho', 'promotion.unpublish': 'Promoção encerrada', 'promotion.duplicate': 'Promoção duplicada', 'promotion.delete': 'Promoção excluída', 'promotion.restore': 'Versão de promoção restaurada', 'media.upload-video': 'Vídeo enviado', 'product.publish': 'Produto publicado/salvo', 'product.draft': 'Produto salvo como rascunho', 'product.save': 'Produto salvo', 'product.archive': 'Produto despublicado', 'category.save': 'Categoria salva', 'content.publish': 'Conteúdo publicado', 'content.draft': 'Conteúdo salvo como rascunho', 'content.save': 'Conteúdo salvo', 'content.delete': 'Conteúdo excluído', 'media.upload': 'Imagem enviada', 'admin.unlock': 'Painel desbloqueado' };
   function blockStatus(b) {
     var now = Date.now();
     if (!b.published) return ['Rascunho', 'draft'];
@@ -95,48 +95,60 @@
     if (b.startsAt && Date.parse(b.startsAt) > now) return ['Agendado', 'scheduled'];
     return ['No ar', 'live'];
   }
+  var PATHS = { close: 'M5 5l10 10M15 5L5 15', left: 'M12.5 4.5L7 10l5.5 5.5', up: 'M4.5 12.5L10 7l5.5 5.5', down: 'M4.5 7.5L10 13l5.5-5.5', grip: 'M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01', lock: 'M6 9V6.5a4 4 0 0 1 8 0V9M5 9h10v7H5z', copy: 'M7 7h9v9H7zM4 13V4h9', eye: 'M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10zM10 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z', eyeOff: 'M3 3l14 14M8.3 5.1A8 8 0 0 1 10 4.5c5 0 8 5.5 8 5.5a14 14 0 0 1-2.3 2.9M5.2 6.6A14 14 0 0 0 2 10s3 5.5 8 5.5c1.2 0 2.3-.3 3.3-.8', plus: 'M10 4v12M4 10h12', history: 'M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3h3M10 6.5V10l2.5 1.5', desktop: 'M3 4.5h14v9H3zM7.5 16.5h5M10 13.5v3', mobile: 'M6.5 2.5h7v15h-7zM9.5 14.5h1' };
+  function svg(name, label) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('class', 'ico');
+    if (label) { s.setAttribute('role', 'img'); s.setAttribute('aria-label', label); } else s.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', PATHS[name]); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', name === 'grip' ? '2.6' : '1.7'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+    s.append(p); return s;
+  }
+  function iconBtn(name, label, onclick, cls) { return h('button', { type: 'button', class: 'icon-btn-a ' + (cls || ''), 'aria-label': label, title: label, onclick: onclick }, [svg(name)]); }
   function pill(text, cls) { return h('span', { class: 'pill ' + cls, text: text }); }
 
-  async function uploadFiles(files) {
-    var urls = [];
+  async function uploadFiles(files, kind) {
+    var urls = [], video = kind === 'video';
     for (var i = 0; i < files.length; i++) {
+      if (video && files[i].size > 60 * 1024 * 1024) throw new Error('O vídeo ' + files[i].name + ' passa de 60 MB. Exporte em 1080p MP4 (H.264) para reduzir.');
+      if (!video && files[i].size > 8 * 1024 * 1024) throw new Error('A imagem ' + files[i].name + ' passa de 8 MB.');
       var f = new FormData(); f.append('file', files[i]);
-      var r = await fetch('/api/admin/upload', { method: 'POST', body: f, credentials: 'same-origin' });
+      var r = await fetch(video ? '/api/admin/upload-video' : '/api/admin/upload', { method: 'POST', body: f, credentials: 'same-origin' });
       var d = {}; try { d = await r.json(); } catch (e) { /* vazio */ }
       if (!r.ok) throw new Error((d.error || 'Falha no envio') + ' (' + files[i].name + ')');
-      urls.push(d.url); data.media.unshift({ url: d.url, createdAt: new Date().toISOString() });
+      urls.push(d.url); data.media.unshift({ url: d.url, kind: video ? 'video' : 'image', createdAt: new Date().toISOString() });
     }
     return urls;
   }
   // Seletor da biblioteca de mídias (com envio de novas imagens).
-  function pickMedia(multiple) {
+  function pickMedia(multiple, kind) {
+    kind = kind || 'image'; var video = kind === 'video';
+    var list = function () { return data.media.filter(function (m) { return (m.kind || 'image') === kind; }); };
     return new Promise(function (resolve) {
       var chosen = [];
       var d = h('dialog', { class: 'acanto-dialog picker', 'aria-labelledby': 'pk-t' });
       var grid = h('div', { class: 'media-grid' });
-      var file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: multiple ? true : undefined, class: 'sr-only', id: 'pk-file' });
+      var file = h('input', { type: 'file', accept: video ? 'video/mp4,video/webm' : 'image/jpeg,image/png,image/webp', multiple: multiple ? true : undefined, class: 'sr-only', id: 'pk-file' });
       var upl = h('label', { for: 'pk-file', class: 'btn ghost', text: 'Enviar do computador' });
       var done = h('button', { type: 'button', class: 'btn', text: 'Usar selecionadas', disabled: true, onclick: function () { resolve(chosen); d.close(); } });
       function draw() {
         grid.replaceChildren();
-        if (!data.media.length) grid.append(h('p', { class: 'muted', text: 'Nenhuma imagem ainda. Envie a primeira.' }));
-        data.media.forEach(function (m) {
+        if (!list().length) grid.append(h('p', { class: 'muted', text: video ? 'Nenhum vídeo ainda. Envie o primeiro.' : 'Nenhuma imagem ainda. Envie a primeira.' }));
+        list().forEach(function (m) {
           var on = chosen.indexOf(m.url) > -1;
-          grid.append(h('button', { type: 'button', class: 'media-item' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-label': 'Imagem enviada em ' + when(m.createdAt), onclick: function () {
+          grid.append(h('button', { type: 'button', class: 'media-item' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-label': (video ? 'Vídeo' : 'Imagem') + ' enviado em ' + when(m.createdAt), onclick: function () {
             if (!multiple) { resolve([m.url]); d.close(); return; }
             var i = chosen.indexOf(m.url); if (i > -1) chosen.splice(i, 1); else chosen.push(m.url);
             done.disabled = !chosen.length; draw();
-          } }, [h('img', { src: m.url, alt: '', loading: 'lazy' })]));
+          } }, [video ? h('video', { src: m.url, preload: 'metadata', muted: true }) : h('img', { src: m.url, alt: '', loading: 'lazy' })]));
         });
       }
       file.addEventListener('change', async function () {
         if (!file.files.length) return; upl.textContent = 'Enviando…';
-        try { var urls = await uploadFiles(file.files); toast(urls.length > 1 ? urls.length + ' imagens enviadas.' : 'Imagem enviada.'); if (!multiple) { resolve(urls); d.close(); return; } chosen = chosen.concat(urls); done.disabled = false; draw(); }
+        try { var urls = await uploadFiles(file.files, kind); toast(video ? 'Vídeo enviado.' : urls.length > 1 ? urls.length + ' imagens enviadas.' : 'Imagem enviada.'); if (!multiple) { resolve(urls); d.close(); return; } chosen = chosen.concat(urls); done.disabled = false; draw(); }
         catch (e) { toast(e.message, 'error'); } finally { upl.textContent = 'Enviar do computador'; file.value = ''; }
       });
-      d.append(h('button', { type: 'button', class: 'dialog-close', 'aria-label': 'Fechar', text: '×', onclick: function () { d.close(); } }),
-        h('h2', { id: 'pk-t', text: multiple ? 'Escolha as fotos' : 'Escolha uma imagem' }),
-        h('p', { class: 'muted small', text: 'JPG, PNG ou WebP de até 8 MB. As fotos são otimizadas automaticamente.' }),
+      d.append(h('button', { type: 'button', class: 'dialog-close', 'aria-label': 'Fechar', onclick: function () { d.close(); } }, [svg('close')]),
+        h('h2', { id: 'pk-t', text: video ? 'Escolha um vídeo' : multiple ? 'Escolha as fotos' : 'Escolha uma imagem' }),
+        h('p', { class: 'muted small', text: video ? 'MP4 (H.264) ou WebM de até 60 MB. Para celular, prefira vídeos curtos e em 1080p.' : 'JPG, PNG ou WebP de até 8 MB. As fotos são otimizadas automaticamente.' }),
         h('div', { class: 'pk-bar' }, [file, upl]), grid, multiple ? h('div', { class: 'cf-actions' }, [done]) : null);
       d.addEventListener('close', function () { resolve([]); d.remove(); });
       document.body.append(d); draw(); d.showModal();
@@ -169,16 +181,18 @@
     shell();
   }
   async function loadAll() {
-    var r = await Promise.all([api('/api/admin/catalog'), api('/api/admin/content'), api('/api/admin/media').catch(function () { return []; }), api('/api/admin/audit').catch(function () { return []; })]);
-    data.categories = r[0].categories; data.products = r[0].products; data.blocks = r[1]; data.media = r[2]; data.audit = r[3];
+    var r = await Promise.all([api('/api/admin/catalog'), api('/api/admin/content'), api('/api/admin/media').catch(function () { return []; }), api('/api/admin/audit').catch(function () { return []; }),
+      api('/api/admin/sections').catch(function () { return []; }), api('/api/admin/promotions').catch(function () { return []; })]);
+    data.categories = r[0].categories; data.products = r[0].products; data.blocks = r[1]; data.media = r[2]; data.audit = r[3]; data.sections = r[4]; data.promotions = r[5];
   }
 
   /* ---------- estrutura ---------- */
-  var NAV = [['painel', 'Painel'], ['produtos', 'Produtos'], ['categorias', 'Categorias'], ['conteudo', 'Página inicial'], ['midia', 'Imagens'], ['historico', 'Histórico']];
+  var NAV = [['painel', 'Painel'], ['site', 'Personalizar site'], ['promocoes', 'Promoções'], ['produtos', 'Produtos'], ['categorias', 'Categorias'], ['midia', 'Imagens e vídeos'], ['historico', 'Histórico']];
   var main;
   function shell() {
     app.className = 'adm';
-    var nav = h('nav', { class: 'adm-nav', 'aria-label': 'Seções do painel' }, NAV.map(function (n) { return h('a', { href: '#/' + n[0], 'data-sec': n[0], text: n[1] }); }));
+    var navItems = NAV.concat(data.blocks.length ? [['conteudo', 'Blocos antigos']] : []);
+    var nav = h('nav', { class: 'adm-nav', 'aria-label': 'Seções do painel' }, navItems.map(function (n) { return h('a', { href: '#/' + n[0], 'data-sec': n[0], text: n[1] }); }));
     main = h('main', { class: 'adm-main', id: 'adm-main', tabindex: '-1' });
     app.replaceChildren(
       h('aside', { class: 'adm-side' }, [h('a', { class: 'logo', href: '#/painel' }, ['acanto', h('b', { text: 'tech' })]), nav,
@@ -196,6 +210,8 @@
     var parts = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'painel').split('/'), sec = parts[0], id = parts.slice(1).join('/');
     document.querySelectorAll('.adm-nav a').forEach(function (a) { if (a.dataset.sec === sec) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     main.replaceChildren();
+    var ext = { site: window.AcantoAdminSite && window.AcantoAdminSite.sections, promocoes: window.AcantoAdminSite && window.AcantoAdminSite.promotions };
+    if (ext[sec]) { ext[sec](main, id); main.focus({ preventScroll: true }); window.scrollTo(0, 0); return; }
     ({ painel: viewDash, produtos: id ? function () { viewProduct(id); } : viewProducts, categorias: viewCategories, conteudo: id ? function () { viewBlock(id); } : viewBlocks, midia: viewMedia, historico: viewHistory }[sec] || viewDash)();
     main.focus({ preventScroll: true }); window.scrollTo(0, 0);
   }
@@ -208,15 +224,15 @@
       ['Publicados', P.filter(function (p) { return p.published; }).length, '#/produtos?publicados'],
       ['Rascunhos', P.filter(function (p) { return !p.published; }).length, '#/produtos?rascunhos'],
       ['Indisponíveis', P.filter(function (p) { return p.published && !p.available; }).length, '#/produtos?indisponiveis'],
-      ['Conteúdos no ar', B.filter(function (b) { return blockStatus(b)[1] === 'live'; }).length, '#/conteudo'],
-      ['Agendados', B.filter(function (b) { return blockStatus(b)[1] === 'scheduled'; }).length, '#/conteudo']
+      ['Espaços no ar', (data.sections || []).filter(function (r) { return r.live && !r.hidden; }).length, '#/site'],
+      ['Promoções no ar', (data.promotions || []).filter(function (r) { var l = r.live, n = Date.now(); return l && (!l.startsAt || Date.parse(l.startsAt) <= n) && (!l.endsAt || Date.parse(l.endsAt) > n); }).length, '#/promocoes']
     ];
-    main.append(head('Olá.', 'Resumo da loja agora.', [h('a', { class: 'btn ghost', href: '#/conteudo/novo', text: 'Nova campanha' }), h('a', { class: 'btn', href: '#/produtos/novo', text: 'Novo produto' })]),
+    main.append(head('Olá.', 'Resumo da loja agora.', [h('a', { class: 'btn ghost', href: '#/promocoes/nova', text: 'Nova promoção' }), h('a', { class: 'btn ghost', href: '#/site/novo', text: 'Novo espaço' }), h('a', { class: 'btn', href: '#/produtos/novo', text: 'Novo produto' })]),
       h('div', { class: 'stats' }, stats.map(function (s) { return h('a', { class: 'stat', href: s[2] }, [h('b', { text: String(s[1]) }), h('span', { text: s[0] })]); })));
     if (!P.filter(function (p) { return p.published; }).length) main.append(h('div', { class: 'note' }, [h('b', { text: 'Nenhum produto publicado. ' }), 'A loja continua no ar com o topo, a animação e as seções institucionais; o catálogo mostra um aviso para falar pelo WhatsApp.']));
     var recent = h('ol', { class: 'timeline' }, data.audit.slice(0, 8).map(function (a) { return h('li', {}, [h('b', { text: ACTION[a.action] || a.action }), h('span', { text: ' ' + a.resource }), h('time', { text: when(a.createdAt) })]); }));
     main.append(h('section', { class: 'adm-card' }, [h('h2', { text: 'Atividade recente' }), data.audit.length ? recent : h('p', { class: 'muted', text: 'Nada registrado ainda.' }), h('a', { class: 'more', href: '#/historico', text: 'Ver histórico completo' })]),
-      h('section', { class: 'adm-card subtle' }, [h('h2', { text: 'Ainda não disponível no painel' }), h('p', { class: 'muted', text: 'Clientes, indicadores de visitas e configurações gerais. Exibir ou ocultar preços e o número do WhatsApp são definidos nas variáveis do servidor (SHOW_PRICES e STORE_WHATSAPP).' })]));
+      h('section', { class: 'adm-card subtle' }, [h('h2', { text: 'Ainda não disponível no painel' }), h('p', { class: 'muted', text: 'Lista de clientes, indicadores de visitas e acompanhamento de pedidos. Exibir ou ocultar preços e o número do WhatsApp são definidos nas variáveis do servidor (SHOW_PRICES e STORE_WHATSAPP).' })]));
   }
 
   /* ---------- produtos ---------- */
@@ -252,7 +268,7 @@
       rows.forEach(function (r, i) {
         var line = h('div', { class: 'row-line' });
         cols.forEach(function (c) { line.append(c.render(r, i, function () { onChange && onChange(); })); });
-        line.append(h('button', { type: 'button', class: 'icon-x', 'aria-label': 'Remover linha ' + (i + 1), text: '×', onclick: function () { rows.splice(i, 1); dirty = true; draw(); onChange && onChange(); } }));
+        line.append(h('button', { type: 'button', class: 'icon-x', 'aria-label': 'Remover linha ' + (i + 1), onclick: function () { rows.splice(i, 1); dirty = true; draw(); onChange && onChange(); } }, [svg('close')]));
         box.append(line);
       });
     }
@@ -297,7 +313,7 @@
         k.addEventListener('input', function () { c[1] = k.value; dirty = true; drawPreview(); });
         var ph = h('button', { type: 'button', class: 'photo-slot', 'aria-label': c[2] ? 'Trocar foto da cor' : 'Adicionar foto da cor', onclick: async function () { var u = await pickMedia(false); if (u[0]) { c[2] = u[0]; dirty = true; drawColors(); drawPreview(); } } }, [c[2] ? h('img', { src: c[2], alt: '' }) : h('span', { text: '+ Foto' })]);
         var rm = c[2] ? h('button', { type: 'button', class: 'link-btn', text: 'Tirar foto', onclick: function () { c.length = 2; dirty = true; drawColors(); drawPreview(); } }) : null;
-        colorsBox.append(h('div', { class: 'row-line color-line' }, [k, n, ph, rm, p.colors.length > 1 ? h('button', { type: 'button', class: 'icon-x', 'aria-label': 'Remover cor ' + (c[0] || i + 1), text: '×', onclick: function () { p.colors.splice(i, 1); dirty = true; drawColors(); drawPreview(); } }) : null]));
+        colorsBox.append(h('div', { class: 'row-line color-line' }, [k, n, ph, rm, p.colors.length > 1 ? h('button', { type: 'button', class: 'icon-x', 'aria-label': 'Remover cor ' + (c[0] || i + 1), onclick: function () { p.colors.splice(i, 1); dirty = true; drawColors(); drawPreview(); } }, [svg('close')]) : null]));
       });
     }
     drawColors();
@@ -324,8 +340,8 @@
       galBox.replaceChildren();
       p.gallery.forEach(function (u, i) {
         galBox.append(h('figure', {}, [h('img', { src: u, alt: 'Foto ' + (i + 1) }), h('div', { class: 'gal-ctl' }, [
-          i ? h('button', { type: 'button', 'aria-label': 'Mover para a esquerda', text: '‹', onclick: function () { p.gallery.splice(i - 1, 0, p.gallery.splice(i, 1)[0]); dirty = true; drawGallery(); } }) : null,
-          h('button', { type: 'button', 'aria-label': 'Remover foto ' + (i + 1), text: '×', onclick: function () { p.gallery.splice(i, 1); dirty = true; drawGallery(); drawPreview(); } })])]));
+          i ? h('button', { type: 'button', 'aria-label': 'Mover para a esquerda', onclick: function () { p.gallery.splice(i - 1, 0, p.gallery.splice(i, 1)[0]); dirty = true; drawGallery(); } }, [svg('left')]) : null,
+          h('button', { type: 'button', 'aria-label': 'Remover foto ' + (i + 1), onclick: function () { p.gallery.splice(i, 1); dirty = true; drawGallery(); drawPreview(); } }, [svg('close')])])]));
       });
       if (p.gallery.length < 12) galBox.append(h('button', { type: 'button', class: 'photo-slot big', onclick: async function () { var u = await pickMedia(true); if (u.length) { p.gallery = p.gallery.concat(u).slice(0, 12); dirty = true; drawGallery(); drawPreview(); } } }, [h('span', { text: '+ Fotos' })]));
     }
@@ -333,7 +349,7 @@
     var specs = rowsEditor('', p.specs, [txt(0, 'Campo', 'Tela'), txt(1, 'Valor', '6,9" Super Retina XDR')], '+ Linha da ficha');
 
     function drawPreview() {
-      preview.replaceChildren(h('p', { class: 'eyebrow', text: 'Prévia do cartão' }), h('div', { class: 'pv-img' + (avail.input.checked ? '' : ' out') }, [p.colors[0] && p.colors[0][2] ? h('img', { src: p.colors[0][2], alt: '' }) : p.gallery[0] ? h('img', { src: p.gallery[0], alt: '' }) : art(p.colors[0] && p.colors[0][1])]),
+      preview.replaceChildren(h('h3', { class: 'pv-title', text: 'Prévia do cartão' }), h('div', { class: 'pv-img' + (avail.input.checked ? '' : ' out') }, [p.colors[0] && p.colors[0][2] ? h('img', { src: p.colors[0][2], alt: '' }) : p.gallery[0] ? h('img', { src: p.gallery[0], alt: '' }) : art(p.colors[0] && p.colors[0][1])]),
         h('p', { class: 'tags' }, [h('span', { class: 'cond', text: cond.value || 'Condição' }), badge.value ? h('span', { class: 'badge', text: badge.value }) : null]),
         h('b', { text: name.value || 'Nome do produto' }), h('small', { class: 'muted', text: (p.options[0] && p.options[0].values[0] ? p.options[0].values[0][0] + ' · ' : '') + p.colors.length + (p.colors.length > 1 ? ' cores' : ' cor') }),
         h('div', { class: 'dots' }, p.colors.map(function (c) { var i = h('i'); i.style.background = hex(c[1]); return i; })));
@@ -484,7 +500,7 @@
     function drawPreview() {
       preview.style.setProperty('--campaign-accent', accent.value);
       var k = b.kind, bar = k === 'banner' && !b.image && !b.productIds.length;
-      preview.replaceChildren(h('p', { class: 'eyebrow', text: 'Prévia' }), bar
+      preview.replaceChildren(h('h3', { class: 'pv-title', text: 'Prévia' }), bar
         ? h('div', { class: 'pv-bar' }, [h('b', { text: title.value || 'Título' }), ' ', text.value])
         : h('div', { class: 'pv-block kind-' + k }, [k === 'popup' ? h('small', { class: 'muted', text: 'Abre em janela, uma vez por visita' }) : null, h('h3', { text: title.value || 'Título' }), text.value ? h('p', { text: text.value }) : null,
             cd.input.checked && ends.value ? h('p', { class: 'pv-timer', text: '3d 04h 12min' }) : null, b.image ? h('img', { src: b.image, alt: '' }) : null,
@@ -551,15 +567,26 @@
   function viewMedia() {
     var grid = h('div', { class: 'media-grid big' });
     var file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, class: 'sr-only', id: 'm-file' });
-    var lab = h('label', { for: 'm-file', class: 'btn', text: 'Enviar imagens' });
-    function draw() { grid.replaceChildren.apply(grid, data.media.length ? data.media.map(function (m) { return h('figure', { class: 'media-item' }, [h('img', { src: m.url, alt: '', loading: 'lazy' }), h('figcaption', { class: 'muted small', text: when(m.createdAt) })]); }) : [h('p', { class: 'empty-list', text: 'Nenhuma imagem enviada ainda.' })]); }
-    file.addEventListener('change', async function () {
-      if (!file.files.length) return; lab.textContent = 'Enviando…';
-      try { var u = await uploadFiles(file.files); toast(u.length + (u.length > 1 ? ' imagens enviadas.' : ' imagem enviada.')); draw(); } catch (e) { toast(e.message, 'error'); } finally { lab.textContent = 'Enviar imagens'; file.value = ''; }
-    });
-    main.append(head('Imagens', 'Biblioteca usada em produtos, banners e pop-ups. JPG, PNG ou WebP até 8 MB, convertidas para WebP otimizado.', [file, lab]), grid);
+    var vfile = h('input', { type: 'file', accept: 'video/mp4,video/webm', class: 'sr-only', id: 'm-vfile' });
+    var lab = h('label', { for: 'm-file', class: 'btn', text: 'Enviar imagens' }), vlab = h('label', { for: 'm-vfile', class: 'btn ghost', text: 'Enviar vídeo' });
+    function draw() {
+      grid.replaceChildren.apply(grid, data.media.length ? data.media.map(function (m) {
+        var v = m.kind === 'video';
+        return h('figure', { class: 'media-item' }, [v ? h('video', { src: m.url, preload: 'metadata', muted: true, controls: true }) : h('img', { src: m.url, alt: '', loading: 'lazy' }), h('figcaption', { class: 'muted small', text: (v ? 'Vídeo · ' : '') + when(m.createdAt) })]);
+      }) : [h('p', { class: 'empty-list', text: 'Nenhuma mídia enviada ainda. Envie fotos dos produtos e vídeos para usar no site.' })]);
+    }
+    function wire(input, label, kind, idle) {
+      input.addEventListener('change', async function () {
+        if (!input.files.length) return; label.textContent = 'Enviando…';
+        try { var u = await uploadFiles(input.files, kind); toast(kind === 'video' ? 'Vídeo enviado.' : u.length + (u.length > 1 ? ' imagens enviadas.' : ' imagem enviada.')); draw(); }
+        catch (e) { toast(e.message, 'error'); } finally { label.textContent = idle; input.value = ''; }
+      });
+    }
+    wire(file, lab, 'image', 'Enviar imagens'); wire(vfile, vlab, 'video', 'Enviar vídeo');
+    main.append(head('Imagens e vídeos', 'Biblioteca usada em produtos, espaços, banners, promoções e pop-ups. Imagens JPG, PNG ou WebP até 8 MB (otimizadas para WebP). Vídeos MP4 ou WebM até 60 MB.', [file, vfile, vlab, lab]), grid);
     draw();
   }
+
 
   /* ---------- histórico ---------- */
   function viewHistory() {
@@ -568,5 +595,8 @@
         h('tbody', {}, data.audit.map(function (a) { return h('tr', {}, [h('td', { text: when(a.createdAt) }), h('td', { text: ACTION[a.action] || a.action }), h('td', { text: a.resource })]); }))]) : h('p', { class: 'empty-list', text: 'Nada registrado ainda.' }));
   }
 
+  window.AcantoAdmin = { h: h, svg: svg, iconBtn: iconBtn, toast: toast, api: api, run: run, field: field, toggle: toggle, confirmDialog: confirmDialog, pickMedia: pickMedia, data: data, when: when,
+    toLocalInput: toLocalInput, fromLocalInput: fromLocalInput, ytId: ytId, slug: slug, hex: hex, money: money, centsFrom: centsFrom, reais: reais, pill: pill, head: head, loadAll: loadAll,
+    setDirty: function (v) { dirty = v; }, isDirty: function () { return dirty; }, route: function () { route(); } };
   start().catch(function (e) { gateScreen('Algo deu errado', e.message, [h('button', { class: 'btn', text: 'Tentar novamente', onclick: start })]); });
 })();

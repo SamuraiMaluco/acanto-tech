@@ -1,0 +1,141 @@
+// Contrato do construtor de conteúdo ("Personalizar site") e das promoções.
+// Cada componente tem um schema próprio. Não existe campo de HTML, CSS, JavaScript ou URL livre:
+// textos são texto puro (com marcação mínima interpretada como nós de DOM no navegador),
+// mídias só apontam para a biblioteca da própria loja e links só para destinos internos.
+import { z } from 'zod';
+
+const slug = z.string().regex(/^[a-z0-9-]{1,80}$/);
+const uid = z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/);
+const text = (max: number) => z.string().trim().max(max);
+const req = (max: number) => z.string().trim().min(1).max(max);
+const iso = z.string().datetime().nullable().default(null);
+export const mediaRef = z.string().regex(/^\/api\/media\/[a-f0-9-]{36}$/);
+const optMedia = mediaRef.or(z.literal('')).default('');
+const youtube = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
+const vimeo = z.string().regex(/^\d{6,12}$/);
+
+export const SLOTS = ['topo', 'meio', 'catalogo', 'final'] as const;
+export const PALETTE = ['#f7d046', '#ff5a36', '#2fbf71', '#5b8def', '#f5f5f7'] as const; // cores autorizadas
+const accent = z.enum(PALETTE).default('#f7d046');
+const visibility = z.enum(['all', 'desktop', 'mobile']).default('all');
+
+export const linkSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('product'), id: slug }).strict(),
+  z.object({ kind: z.literal('category'), id: slug }).strict(),
+  z.object({ kind: z.literal('section'), id: slug }).strict(),
+  z.object({ kind: z.literal('promotion'), id: slug }).strict(),
+  z.object({ kind: z.literal('whatsapp'), text: req(300) }).strict(),
+  z.object({ kind: z.literal('page'), page: z.enum(['catalogo', 'sobre', 'duvidas', 'privacidade', 'trocas']) }).strict()
+]);
+const button = z.object({ label: req(40), link: linkSchema, style: z.enum(['primary', 'ghost', 'whatsapp']).default('primary') }).strict();
+
+const base = {
+  id: uid,
+  span: z.enum(['full', 'two-thirds', 'half', 'third']).default('full'),
+  align: z.enum(['start', 'center']).default('start'),
+  animation: z.enum(['none', 'fade', 'rise']).default('none'),
+  visibility,
+  startsAt: iso,
+  endsAt: iso
+};
+const c = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z.object({ type: z.literal(type), ...base, ...shape }).strict();
+
+export const componentSchema = z.discriminatedUnion('type', [
+  c('heading', { title: req(160), subtitle: text(300).default(''), size: z.enum(['md', 'lg', 'xl']).default('lg') }),
+  c('text', { body: req(4000) }),
+  c('description', { title: req(160), body: req(2000), button: button.nullable().default(null) }),
+  c('list', { title: text(160).default(''), items: z.array(req(200)).min(1).max(30), style: z.enum(['bullets', 'numbered', 'checks']).default('bullets') }),
+  c('specs', { title: text(160).default(''), rows: z.array(z.tuple([req(80), req(300)])).min(1).max(40) }),
+  c('benefits', { title: text(160).default(''), items: z.array(z.object({ title: req(80), text: text(240).default('') }).strict()).min(1).max(8) }),
+  c('products', { title: text(160).default(''), productIds: z.array(slug).min(1).max(40), layout: z.enum(['shelf', 'grid', 'carousel']).default('shelf') }),
+  c('featured', { productId: slug, title: text(160).default(''), text: text(600).default(''), side: z.enum(['left', 'right']).default('left') }),
+  c('image', { src: mediaRef, alt: req(160), ratio: z.enum(['auto', '16:9', '4:3', '1:1', '21:9', '3:4']).default('auto'), caption: text(200).default(''), link: linkSchema.nullable().default(null) }),
+  c('gallery', { images: z.array(z.object({ src: mediaRef, alt: req(160) }).strict()).min(2).max(24), layout: z.enum(['grid', 'carousel']).default('grid') }),
+  c('mosaic', { tiles: z.array(z.object({ src: mediaRef, alt: req(160), label: text(60).default(''), link: linkSchema.nullable().default(null) }).strict()).min(3).max(5) }),
+  c('video', { source: z.enum(['upload', 'youtube', 'vimeo']), src: optMedia, videoId: z.string().max(20).default(''), title: req(120), poster: optMedia, autoplay: z.boolean().default(false) }),
+  c('banner', { image: optMedia, title: req(120), text: text(300).default(''), button: button.nullable().default(null), tone: z.enum(['dark', 'light', 'brand']).default('dark'), height: z.enum(['sm', 'md', 'lg']).default('md') }),
+  c('countdown', { title: req(120), until: z.string().datetime(), doneText: text(120).default('') }),
+  c('compare', { title: text(160).default(''), columns: z.array(req(60)).min(2).max(4), rows: z.array(z.object({ label: req(80), values: z.array(text(120)).max(4) }).strict()).min(1).max(30) }),
+  c('testimonials', { title: text(160).default(''), items: z.array(z.object({ quote: req(400), author: req(80), detail: text(80).default('') }).strict()).min(1).max(12) }),
+  c('faq', { title: text(160).default(''), items: z.array(z.object({ q: req(200), a: req(1200) }).strict()).min(1).max(30) }),
+  c('button', { button }),
+  c('divider', { style: z.enum(['line', 'space']).default('line') }),
+  c('announcement', { text: req(160), link: linkSchema.nullable().default(null) }),
+  c('popup', { title: req(120), text: text(300).default(''), image: optMedia, videoSource: z.enum(['none', 'upload', 'youtube']).default('none'), src: optMedia, videoId: z.string().max(20).default(''), button: button.nullable().default(null), frequency: z.enum(['session', 'day']).default('session') })
+]).superRefine((v: any, ctx) => {
+  if (v.startsAt && v.endsAt && v.startsAt >= v.endsAt) ctx.addIssue({ code: 'custom', message: 'Período inválido' });
+  if (v.type === 'video') {
+    if (v.source === 'upload' && !v.src) ctx.addIssue({ code: 'custom', message: 'Envie o vídeo' });
+    if (v.source === 'youtube' && !youtube.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do YouTube inválido' });
+    if (v.source === 'vimeo' && !vimeo.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do Vimeo inválido' });
+  }
+  if (v.type === 'popup') {
+    if (v.videoSource === 'youtube' && !youtube.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do YouTube inválido' });
+    if (v.videoSource === 'upload' && !v.src) ctx.addIssue({ code: 'custom', message: 'Envie o vídeo' });
+  }
+  if (v.type === 'compare' && v.rows.some((r: any) => r.values.length > v.columns.length)) ctx.addIssue({ code: 'custom', message: 'Comparativo com valores além das colunas' });
+});
+
+export const sectionSchema = z.object({
+  name: req(80),
+  slot: z.enum(SLOTS).default('topo'),
+  background: z.enum(['none', 'panel', 'deep', 'stage', 'brand']).default('none'),
+  spacing: z.enum(['compact', 'normal', 'airy']).default('normal'),
+  width: z.enum(['contained', 'wide']).default('contained'),
+  layout: z.enum(['stack', 'split', 'split-wide', 'thirds']).default('stack'),
+  visibility,
+  startsAt: iso,
+  endsAt: iso,
+  components: z.array(componentSchema).max(40)
+}).strict().refine(s => !s.startsAt || !s.endsAt || s.startsAt < s.endsAt, { message: 'Período inválido' });
+
+export const promoItemSchema = z.object({
+  productId: slug,
+  mode: z.enum(['percent', 'amount', 'price']),
+  value: z.number().int().min(1).max(100000000),
+  variants: z.array(z.string().regex(/^\d{1,2}:\d{1,2}$/)).max(240).default([])
+}).strict().refine(i => i.mode !== 'percent' || i.value <= 90, { message: 'Desconto percentual até 90%' });
+
+export const promotionSchema = z.object({
+  name: req(80),
+  description: text(400).default(''),
+  badge: text(24).default(''),
+  accent,
+  banner: optMedia,
+  videoSource: z.enum(['none', 'upload', 'youtube']).default('none'),
+  video: optMedia,
+  videoId: z.string().max(20).default(''),
+  countdown: z.boolean().default(false),
+  startsAt: iso,
+  endsAt: iso,
+  items: z.array(promoItemSchema).max(200),
+  shelf: z.object({ enabled: z.boolean().default(true), slot: z.enum(SLOTS).default('topo'), layout: z.enum(['shelf', 'grid']).default('shelf') }).strict().default({ enabled: true, slot: 'topo', layout: 'shelf' }),
+  popup: z.object({ enabled: z.boolean().default(false), frequency: z.enum(['session', 'day']).default('session') }).strict().default({ enabled: false, frequency: 'session' })
+}).strict().superRefine((p, ctx) => {
+  if (p.startsAt && p.endsAt && p.startsAt >= p.endsAt) ctx.addIssue({ code: 'custom', message: 'Período inválido' });
+  if (p.countdown && !p.endsAt) ctx.addIssue({ code: 'custom', message: 'Contagem regressiva precisa de término' });
+  if (p.videoSource === 'youtube' && !youtube.safeParse(p.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do YouTube inválido' });
+  if (p.videoSource === 'upload' && !p.video) ctx.addIssue({ code: 'custom', message: 'Envie o vídeo' });
+  if (new Set(p.items.map(i => i.productId)).size !== p.items.length) ctx.addIssue({ code: 'custom', message: 'Produto repetido na promoção' });
+});
+
+export type Section = z.infer<typeof sectionSchema>;
+export type Component = z.infer<typeof componentSchema>;
+export type Promotion = z.infer<typeof promotionSchema>;
+
+/** Janela de exibição (início/fim) avaliada no servidor. */
+export function inWindow(x: { startsAt?: string | null; endsAt?: string | null }, now = Date.now()) {
+  return (!x.startsAt || Date.parse(x.startsAt) <= now) && (!x.endsAt || Date.parse(x.endsAt) > now);
+}
+
+/** Referências que precisam existir no banco (mídias e produtos), para validação no servidor. */
+export function references(payload: Section | Promotion) {
+  const media = new Set<string>(), products = new Set<string>();
+  const walk = (v: unknown, key = '') => {
+    if (typeof v === 'string') { if (/^\/api\/media\/[a-f0-9-]{36}$/.test(v)) media.add(v.split('/').pop()!); if ((key === 'productId') && v) products.add(v); return; }
+    if (Array.isArray(v)) { v.forEach(x => walk(x, key === 'productIds' ? 'productId' : key)); return; }
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, k);
+  };
+  walk(payload);
+  return { media: [...media], products: [...products] };
+}

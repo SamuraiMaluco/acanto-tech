@@ -13,6 +13,8 @@
     PASSWORD_TOO_LONG: 'A senha pode ter no máximo 128 caracteres.',
     INVALID_EMAIL: 'Confira o e-mail digitado.',
     INVALID_TOKEN: 'Este link expirou. Peça um novo.',
+    INVALID_CALLBACK_URL: 'Não foi possível concluir o acesso por aqui. Atualize a página e tente de novo.',
+    INVALID_ORIGIN: 'Não foi possível concluir o acesso por aqui. Atualize a página e tente de novo.',
     TOO_MANY_REQUESTS: 'Muitas tentativas seguidas. Aguarde um minuto e tente de novo.'
   };
   function message(data, status) {
@@ -31,7 +33,12 @@
     if (!r.ok) throw new Error(message(data, r.status));
     return data || {};
   }
-  function callback() { return location.origin + location.pathname + location.hash; }
+  // Destinos pós-login sempre internos e relativos (o Better Auth valida contra open redirect).
+  function callback() {
+    var m = location.hash.match(/^#([pcs]-[a-z0-9-]{1,80})$/);
+    return location.pathname.indexOf('admin') > -1 ? '/admin.html' : '/index.html' + (m ? '#' + m[1] : '');
+  }
+  function errorCallback() { return location.pathname.indexOf('admin') > -1 ? '/admin.html?login=erro' : '/index.html?login=erro'; }
   function h(tag, attrs, children) {
     var e = document.createElement(tag);
     for (var k in attrs || {}) { if (k === 'text') e.textContent = attrs[k]; else if (k === 'class') e.className = attrs[k]; else e.setAttribute(k, attrs[k]); }
@@ -80,14 +87,14 @@
     if (purchase && ctx.summary) {
       dialog.append(h('div', { class: 'auth-summary' }, [h('b', { text: ctx.summary.title }), h('span', { text: ctx.summary.detail })]));
     }
-    dialog.append(h('p', { class: 'muted auth-lead', text: purchase ? 'Depois de entrar, você segue direto para o WhatsApp com esta configuração.' : 'Use sua conta para acompanhar seus pedidos pelo WhatsApp.' }));
+    dialog.append(h('p', { class: 'muted auth-lead', text: purchase ? 'Depois de entrar, você segue direto para o WhatsApp com esta configuração.' : 'Entre ou crie sua conta. Navegar e consultar produtos continua livre, sem cadastro.' }));
 
     if (me.google) {
       var g = h('button', { type: 'button', class: 'btn google full' }); g.innerHTML = GOOGLE + '<span>Continuar com Google</span>';
       g.addEventListener('click', async function () {
         busy(g, true, 'Abrindo o Google…'); status.textContent = '';
         try {
-          var d = await api('/api/auth/sign-in/social', { provider: 'google', callbackURL: callback() });
+          var d = await api('/api/auth/sign-in/social', { provider: 'google', callbackURL: callback(), errorCallbackURL: errorCallback(), newUserCallbackURL: callback() });
           var url = new URL(d.url);
           if (url.protocol !== 'https:' || url.hostname !== 'accounts.google.com') throw new Error('Redirecionamento inválido');
           keepPending = true; location.assign(url.href);
@@ -154,7 +161,7 @@
     var back = h('button', { type: 'button', class: 'link-btn', text: 'Voltar para entrar' });
     back.addEventListener('click', function () { show('signin'); });
     form('reset', [email3], 'Enviar link de recuperação', 'Enviando…', async function () {
-      await api('/api/auth/request-password-reset', { email: email3.input.value.trim(), redirectTo: location.origin + '/reset.html' });
+      await api('/api/auth/request-password-reset', { email: email3.input.value.trim(), redirectTo: '/reset.html' });
       status.textContent = '';
       views.reset.replaceChildren(h('div', { class: 'auth-done' }, [h('h3', { text: 'Verifique sua caixa de entrada.' }), h('p', { text: 'Se houver uma conta com este e-mail, enviamos as instruções para criar uma nova senha.' })]), back);
     }, back);
@@ -215,5 +222,13 @@
       await purchase(sel, raw.summary);
     } catch (e) { console.warn('Seleção pendente não recuperada'); }
   }
+  // Volta do Google com erro (cancelado, conta recusada…): avisa e limpa a URL.
+  try {
+    var qs = new URLSearchParams(location.search);
+    if (qs.get('login') === 'erro' || qs.get('error')) {
+      history.replaceState(null, '', location.pathname + location.hash);
+      setTimeout(function () { (window.AcantoToast || function () {})('O acesso com Google não foi concluído. Tente de novo ou entre com e-mail.', 'error'); }, 600);
+    }
+  } catch (e) { /* ignore */ }
   window.AcantoAuth = { open: open, purchase: purchase, resume: resume, api: api };
 })();

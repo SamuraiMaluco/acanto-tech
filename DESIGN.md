@@ -102,7 +102,7 @@ Regras:
 4. Nada anima fora da tela: o carrossel pausa via IntersectionObserver e as partículas param.
 5. `prefers-reduced-motion`: durações em 1ms, sem autoplay, sem shimmer e cena 3D estática.
 
-## 8. Painel administrativo
+## 8. Painel administrativo (modo Operate)
 
 Mesma paleta, densidade de ferramenta. Princípios:
 
@@ -112,6 +112,41 @@ Mesma paleta, densidade de ferramenta. Princípios:
 - A estrutura fixa da página (topo, 3D, catálogo, seções institucionais) não aparece como editável. Os blocos do dono entram depois do carrossel.
 - Ações destrutivas pedem confirmação. A exclusão de conteúdo oferece “Desfazer”.
 
-## 9. O que evitar (anti-padrões verificados)
+## 9. Personalizar site (construtor modular)
 
-Gradientes roxo/azul, glassmorphism decorativo (o desfoque só existe no cabeçalho e na barra de compra, por legibilidade), sombra em todo cartão, raio único em tudo, rótulos em CAIXA ALTA, numeração sem sequência (os passos 1-2-3 são uma sequência real), ícones decorativos, setas “→” em botões, fade-in em cada seção.
+O dono cria quantos **espaços** quiser (limite técnico de segurança: 300). Cada espaço combina até 40 **componentes** numa grade de 12 colunas (largura por componente: linha inteira, 2/3, metade, 1/3; no celular tudo vira linha inteira, e 1/3 vira metade no tablet).
+
+**Encaixes (slots)** — os espaços só entram entre as partes fixas, que ficam protegidas e não aparecem como editáveis:
+
+| Encaixe | Posição |
+|---|---|
+| `topo` | depois da manchete e do carrossel original |
+| `meio` | depois da animação 3D, antes do catálogo |
+| `catalogo` | depois do catálogo completo |
+| `final` | depois de "Sobre a loja", antes das dúvidas |
+
+**Componentes (24 entradas no painel, 22 tipos no schema):** título e subtítulo, texto formatado, descrição profissional, lista, especificações técnicas, benefícios, comparativo, depoimentos, perguntas frequentes, prateleira / carrossel / grade de produtos, produto em destaque, fotografia, galeria, mosaico, vídeo (próprio, YouTube ou Vimeo), banner, botão de ação, temporizador, divisor, barra de anúncio e pop-up.
+
+**Presets em vez de estilo livre:** fundo (sem fundo, grafite, escuro com brilho, claro, amarelo da marca), espaçamento (compacto/normal/amplo), largura (padrão/larga), tom do banner (escuro/claro/amarelo), proporção de foto, animação (nenhuma/surgir/subir), visibilidade (todos/computador/celular). As cores de promoção vêm de uma paleta autorizada (`PALETTE` em `lib/site-schema.ts`). Não existe campo de HTML, CSS, JavaScript ou URL livre: links só apontam para produto, categoria, espaço, promoção, página da loja ou WhatsApp.
+
+**Texto formatado:** linha em branco separa parágrafos; `**negrito**`, `*itálico*`; linhas com `- ` viram lista e com `1. ` lista numerada. É interpretado como nós de DOM no navegador, nunca como HTML.
+
+**Rascunho × publicado:** cada espaço e promoção guarda `draft` e `live` separados. Salvar mexe só no rascunho; publicar copia o rascunho para o ar. Toda gravação vira uma versão (até 60 por item) e pode ser restaurada como rascunho. Ocultar e reordenar valem na hora; o resto só depois de publicar.
+
+**Pré-visualização:** `preview.html` é a vitrine real (mesmos `app.js`, `sections.js` e `styles.css`) recebendo o rascunho do painel por `postMessage` (mesma origem verificada). Alterna entre 1280 px e 390 px de largura reais (as media queries funcionam de verdade).
+
+## 10. Promoções
+
+Promoções independentes com nome, descrição, selo, cor autorizada, banner, vídeo, temporizador, período (ou sem prazo), prateleira promocional e pop-up opcionais. Desconto por produto em **percentual** (até 90%), **valor em R$** ou **preço promocional**; opcionalmente só para algumas opções (ex.: só 512GB).
+
+Regras de sobreposição (`lib/pricing.ts`, espelhadas em `public/js/pricing.js` e cobertas por teste de paridade):
+
+1. Promoções não se somam: para cada configuração vale o **menor** preço entre o normal, cada promoção ativa e os descontos de blocos antigos.
+2. Empate: vence a que começou por último (depois, nome em ordem alfabética).
+3. O selo exibido é o da promoção vencedora, na cor dela.
+4. Fora do período ou despublicada, a promoção deixa de participar e o preço normal volta sozinho; a vitrine recarrega o catálogo no horário de término.
+5. O preço é sempre recalculado no servidor ao gerar a mensagem do WhatsApp. Com preços ocultos (`SHOW_PRICES=false`), os valores do desconto não são enviados ao navegador; só o selo.
+
+## 11. O que evitar (anti-padrões verificados)
+
+Glifos Unicode como ícone (todos os ícones são SVG desenhados com o mesmo traço), barra lateral colorida em caixas arredondadas, rótulo acima de título em conteúdo novo (os rótulos de categoria do carrossel e do 3D são do site original e foram mantidos), gradientes roxo/azul, glassmorphism decorativo (o desfoque só existe no cabeçalho e na barra de compra, por legibilidade), sombra em todo cartão, raio único em tudo, rótulos em CAIXA ALTA, numeração sem sequência (os passos 1-2-3 são uma sequência real), ícones decorativos, setas “→” em botões, fade-in em cada seção.

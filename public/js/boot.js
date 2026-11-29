@@ -15,11 +15,13 @@
           categories: Array.isArray(data.categories) ? data.categories : [],
           products: Array.isArray(data.products) ? data.products : [],
           blocks: Array.isArray(data.blocks) ? data.blocks : [],
+          sections: Array.isArray(data.sections) ? data.sections : [],
+          promotions: Array.isArray(data.promotions) ? data.promotions : [],
           serverTime: data.serverTime || Date.now(),
           showPrices: data.showPrices === true
         };
       })
-      .catch(function () { return { ok: false, categories: [], products: [], blocks: [], serverTime: Date.now(), showPrices: false }; })
+      .catch(function () { return { ok: false, categories: [], products: [], blocks: [], sections: [], promotions: [], serverTime: Date.now(), showPrices: false }; })
       .finally(function () { clearTimeout(timer); });
   }
   window.AcantoCatalog = { load: load, ready: load() };

@@ -47,7 +47,7 @@ window.AcantoBlocks = (function () {
     var key = 'acanto-popup:' + b.id;
     try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) { /* armazenamento indisponível */ }
     var d = el('dialog', 'acanto-dialog popup'), close = el('button', 'dialog-close');
-    close.type = 'button'; close.setAttribute('aria-label', 'Fechar'); close.textContent = '×';
+    close.type = 'button'; close.setAttribute('aria-label', 'Fechar'); close.innerHTML = '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
     close.addEventListener('click', function () { d.close(); });
     d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
     d.addEventListener('close', function () { d.remove(); });
@@ -105,7 +105,7 @@ window.AcantoBlocks = (function () {
         if (b.layout === 'grid') { var grid = el('div', 'custom-grid'); grid.innerHTML = chosen.map(card).join(''); inner2.append(grid); }
         else {
           var holder = el('div'); holder.innerHTML = '<div class="track-wrap"><div class="track" tabindex="0" role="region"></div>' +
-            '<button type="button" class="track-btn prev" aria-label="Anteriores" hidden>‹</button><button type="button" class="track-btn next" aria-label="Próximos" hidden>›</button></div>';
+            '<button type="button" class="track-btn prev" aria-label="Anteriores" hidden><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button><button type="button" class="track-btn next" aria-label="Próximos" hidden><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>';
           var t = holder.querySelector('.track'); t.setAttribute('aria-label', b.title); t.innerHTML = chosen.map(card).join('');
           inner2.append(holder.firstChild);
         }

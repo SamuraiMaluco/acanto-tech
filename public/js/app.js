@@ -51,6 +51,8 @@
   }
   window.AcantoToast = toast;
   var WA_ICON = '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 3C8.8 3 3 8.7 3 15.8c0 2.5.7 4.8 2 6.8L3 29l6.7-2c1.9 1 4 1.6 6.3 1.6 7.2 0 13-5.7 13-12.8S23.2 3 16 3zm0 23.3c-2 0-3.9-.6-5.5-1.6l-.4-.2-4 1.2 1.2-3.8-.3-.4a10.3 10.3 0 0 1-1.7-5.7C5.3 10 10.1 5.3 16 5.3S26.7 10 26.7 15.8 21.9 26.3 16 26.3zm5.9-7.8c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-1 1.2-.2.2-.4.2-.7.1-1.9-.9-3.2-1.7-4.4-3.8-.3-.6.3-.5.9-1.7.1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1.1 1-1.1 2.5s1.1 2.9 1.2 3.1c.2.2 2.2 3.3 5.3 4.6 2 .8 2.7.9 3.7.8.6-.1 1.9-.8 2.1-1.5.3-.7.3-1.4.2-1.5z"/></svg>';
+  function svgIcon(d, fill) { return '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="' + d + '"' + (fill ? ' fill="currentColor"' : ' fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"') + '/></svg>'; }
+  var ICON = { check: svgIcon('M4 10.5l4 4 8-9'), prev: svgIcon('M12.5 4.5L7 10l5.5 5.5'), next: svgIcon('M7.5 4.5L13 10l-5.5 5.5'), play: svgIcon('M7 4.5v11l9-5.5z', true), pause: svgIcon('M6.5 4.5h2.5v11H6.5zM11 4.5h2.5v11H11z', true) };
   var SEARCH_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
   /* ---------- fotos reais, com ilustração de reserva ---------- */
@@ -135,12 +137,32 @@
   function artOf(color, lenses) { return art({ id: '', name: '', cat: '', colors: [['', color]], lenses: lenses || 3 }, 0, true, true); }
 
   /* ---------- preço ---------- */
-  function discount(p) { return SHOW && p.originalPrice > p.price ? Math.round((1 - p.price / p.originalPrice) * 100) : 0; }
-  function priceLine(p) {
+  // Mesmas regras do servidor (public/js/pricing.js ↔ lib/pricing.ts). O servidor recalcula ao gerar o WhatsApp.
+  var PROMOS = [], SECTIONS = [], SERVER_OFFSET = 0;
+  function centsOf(p) {
+    return { id: p.id, priceCents: Math.round((p.basePrice || p.price || 0) * 100), options: p.options.map(function (o) { return { values: o.values.map(function (v) { return [v[0], Math.round((v[1] || 0) * 100)]; }) }; }) };
+  }
+  function promosFor(p) { return PROMOS.filter(function (x) { return x.items.some(function (i) { return i.productId === p.id; }); }); }
+  function priceInfo(p, opts) {
+    opts = opts || p.options.map(function () { return 0; });
+    var any = promosFor(p)[0];
+    if (!SHOW) {
+      var hit = PROMOS.filter(function (x) { return x.items.some(function (i) { return i.productId === p.id && window.AcantoPricing.variantMatches(i.variants, opts); }); })[0] || any;
+      return { total: 0, regular: 0, promo: hit ? { id: hit.id, name: hit.name, badge: hit.badge } : null, badge: hit ? (hit.badge || hit.name) : '', accent: hit ? hit.accent : '', label: 'Consultar preço' };
+    }
+    var legacy = p.basePrice && p.price < p.basePrice ? Math.round(p.price * 100) : undefined;
+    var r = window.AcantoPricing.finalPrice(centsOf(p), opts, PROMOS, legacy), total = r.total / 100, regular = r.regular / 100;
+    var off = total < regular ? '−' + Math.round((1 - total / regular) * 100) + '%' : '';
+    var win = r.promo ? PROMOS.filter(function (x) { return x.id === r.promo.id; })[0] : (!off && any) ? any : null;
+    return { total: total, regular: regular, promo: r.promo, badge: r.promo ? (r.promo.badge || off) : (off || (any ? any.badge || any.name : '')), accent: win && /^#[0-9a-f]{6}$/i.test(win.accent) ? win.accent : '', off: off, label: brl(total) };
+  }
+  function promoBadge(info) {
+    return info.badge ? '<span class="badge promo-badge"' + (info.accent ? ' style="background:' + info.accent + ';color:#111"' : '') + '>' + esc(info.badge) + '</span>' : '';
+  }
+  function priceLine(p, info) {
     if (!SHOW) return '<p class="price ask">Consultar preço</p>';
-    var d = discount(p);
-    return '<p class="price">' + (d ? '<s>' + brl0(p.originalPrice) + '</s> ' : '') + brl(p.price) + '</p>' +
-      '<p class="muted small">ou ' + S.installments + 'x de ' + parcela(p.price) + '</p>';
+    return '<p class="price">' + (info.total < info.regular ? '<s>' + brl0(info.regular) + '</s> ' : '') + brl(info.total) + '</p>' +
+      '<p class="muted small">ou ' + S.installments + 'x de ' + parcela(info.total) + '</p>';
   }
 
   /* ---------- cabeçalho, menu e busca ---------- */
@@ -243,21 +265,21 @@
   /* ---------- cartão de produto ---------- */
   function card(p) {
     var first = p.options[0] ? p.options[0].values[0][0].split(' · ')[0] + ' · ' : '';
-    var n = p.colors.length, out = p.available === false, d = discount(p);
+    var n = p.colors.length, out = p.available === false, info = priceInfo(p);
     return '<a class="card' + (out ? ' is-out' : '') + '" href="#p-' + esc(p.id) + '" data-cond="' + esc(p.cond) + '">' +
       '<div class="card-img">' + art(p, 0) + (out ? '<span class="out-label">Indisponível</span>' : '') + '</div>' +
       '<div class="card-body">' +
         '<p class="tags"><span class="cond">' + esc(p.cond) + '</span>' +
-          (d ? '<span class="badge">−' + d + '%</span>' : '') + (p.badge ? '<span class="badge">' + esc(p.badge) + '</span>' : '') + '</p>' +
+          promoBadge(info) + (p.badge ? '<span class="badge">' + esc(p.badge) + '</span>' : '') + '</p>' +
         '<h4>' + esc(p.name) + '</h4>' +
         '<p class="muted small">' + esc(first) + plural(n, 'cor', 'cores') + '</p>' +
-        priceLine(p) +
+        priceLine(p, info) +
         '<div class="dots" aria-hidden="true">' + p.colors.map(function (c) { return '<i style="background:' + hex(c[1]) + '"></i>'; }).join('') + '</div>' +
       '</div></a>';
   }
   function track(list, label) {
     return '<div class="track-wrap"><div class="track" tabindex="0" role="region" aria-label="' + esc(label) + '">' + list.map(card).join('') + '</div>' +
-      '<button type="button" class="track-btn prev" aria-label="Anteriores" hidden>‹</button><button type="button" class="track-btn next" aria-label="Próximos" hidden>›</button></div>';
+      '<button type="button" class="track-btn prev" aria-label="Anteriores" hidden>' + ICON.prev + '</button><button type="button" class="track-btn next" aria-label="Próximos" hidden>' + ICON.next + '</button></div>';
   }
   // Setas de prateleira (desktop): só aparecem quando há conteúdo escondido.
   function initTracks(root) {
@@ -298,13 +320,15 @@
       '<li><b>3</b><h3>Receba</h3><p>Entrega combinada para ' + esc(S.region) + '.</p></li></ol></section>';
     var where = [S.address, S.hours].filter(Boolean).join(' · ');
     var trust = '<section class="wrap trust" id="sobre"><h2 class="title"><b>Sobre a ' + esc(S.name) + '.</b> Compre com tranquilidade.</h2><div class="grid4">' +
-      S.trust.map(function (t) { return '<div class="tile"><span class="check" aria-hidden="true">✓</span><h3>' + esc(t[0]) + '</h3><p>' + esc(t[1]) + '</p></div>'; }).join('') +
+      S.trust.map(function (t) { return '<div class="tile"><span class="check">' + ICON.check + '</span><h3>' + esc(t[0]) + '</h3><p>' + esc(t[1]) + '</p></div>'; }).join('') +
       '</div>' + (where ? '<p class="muted small where">' + esc(where) + '</p>' : '') + '</section>';
     var faq = '<section class="wrap faq" id="duvidas"><h2 class="title"><b>Dúvidas.</b> As mais comuns.</h2>' +
       S.faq.map(function (f) { return '<details><summary>' + esc(f[0]) + '</summary><p>' + esc(f[1]) + '</p></details>'; }).join('') +
       '<p class="cta center"><a class="btn wa" target="_blank" rel="noopener" href="' + wa('Olá! Vim pelo site da ' + S.name + ' e gostaria de tirar uma dúvida.') + '">' + WA_ICON + 'Falar com a loja</a></p></section>';
 
-    $('#inicio').insertAdjacentHTML('afterend', '<div id="custom-content"></div>' + showcase + catalog + how + trust + faq);
+    // Espaços do "Personalizar site" entram só nestes encaixes; a estrutura original fica protegida.
+    $('#inicio').insertAdjacentHTML('afterend', '<div id="custom-content"></div><div class="slot" id="slot-topo"></div>' + showcase + '<div class="slot" id="slot-meio"></div>' + catalog +
+      '<div class="slot" id="slot-catalogo"></div>' + how + trust + '<div class="slot" id="slot-final"></div>' + faq);
     renderShowcaseText(null);
     initShowcase();
   }
@@ -363,7 +387,7 @@
       box.classList.toggle('paused', stop);
       // Movimento reduzido: sem barra animada; troca simples a cada 6 s só se a pessoa der play.
       if (reduced) { clearInterval(timer); timer = stop ? 0 : setInterval(function () { go(i + 1); }, 6000); }
-      pause.textContent = userPaused ? '▶' : '❚❚';
+      pause.innerHTML = userPaused ? ICON.play : ICON.pause;
       pause.setAttribute('aria-label', userPaused ? 'Reproduzir carrossel' : 'Pausar carrossel');
     }
     // O avanço automático acompanha a barra de progresso do ponto ativo (CSS), que pausa junto.
@@ -544,6 +568,11 @@
   function total(p, base) {
     return p.options.reduce(function (sum, o, i) { return sum + (o.values[state.opts[i] || 0][1] || 0); }, base == null ? p.price : base);
   }
+  function promoUntil(id) {
+    var pr = PROMOS.filter(function (x) { return x.id === id; })[0];
+    if (!pr || !pr.endsAt) return '';
+    var d = new Date(pr.endsAt); return ' · até ' + d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  }
   function stageMedia(p) {
     if (state.view >= 0 && p.gallery && p.gallery[state.view]) return photoTag(p.gallery[state.view], p, 0, true);
     if (state.view === -2 && p.videoId) return '<iframe src="https://www.youtube-nocookie.com/embed/' + esc(p.videoId) + '?autoplay=1&rel=0" title="Vídeo: ' + esc(p.name) + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
@@ -554,7 +583,8 @@
     var cat = catOf(p), sibs = inCat(p.cat), at = sibs.indexOf(p);
     var start = Math.max(0, Math.min(at - 1, sibs.length - 4));
     var near = sibs.slice(start, start + 4);
-    var price = total(p), full = p.originalPrice > p.price ? total(p, p.originalPrice) : 0, col = p.colors[state.color];
+    var info = priceInfo(p, p.options.map(function (o, i) { return state.opts[i] || 0; })), price = info.total, full = info.total < info.regular ? info.regular : 0, col = p.colors[state.color];
+    var promoLine = info.promo ? '<p class="promo-line">' + (info.promo.badge ? promoBadge({ badge: info.promo.badge, accent: info.accent }) : '') + '<span>' + esc(info.promo.name) + promoUntil(info.promo.id) + '</span></p>' : '';
     var out = p.available === false;
 
     var models = sibs.length > 1 ? '<section><h2><b>Modelo.</b> Qual é o ideal para você?</h2>' + near.map(function (m) {
@@ -581,10 +611,10 @@
         '<a class="btn ghost full" target="_blank" rel="noopener" href="' + wa('Olá! Vim pelo site da ' + S.name + '. Quando o ' + p.name + ' (' + p.cond + ') volta ao estoque?') + '">Perguntar sobre reposição</a>'
       : '<a class="btn wa full" target="_blank" rel="noopener" href="#" data-purchase="true">' + WA_ICON + (SHOW ? 'Comprar pelo WhatsApp' : 'Consultar preço no WhatsApp') + '</a>' +
         '<p class="muted small center">Você será levado ao WhatsApp com a mensagem já preenchida. Nenhum pagamento é feito no site.</p>';
-    var buy = '<section class="buy" id="buy"><p class="muted small">Sua escolha</p><p class="resumo">' + esc(resumo) + '</p>' +
+    var buy = '<section class="buy" id="buy"><p class="muted small">Sua escolha</p><p class="resumo">' + esc(resumo) + '</p>' + promoLine +
       (SHOW ? '<p class="big">' + (full ? '<s>' + brl(full) + '</s>' : '') + brl(price) + ' <small>no Pix</small></p><p class="muted">ou ' + S.installments + 'x de ' + parcela(price) + ' no cartão</p>'
             : '<p class="muted">Receba o preço de hoje e a disponibilidade em poucos minutos.</p>') +
-      cta + '<ul class="mini"><li>✓ Nota fiscal</li><li>✓ Garantia</li><li>✓ Entrega em ' + esc(S.region) + '</li></ul></section>';
+      cta + '<ul class="mini"><li>' + ICON.check + 'Nota fiscal</li><li>' + ICON.check + 'Garantia</li><li>' + ICON.check + 'Entrega em ' + esc(S.region) + '</li></ul></section>';
 
     var specs = '<section><h2><b>Ficha do produto.</b> O que vem com ele.</h2><dl class="specs">' +
       p.specs.concat([['Cor', col[0]]]).map(function (s) { return '<div><dt>' + esc(s[0]) + '</dt><dd>' + esc(s[1]) + '</dd></div>'; }).join('') + '</dl></section>';
@@ -595,12 +625,12 @@
     }).concat((p.gallery || []).map(function (src, i) {
       var on = state.view === i;
       return '<button type="button" class="thumb' + (on ? ' on' : '') + '" data-view="' + i + '" aria-label="Foto ' + (i + 1) + '" aria-pressed="' + on + '"><img src="' + esc(src) + '" alt="" loading="lazy" decoding="async"></button>';
-    })).concat(p.videoId ? ['<button type="button" class="thumb video' + (state.view === -2 ? ' on' : '') + '" data-view="-2" aria-label="Assistir ao vídeo" aria-pressed="' + (state.view === -2) + '">▶</button>'] : []);
+    })).concat(p.videoId ? ['<button type="button" class="thumb video' + (state.view === -2 ? ' on' : '') + '" data-view="-2" aria-label="Assistir ao vídeo" aria-pressed="' + (state.view === -2) + '">' + ICON.play + '</button>'] : []);
 
     var others = sibs.filter(function (m) { return m !== p; }).slice(0, 8);
     $('#product').innerHTML = '<div class="wrap pdp">' +
       '<nav class="crumbs" aria-label="Você está em"><a href="#inicio">Início</a> › <a href="#c-' + esc(cat.id) + '">' + esc(cat.name) + '</a> › <span aria-current="page">' + esc(p.name) + '</span></nav>' +
-      '<p class="tags"><span class="cond">' + esc(p.cond) + '</span>' + (discount(p) ? '<span class="badge">−' + discount(p) + '%</span>' : '') + (p.badge ? '<span class="badge">' + esc(p.badge) + '</span>' : '') + '</p>' +
+      '<p class="tags"><span class="cond">' + esc(p.cond) + '</span>' + promoBadge(info) + (p.badge ? '<span class="badge">' + esc(p.badge) + '</span>' : '') + '</p>' +
       '<h1 id="pdp-title" tabindex="-1">Comprar ' + esc(p.name) + '</h1>' +
       '<p class="muted">' + (out ? 'Indisponível no momento. Pergunte pelo WhatsApp quando chega a reposição.' : SHOW ? 'A partir de ' + brl0(p.price) + ' no Pix ou em até ' + S.installments + 'x no cartão'
         : 'Escolha a configuração e consulte o preço de hoje pelo WhatsApp') + '</p>' +
@@ -688,14 +718,40 @@
   function applyData(d) {
     STATE = d.ok ? 'ok' : 'error';
     CATS = d.categories; PRODUCTS = d.products; SHOW = d.showPrices === true; S.showPrices = SHOW;
+    PROMOS = Array.isArray(d.promotions) ? d.promotions : []; SECTIONS = Array.isArray(d.sections) ? d.sections : []; SERVER_OFFSET = (d.serverTime || Date.now()) - Date.now();
     window.CATEGORIES = CATS; window.PRODUCTS = PRODUCTS;
     window.AcantoContent = d.blocks; window.AcantoServerTime = d.serverTime;
     renderLinks(); renderCarousel(); renderCats(); renderShowcaseText(showcaseProduct()); renderCatalog(); renderFooter();
     var custom = $('#custom-content'); custom.replaceChildren(); $('#announce').replaceChildren();
     window.AcantoBlocks.render(custom, PRODUCTS, card, { show: SHOW, announce: $('#announce'), init: initTracks, art: art, byId: byId });
+    renderBuilder(); scheduleRefresh(d);
     route();
     window.AcantoAuth.resume();
   }
+
+  function renderBuilder() {
+    if (!window.AcantoSections) return;
+    window.AcantoSections.render({ slots: { topo: $('#slot-topo'), meio: $('#slot-meio'), catalogo: $('#slot-catalogo'), final: $('#slot-final') }, announce: $('#announce'),
+      sections: SECTIONS, promotions: PROMOS, card: card, art: art, byId: byId, wa: wa, waIcon: WA_ICON, priceInfo: priceInfo, offset: SERVER_OFFSET, preview: !!window.ACANTO_PREVIEW, init: initTracks });
+  }
+  // Quando uma promoção, espaço ou componente termina, o catálogo é recarregado e os preços normais voltam sozinhos.
+  var refreshTimer = 0;
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer); if (window.ACANTO_PREVIEW) return;
+    var now = Date.now() + SERVER_OFFSET, next = Infinity;
+    function consider(iso) { var t = iso ? Date.parse(iso) : NaN; if (t > now && t < next) next = t; }
+    PROMOS.forEach(function (p) { consider(p.endsAt); });
+    SECTIONS.forEach(function (s) { consider(s.endsAt); s.components.forEach(function (c) { consider(c.endsAt); consider(c.startsAt); }); });
+    if (next - now < 2147483000) refreshTimer = setTimeout(function () { window.dispatchEvent(new Event('acanto:refresh')); }, next - now + 1000);
+  }
+  // Pré-visualização do painel: recebe o rascunho e redesenha com os mesmos componentes da página pública.
+  window.addEventListener('acanto:preview', function (e) {
+    var d = e.detail || {};
+    if (Array.isArray(d.sections)) SECTIONS = d.sections;
+    if (Array.isArray(d.promotions)) PROMOS = d.promotions;
+    renderBuilder(); renderCatalog();
+    if (d.focus) { var t = document.getElementById(d.focus); if (t) t.scrollIntoView({ block: 'start' }); }
+  });
 
   renderHeader(); renderHome(); renderFooter();
   window.addEventListener('hashchange', route);

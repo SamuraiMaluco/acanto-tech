@@ -1,0 +1,95 @@
+// Servidor de simulação para QA visual (Playwright) sem Prisma engine, sem R2 e sem credenciais.
+// Usa o CÓDIGO REAL do servidor para o catálogo público (route.ts), o construtor e as promoções
+// (lib/site-routes.ts), sobre o banco em memória de tests/fake-prisma.mjs.
+// A sessão de administrador é simulada (MOCK_ADMIN=true): NÃO use em produção.
+//
+//   node --import ./tests/ts-resolve.mjs tests/mock-server.mjs
+//   variáveis: PORT=4310 MOCK_CATALOG=full|empty MOCK_PRICES=true|false MOCK_ADMIN=true|false
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = process.env.MOCK_ROOT || path.join(here, '..', 'public');
+const mediaDir = path.join(process.env.TMPDIR || '/tmp', 'acanto-mock-media');
+fs.mkdirSync(mediaDir, { recursive: true });
+process.env.SHOW_PRICES = process.env.MOCK_PRICES === 'true' ? 'true' : 'false';
+process.env.BETTER_AUTH_URL = 'http://localhost:' + (process.env.PORT || 4310);
+process.env.BETTER_AUTH_SECRET ||= 'mock-'.repeat(10);
+const { GET } = await import('../app/api/[...path]/route.ts');
+const { siteRoute } = await import('../lib/site-routes.ts');
+const { sniffVideo } = await import('../lib/storage.ts');
+const { db } = await import('../lib/db.ts');
+const store = db.__store;
+
+// Catálogo de exemplo (scripts/original-products.js) no banco em memória
+const win = {};
+vm.runInNewContext(fs.readFileSync(path.join(here, '..', 'scripts', 'original-products.js'), 'utf8'), { window: win });
+const heroIds = ['iphone-17-pro-max', 'macbook-neo-13', 'moto-u2-premium', 'airpods-pro-3'];
+store.category = win.CATEGORIES.map(c => ({ ...c, short: c.short || null }));
+store.product = process.env.MOCK_CATALOG === 'empty' ? [] : win.PRODUCTS.map((p, i) => ({
+  id: p.id, cat: p.cat, name: p.name, cond: p.cond, priceCents: Math.round(p.price * 100), colors: JSON.stringify(p.colors),
+  options: JSON.stringify(p.options.map(o => ({ ...o, values: o.values.map(([n, c]) => [n, Math.round(c * 100)]) }))), specs: JSON.stringify(p.specs),
+  lenses: p.lenses || 2, published: i % 9 !== 4, available: i !== 3, featured: heroIds.includes(p.id), position: i, badge: i === 0 ? 'Lançamento' : '', gallery: '[]', videoId: '', updatedAt: new Date()
+}));
+store.media ||= []; store.audit ||= []; store.contentBlock ||= [];
+
+const admin = process.env.MOCK_ADMIN === 'true';
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
+const send = (res, status, body, type = 'application/json') => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+const readBody = req => new Promise(r => { const c = []; req.on('data', d => c.push(d)); req.on('end', () => r(Buffer.concat(c))); });
+const toRes = async (res, response) => { res.writeHead(response.status, Object.fromEntries(response.headers)); res.end(Buffer.from(await response.arrayBuffer())); };
+const decode = p => ({ ...p, colors: JSON.parse(p.colors), options: JSON.parse(p.options), specs: JSON.parse(p.specs), gallery: JSON.parse(p.gallery || '[]') });
+const audit = (action, resource) => store.audit.unshift({ id: randomUUID(), actor: 'mock', action, resource, createdAt: new Date() });
+
+function multipartFile(buf, ctype) {
+  const boundary = '--' + (ctype.match(/boundary=(.+)$/) || [])[1];
+  const start = buf.indexOf('\r\n\r\n', buf.indexOf(boundary)) + 4, end = buf.indexOf('\r\n' + boundary, start);
+  const head = buf.subarray(buf.indexOf(boundary), start).toString();
+  return { data: buf.subarray(start, end), type: (head.match(/Content-Type: (.+)/i) || [])[1]?.trim() || '' };
+}
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  try {
+    if (url.pathname === '/') { res.writeHead(302, { Location: '/index.html' }); return res.end(); }
+    if (url.pathname === '/api/catalog') return toRes(res, await GET(new Request('http://x/api/catalog'), { params: Promise.resolve({ path: ['catalog'] }) }));
+    if (url.pathname.startsWith('/api/media/')) {
+      const id = url.pathname.split('/').pop(), m = store.media.find(x => x.id === id), f = path.join(mediaDir, id.replace(/[^a-f0-9-]/g, ''));
+      if (!m || !fs.existsSync(f)) return send(res, 404, { error: 'Mídia não encontrada' });
+      return send(res, 200, fs.readFileSync(f), m.mime);
+    }
+    if (url.pathname === '/api/me') return send(res, 200, admin ? { user: { name: 'Dono', email: 'dono@acanto.tech' }, admin: true, unlocked: true, google: true } : { user: null, admin: false, unlocked: false, google: true });
+    if (url.pathname.startsWith('/api/auth/')) return send(res, 401, { message: 'E-mail ou senha incorretos.', code: 'INVALID_EMAIL_OR_PASSWORD' });
+    if (url.pathname.startsWith('/api/admin/') && admin) {
+      const p = url.pathname.slice(5), body = req.method === 'GET' ? null : await readBody(req);
+      const request = new Request('http://x' + req.url, { method: req.method, body: body && body.length ? body : undefined });
+      try {
+        const r = await siteRoute(p, req.method, request, 'mock-admin', (d, s = 200) => Response.json(d, { status: s }), (s, e) => Response.json({ error: e }, { status: s }), async (a, r) => audit(a, r));
+        if (r) return toRes(res, r);
+      } catch (e) { return send(res, 400, { error: e.name === 'ZodError' ? (e.issues[0].code === 'custom' ? e.issues[0].message : 'Dados inválidos; confira os campos') : 'Não foi possível concluir', field: e.issues?.[0]?.path?.join('.') || '' }); }
+      if (p === 'admin/catalog') return send(res, 200, { categories: store.category, products: [...store.product].sort((a, b) => a.position - b.position).map(decode) });
+      if (p === 'admin/content') return send(res, 200, req.method === 'GET' ? store.contentBlock.map(r => JSON.parse(r.payload)) : { ok: true });
+      if (p === 'admin/media') return send(res, 200, [...store.media].sort((a, b) => b.createdAt - a.createdAt).map(m => ({ url: '/api/media/' + m.id, kind: m.kind, size: m.size, createdAt: m.createdAt })));
+      if (p === 'admin/audit') return send(res, 200, store.audit.slice(0, 100));
+      if (p === 'admin/upload' || p === 'admin/upload-video') {
+        const f = multipartFile(body, req.headers['content-type'] || ''), video = p.endsWith('video');
+        const mime = video ? sniffVideo(f.data) : (f.type.startsWith('image/') ? f.type : null);
+        if (!mime) return send(res, 400, { error: video ? 'Envie um vídeo MP4 (H.264) ou WebM' : 'Imagem inválida' });
+        const id = randomUUID(); fs.writeFileSync(path.join(mediaDir, id), f.data);
+        store.media.push({ id, kind: video ? 'video' : 'image', mime, size: f.data.length, createdAt: new Date() }); audit('media.upload', id);
+        return send(res, 200, { url: '/api/media/' + id, kind: video ? 'video' : 'image' });
+      }
+      if (p === 'admin/products') { const b = JSON.parse(body); const i = store.product.findIndex(x => x.id === b.id); const row = { ...b, colors: JSON.stringify(b.colors), options: JSON.stringify(b.options), specs: JSON.stringify(b.specs), gallery: JSON.stringify(b.gallery || []), updatedAt: new Date() }; if (i > -1) store.product[i] = row; else store.product.push(row); audit(b.published ? 'product.publish' : 'product.draft', b.id); return send(res, 200, { ok: true }); }
+      return send(res, 200, { ok: true });
+    }
+    if (url.pathname.startsWith('/api/')) return send(res, 401, { error: 'Entre para continuar' });
+    const file = path.join(root, path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, ''));
+    if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, '404', 'text/plain');
+    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  } catch (e) { console.error(e); send(res, 500, { error: String(e) }); }
+}).listen(Number(process.env.PORT || 4310), () => console.log('mock on', process.env.PORT || 4310));
