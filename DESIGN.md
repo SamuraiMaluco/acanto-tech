@@ -147,6 +147,22 @@ Regras de sobreposição (`lib/pricing.ts`, espelhadas em `public/js/pricing.js`
 4. Fora do período ou despublicada, a promoção deixa de participar e o preço normal volta sozinho; a vitrine recarrega o catálogo no horário de término.
 5. O preço é sempre recalculado no servidor ao gerar a mensagem do WhatsApp. Com preços ocultos (`SHOW_PRICES=false`), os valores do desconto não são enviados ao navegador; só o selo.
 
+## 10b. Usabilidade do painel (reestruturação)
+
+Público: um dono de loja sem formação técnica, usando o painel entre um atendimento e outro, muitas vezes no celular. Tudo parte de **o que ele quer fazer**, não de como o sistema guarda os dados.
+
+- **Início por tarefas:** nove atalhos (Cadastrar produto, Editar produto, Criar promoção, Criar evento, Personalizar meu site, Adicionar fotos e vídeos, Atualizar preços, Atualizar estoque, Ver minha loja). "Cadastrar produto" é o único em amarelo. Abaixo, só o que precisa de atenção (rascunhos, indisponíveis, promoções acabando, site com alterações não publicadas) e as últimas alterações.
+- **Primeiros passos:** lista curta de três tarefas, dispensável, que some sozinha quando as três estão feitas. Dicas contextuais aparecem uma vez (ex.: no editor, "a loja só muda quando você publicar") e ficam guardadas no navegador.
+- **Assistentes em etapas** para cadastrar produto (O produto · Fotos e vídeo · Cores e capacidades · Preço e estoque · Revisar e publicar) e criar promoção (Nome e cor · Produtos · Desconto · Período · Na vitrine · Pré-visualizar · Publicar). As etapas são clicáveis; "Salvar rascunho" existe em todas.
+- **Divulgação progressiva:** o essencial aparece; o resto fica em grupos recolhidos com nomes de tarefa: Organização, Animação, Agendamento, Avançado, "Mais opções". Os padrões já são os profissionais (fundo sem cor, espaçamento normal, sem animação, visível em computador e celular).
+- **Escolha visual em vez de digitação:** cores por amostras, capacidades por chips, produtos por cartões com foto, fundos e arranjos por miniaturas. A **condição do produto é texto livre** (o dono escreve como quiser que apareça, ex.: "Seminovo — bateria 92%").
+- **Editor visual "Meu site":** a página real no centro, em modo edição. Clicar numa parte abre a edição no painel lateral; cada espaço tem barra própria (Subir, Descer, Duplicar, Ocultar, Excluir) e cada encaixe tem "+ Adicionar conteúdo aqui". As partes fixas mostram um selo "parte fixa" e não são editáveis. Desfazer/refazer (botões e Ctrl+Z / Ctrl+Shift+Z), computador/celular, reordenar arrastando, com botões ou com Alt + setas.
+- **Cópia de trabalho:** tudo o que é feito no editor vai para um rascunho único da página (`SiteSetting home.editor.working`), salvo sozinho a cada pausa. A loja só muda em "Publicar alterações (N)", que valida cada espaço com o schema completo e, se algo estiver incompleto, abre exatamente o espaço e o item com problema. "Descartar alterações não publicadas" volta ao que está no ar.
+- **Biblioteca visual:** cada componente tem miniatura esquemática, descrição em uma linha e exemplo. Modelos prontos: Lançamento, Vitrine de produtos, Produto em destaque, Banner com botão, Galeria com texto, Por que comprar aqui, Comparativo de modelos, Perguntas frequentes.
+- **Modelos de campanha:** Black Friday, Natal, Queima de estoque, Lançamento, Evento personalizado e Promoção simples já trazem nome, selo, cor, datas sugeridas, temporizador e pop-up adequados.
+- **Preços e estoque numa tela:** tabela com todos os produtos, preço e disponível; as linhas alteradas ficam destacadas e um único "Salvar N alterações" grava tudo de uma vez.
+- **Mensagens:** confirmações dizem o que aconteceu e o que não aconteceu ("Rascunho salvo. A loja ainda não mudou."); erros dizem o que falta ("Falta: escreva o título."); estados vazios convidam a agir ("Cadastre o primeiro").
+
 ## 11. O que evitar (anti-padrões verificados)
 
 Glifos Unicode como ícone (todos os ícones são SVG desenhados com o mesmo traço), barra lateral colorida em caixas arredondadas, rótulo acima de título em conteúdo novo (os rótulos de categoria do carrossel e do 3D são do site original e foram mantidos), gradientes roxo/azul, glassmorphism decorativo (o desfoque só existe no cabeçalho e na barra de compra, por legibilidade), sombra em todo cartão, raio único em tudo, rótulos em CAIXA ALTA, numeração sem sequência (os passos 1-2-3 são uma sequência real), ícones decorativos, setas “→” em botões, fade-in em cada seção.

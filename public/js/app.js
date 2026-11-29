@@ -732,7 +732,8 @@
   function renderBuilder() {
     if (!window.AcantoSections) return;
     window.AcantoSections.render({ slots: { topo: $('#slot-topo'), meio: $('#slot-meio'), catalogo: $('#slot-catalogo'), final: $('#slot-final') }, announce: $('#announce'),
-      sections: SECTIONS, promotions: PROMOS, card: card, art: art, byId: byId, wa: wa, waIcon: WA_ICON, priceInfo: priceInfo, offset: SERVER_OFFSET, preview: !!window.ACANTO_PREVIEW, init: initTracks });
+      sections: SECTIONS, promotions: PROMOS, card: card, art: art, byId: byId, wa: wa, waIcon: WA_ICON, priceInfo: priceInfo, offset: SERVER_OFFSET, preview: !!window.ACANTO_PREVIEW, edit: !!window.ACANTO_EDIT, init: initTracks });
+    if (window.ACANTO_PREVIEW) window.dispatchEvent(new Event('acanto:rendered'));
   }
   // Quando uma promoção, espaço ou componente termina, o catálogo é recarregado e os preços normais voltam sozinhos.
   var refreshTimer = 0;

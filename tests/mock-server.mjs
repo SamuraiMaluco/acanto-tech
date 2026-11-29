@@ -83,6 +83,9 @@ http.createServer(async (req, res) => {
         store.media.push({ id, kind: video ? 'video' : 'image', mime, size: f.data.length, createdAt: new Date() }); audit('media.upload', id);
         return send(res, 200, { url: '/api/media/' + id, kind: video ? 'video' : 'image' });
       }
+      if (p === 'admin/products/quick') { const b = JSON.parse(body); for (const it of b.items) { const r = store.product.find(x => x.id === it.id); if (!r) return send(res, 400, { error: 'Produto não encontrado.' }); if (typeof it.priceCents === 'number') r.priceCents = it.priceCents; if (typeof it.available === 'boolean') r.available = it.available; } audit('product.quick', String(b.items.length)); return send(res, 200, { ok: true, count: b.items.length }); }
+      if (p === 'admin/archive') { const b = JSON.parse(body); const r = store.product.find(x => x.id === b.id); if (r) r.published = false; return send(res, 200, { ok: true }); }
+      if (p === 'admin/categories') { const b = JSON.parse(body); const i = store.category.findIndex(x => x.id === b.id); if (i > -1) store.category[i] = { ...store.category[i], ...b }; else store.category.push({ position: store.category.length, ...b }); audit('category.save', b.id); return send(res, 200, { ok: true }); }
       if (p === 'admin/products') { const b = JSON.parse(body); const i = store.product.findIndex(x => x.id === b.id); const row = { ...b, colors: JSON.stringify(b.colors), options: JSON.stringify(b.options), specs: JSON.stringify(b.specs), gallery: JSON.stringify(b.gallery || []), updatedAt: new Date() }; if (i > -1) store.product[i] = row; else store.product.push(row); audit(b.published ? 'product.publish' : 'product.draft', b.id); return send(res, 200, { ok: true }); }
       return send(res, 200, { ok: true });
     }

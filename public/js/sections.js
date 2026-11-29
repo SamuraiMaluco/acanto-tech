@@ -252,6 +252,7 @@ window.AcantoSections = (function () {
     io.observe(node); observers.push(io);
   }
 
+  function placeholder(text) { var d = el('div', 've-placeholder'); d.append(el('p', '', text)); return d; }
   function renderSection(s, ctx) {
     var sec = el('section', ['bsec', 'bg-' + s.background, 'sp-' + s.spacing, 'w-' + s.width, 'vis-' + s.visibility].join(' '));
     sec.id = 'sec-' + s.id; sec.dataset.section = s.id;
@@ -262,13 +263,17 @@ window.AcantoSections = (function () {
       if (c.type === 'announcement' || c.type === 'popup') { ctx.extras.push({ c: c, section: s }); return; }
       var fn = R[c.type]; if (!fn) return;
       var node; try { node = fn(c, ctx); } catch (e) { node = null; }
+      if (ctx.edit && node && c.type !== 'divider' && !node.textContent.trim() && !node.querySelector('img, video, iframe, hr, .track > *')) node = null;
+      if (!node && ctx.edit) node = placeholder('Item ainda incompleto. Clique para preencher.');
       if (!node) return;
       var cell = el('div', ['bc', 'bt-' + c.type, 'span-' + c.span, 'align-' + c.align, 'vis-' + c.visibility].join(' '));
       cell.dataset.component = c.id; cell.append(node); grid.append(cell);
       if (!firstHeading) firstHeading = cell.querySelector('h2, h3');
       animate(cell, c.animation);
     });
+    if (!grid.children.length && ctx.edit) { var ph = el('div', 'bc span-full'); ph.append(placeholder(s.components.length ? 'Nada visível agora neste espaço.' : 'Espaço vazio. Clique para adicionar conteúdo.')); grid.append(ph); }
     if (!grid.children.length) return null;
+    if (s.__hidden) sec.classList.add('ve-hidden');
     if (firstHeading) { firstHeading.id = firstHeading.id || 'h-' + s.id; sec.setAttribute('aria-labelledby', firstHeading.id); } else sec.setAttribute('aria-label', s.name);
     sec.append(grid); return sec;
   }
@@ -330,6 +335,7 @@ window.AcantoSections = (function () {
       if (pr.popup && pr.popup.enabled) ctx.extras.push({ c: { type: 'popup', id: 'promo-' + pr.id, title: pr.name, text: pr.description, image: pr.banner, videoSource: pr.videoSource, src: pr.video, videoId: pr.videoId, frequency: pr.popup.frequency, button: { label: 'Ver ofertas', link: { kind: 'promotion', id: pr.id }, style: 'primary' } }, promo: pr });
     });
     (o.sections || []).forEach(function (s) {
+      if (s.__hidden && !o.edit) return;
       var slot = o.slots[s.slot] || o.slots.topo; if (!slot) return;
       var node = renderSection(s, ctx); if (node) slot.append(node);
     });

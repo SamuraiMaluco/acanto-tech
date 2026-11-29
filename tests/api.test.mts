@@ -28,11 +28,23 @@ test('catálogo público: só produtos, espaços e promoções publicados; nenhu
 });
 
 test('visitante não acessa rotas administrativas nem rascunhos', async () => {
-  for (const path of ['admin/sections', 'admin/promotions', 'admin/sections/versions']) {
+  for (const path of ['admin/sections', 'admin/promotions', 'admin/sections/versions', 'admin/site/editor', 'admin/sections/version?id=x']) {
     const r = await call(GET, path); assert.equal(r.status, 401, path);
   }
   const post = await call(POST, 'admin/sections/publish', { method: 'POST', headers: { origin: 'https://loja.test', 'content-type': 'application/json' }, body: JSON.stringify({ payload: {} }) });
   assert.equal(post.status, 401);
+  for (const path of ['admin/site/editor', 'admin/site/publish', 'admin/products/quick']) {
+    const r = await call(POST, path, { method: 'POST', headers: { origin: 'https://loja.test', 'content-type': 'application/json' }, body: JSON.stringify({ working: { sections: [], removed: [] }, items: [{ id: 'iphone-18', priceCents: 1 }] }) });
+    assert.equal(r.status, 401, path);
+  }
+  assert.equal(store.product[0].priceCents, 700000, 'preço não mudou');
+});
+
+test('rascunho do editor visual nunca chega ao catálogo público', async () => {
+  store.siteSetting = [{ key: 'home.editor.working', value: JSON.stringify({ sections: [{ id: 'tmp-x', hidden: false, payload: { name: 'Segredo do editor', components: [] } }], removed: [] }), updatedAt: new Date() }];
+  const d = await (await call(GET, 'catalog')).json();
+  assert.ok(!JSON.stringify(d).includes('Segredo do editor'));
+  store.siteSetting = [];
 });
 
 test('CSRF: POST de outra origem é recusado antes de qualquer coisa', async () => {

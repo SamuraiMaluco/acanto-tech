@@ -149,3 +149,8 @@ model ContentVersion {
   createdAt DateTime @default(now())
   @@index([kind,refId,createdAt])
 }
+model SiteSetting {
+  key String @id
+  value String
+  updatedAt DateTime @updatedAt
+}

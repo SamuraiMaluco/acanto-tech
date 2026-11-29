@@ -76,6 +76,14 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
    for(const m of b.gallery){if(!await db.media.findUnique({where:{id:m.split('/').pop()!}}))return fail(400,'Foto inexistente')}
    const {id,colors,options,specs,gallery,...rest}=b;const data={...rest,colors:JSON.stringify(colors),options:JSON.stringify(options),specs:JSON.stringify(specs),gallery:JSON.stringify(gallery)};await db.product.upsert({where:{id},create:{id,...data},update:data});await audit(s.user.id,b.published?'product.publish':'product.draft',id);return json({ok:true});
   }
+  if(p==='admin/products/quick'&&method==='POST'){
+   // Atualização rápida de preço e disponibilidade (tela "Preços e estoque").
+   const b=await req.json();if(!Array.isArray(b.items)||b.items.length<1||b.items.length>500)return fail(400,'Nada para salvar');
+   for(const it of b.items){if(typeof it.id!=='string'||!/^[a-z0-9-]{1,80}$/.test(it.id)||(it.priceCents!==undefined&&(!Number.isInteger(it.priceCents)||it.priceCents<0||it.priceCents>100000000))||(it.available!==undefined&&typeof it.available!=='boolean'))return fail(400,'Valor inválido em um dos produtos');}
+   const found=await db.product.findMany({where:{id:{in:b.items.map((i:any)=>i.id)}},select:{id:true}});if(found.length!==new Set(b.items.map((i:any)=>i.id)).size)return fail(404,'Um dos produtos não existe mais. Atualize a página.');
+   await db.$transaction(b.items.map((it:any)=>db.product.update({where:{id:it.id},data:{...(it.priceCents!==undefined?{priceCents:it.priceCents}:{}),...(it.available!==undefined?{available:it.available}:{})}})));
+   await audit(s.user.id,'product.quick',String(b.items.length));return json({ok:true,count:b.items.length});
+  }
   if(p==='admin/archive'&&method==='POST'){const {id}=await req.json();if(typeof id!=='string')return fail(400,'ID inválido');await db.product.update({where:{id},data:{published:false}});await audit(s.user.id,'product.archive',id);return json({ok:true});}
   if(p==='admin/upload'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos uploads');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>8*1024*1024)return fail(400,'Imagem de até 8 MB');const url=await upload(Buffer.from(await file.arrayBuffer()));await audit(s.user.id,'media.upload',url);return json({url});}
   return fail(404,'Rota não encontrada');

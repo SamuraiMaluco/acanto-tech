@@ -52,3 +52,9 @@ A sessão de administrador do simulador é falsa: não usar em produção.
 - **Vídeos próprios:** MP4 (H.264) ou WebM até 60 MB, guardados no R2 em `videos/`. A CSP agora inclui `media-src 'self'` e o player do Vimeo.
 - **Testes:** `npm test` roda os testes estáticos e os de autenticação (Better Auth real com adaptador em memória), preços, construtor, promoções, API e mídia. Os testes trocam o cliente Prisma por `tests/fake-prisma.mjs`.
 - **Dependências:** `zod` 4.6.7 (a mesma versão já usada pelo Better Auth), `sharp` 0.35.6 e `overrides` para `postcss`, `effect` e `deepmerge-ts`; `npm audit` sem vulnerabilidades. Next 15 e Prisma 6 mantidos.
+
+## Usabilidade do painel (branch `dev/ux-admin`)
+- **Migration nova:** `20261129040000_site_settings` (tabela `SiteSetting`, onde fica o rascunho do editor visual). Só acréscimo; roda com `npm run db:deploy`.
+- **Rotas novas (todas exigem administrador e passam pela verificação de origem):** `GET/POST /api/admin/site/editor` (rascunho do editor), `POST /api/admin/site/publish` (publica a página inteira), `GET /api/admin/sections/version?id=` (conteúdo de uma versão), `POST /api/admin/products/quick` (preços e disponibilidade em lote).
+- **Painel:** `public/js/admin-products.js` (início, produtos, preços e estoque, fotos e vídeos), `public/js/admin-site.js` (editor visual e promoções), `public/js/preview.js` (modo edição da pré-visualização).
+- **Teste manual rápido:** `MOCK_ADMIN=true MOCK_PRICES=true PORT=4310 node --import ./tests/ts-resolve.mjs tests/mock-server.mjs` e abra `http://localhost:4310/admin.html` (sessão de administrador simulada; nunca use em produção).

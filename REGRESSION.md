@@ -1,7 +1,7 @@
 # Checklist de regressão: funcionalidades originais
 
 Inventário feito a partir do commit `4b56080` (estrutura inicial). Marque cada item ao homologar.
-“Auto” = coberto pelos testes de QA desta entrega (Playwright sobre `tests/mock-server.cjs`); “Manual” = precisa de ambiente real (banco, Better Auth, Google, Resend, R2).
+“Auto” = coberto pelos testes de QA desta entrega (Playwright sobre `tests/mock-server.mjs`); “Manual” = precisa de ambiente real (banco, Better Auth, Google, Resend, R2).
 
 ## Vitrine
 
@@ -72,3 +72,18 @@ Inventário feito a partir do commit `4b56080` (estrutura inicial). Marque cada 
 | 48 | Vídeos próprios (MP4/WebM até 60 MB, validados pelo conteúdo, com Range para iOS) | Novo | Auto (detecção) / Manual (R2 real) |
 | 49 | Catálogo público sem rascunhos; rotas administrativas recusam visitantes | Novo | Auto (`tests/api.test.mts`, handler real) |
 | 50 | Dependências: 0 vulnerabilidades no `npm audit` | Corrigido sem `--force` | Auto |
+
+## Entrega 4: reestruturação de usabilidade do painel
+
+| # | Funcionalidade | Situação | Verificação |
+|---|---|---|---|
+| 51 | Início orientado por tarefas, primeiros passos dispensáveis, "precisa da sua atenção" | Novo | Auto (Playwright) |
+| 52 | Cadastro de produto em 5 etapas; cores por amostra, capacidades por chips, envio arrastando; duplicar produto | Novo (todos os campos antigos continuam em "Mais opções") | Auto (Playwright) |
+| 53 | Condição do produto digitável (texto livre) | Alterado a pedido | Auto |
+| 54 | Preços e estoque em uma tela, gravação em lote validada no servidor | Novo | Auto (Playwright; rota protegida em `tests/api.test.mts`) |
+| 55 | Editor visual sobre a página real: selecionar, adicionar entre seções, reordenar (arrastar, botões, Alt+setas), duplicar, ocultar, excluir, desfazer/refazer, computador/celular | Novo | Auto (Playwright) |
+| 56 | Cópia de trabalho salva sozinha, nunca pública; publicação valida tudo e aponta o item incompleto | Novo | Auto (`tests/site.test.mts`, `tests/api.test.mts`) |
+| 57 | Biblioteca visual de componentes e modelos prontos de seção | Novo | Auto (Playwright) |
+| 58 | Promoção em assistente; modelos Black Friday, Natal, Queima de estoque, Lançamento, Evento personalizado | Novo | Auto (Playwright) |
+| 59 | Rotas antigas de espaços (salvar, publicar, ocultar, reordenar, versões, restaurar) | Preservadas | Auto (`tests/site.test.mts`) |
+| 60 | Vitrine pública, animação 3D, catálogo, WhatsApp e login | Sem alteração visual; marcações de edição só existem em `preview.html?edit=1` | Auto (estático + Playwright) |

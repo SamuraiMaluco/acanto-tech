@@ -128,3 +128,40 @@ test('IDs e ações inválidas são recusados', async () => {
   assert.equal((await call('admin/sections/restore', { versionId: 'x'.repeat(80) })).status, 400);
   assert.equal(await siteRoute('admin/outra', 'POST', new Request('https://x/'), 'a', ok as any, fail as any, async () => {}), null);
 });
+
+test('editor visual: cópia de trabalho salva sozinha, nunca é pública e só vale ao publicar', async () => {
+  const live = await call('admin/sections/publish', { payload: section({ name: 'Antigo' }) });
+  const incomplete = { ...section({ name: 'Rascunho do editor' }), components: [comp('heading', { title: '' })] };
+  const working = { sections: [{ id: 'tmp-novo1', payload: incomplete, hidden: false }, { id: live.body.id, payload: section({ name: 'Antigo' }), hidden: false }], removed: [] };
+  const s = await call('admin/site/editor', { working });
+  assert.equal(s.status, 200, JSON.stringify(s.body));
+  assert.equal((await call('admin/site/editor', undefined, 'GET')).body.working.sections.length, 2, 'cópia de trabalho guardada mesmo incompleta');
+  assert.deepEqual(((await publicSections()) as any[]).map(x => x.name), ['Antigo'], 'nada da cópia de trabalho aparece na loja');
+  const bad = await call('admin/site/publish', { working });
+  assert.equal(bad.status, 400); assert.equal(bad.body.section, 0, 'publicação aponta o espaço com problema'); assert.equal(bad.body.component, 0);
+  assert.deepEqual(((await publicSections()) as any[]).map(x => x.name), ['Antigo'], 'publicação recusada não muda a loja');
+  working.sections[0].payload = section({ name: 'Novo' });
+  const okp = await call('admin/site/publish', { working });
+  assert.equal(okp.status, 200, JSON.stringify(okp.body));
+  assert.deepEqual(((await publicSections()) as any[]).map(x => x.name), ['Novo', 'Antigo'], 'ordem da cópia de trabalho vira a ordem da loja');
+  assert.equal((await call('admin/site/editor', undefined, 'GET')).body.working, null, 'cópia de trabalho limpa após publicar');
+  const newId = (okp.body.ids as string[])[0];
+  assert.ok(newId && !newId.startsWith('tmp-'));
+  const w2 = { sections: [{ id: live.body.id, payload: section({ name: 'Antigo' }), hidden: true }], removed: [newId] };
+  assert.equal((await call('admin/site/publish', { working: w2 })).status, 200);
+  assert.equal((await publicSections()).length, 0, 'ocultar e excluir valem só ao publicar');
+  const versions = (await call('admin/sections/versions', undefined, 'GET')).body as any[];
+  const del = versions.find(v => v.action === 'delete' && v.refId === newId);
+  assert.ok(del, 'excluído fica no histórico para restaurar');
+  const v = await call('admin/sections/version?id=' + del.id, undefined, 'GET');
+  assert.equal(v.body.payload.name, 'Novo');
+  assert.ok(audits.some(a => a.startsWith('site.publish')));
+});
+
+test('editor visual: cópia de trabalho malformada é recusada', async () => {
+  for (const working of [{ sections: 'x', removed: [] }, { sections: [{ id: '../x', payload: {}, hidden: false }], removed: [] }, { sections: [{ id: 'a', payload: 1, hidden: false }], removed: [] }, { sections: [], removed: ['<b>'] }]) {
+    const r = await call('admin/site/editor', { working });
+    assert.equal(r.status, 400, JSON.stringify(working));
+  }
+  assert.equal((await call('admin/site/editor', { working: null })).status, 200, 'descartar sempre funciona');
+});

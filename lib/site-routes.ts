@@ -18,7 +18,75 @@ function view(r: any) {
   return { id: r.id, draft: JSON.parse(r.draft), live: r.live ? JSON.parse(r.live) : null, position: r.position, hidden: !!r.hidden, publishedAt: r.publishedAt, updatedAt: r.updatedAt, changed: r.live !== null && r.live !== r.draft };
 }
 
+// Cópia de trabalho do editor visual: a página inteira (ordem, ocultos, removidos e conteúdo,
+// inclusive incompleto). Salva sozinha, nunca é servida ao público e só é validada por inteiro ao publicar.
+const EDITOR_KEY = 'home.editor.working';
+const MAX_WORKING = 800_000;
+type Working = { sections: { id: string; payload: any; hidden: boolean }[]; removed: string[] };
+function looksLikeWorking(w: any): w is Working {
+  const id = (x: unknown) => typeof x === 'string' && /^(tmp-)?[a-z0-9-]{1,80}$/.test(x);
+  return w && Array.isArray(w.sections) && w.sections.length <= 300 && w.sections.every((x: any) => x && id(x.id) && typeof x.hidden === 'boolean' && x.payload && typeof x.payload === 'object' && !Array.isArray(x.payload))
+    && Array.isArray(w.removed) && w.removed.length <= 300 && w.removed.every((x: unknown) => id(x));
+}
+async function editorRoute(path: string, method: string, req: Request, actor: string, ok: Ok, fail: Fail, audit: (a: string, r: string) => Promise<void>) {
+  if (path === 'admin/site/editor') {
+    if (method === 'GET') { const r = await db.siteSetting.findUnique({ where: { key: EDITOR_KEY } }); return ok({ working: r ? JSON.parse(r.value) : null, savedAt: r ? r.updatedAt : null }); }
+    const raw = await req.text(); if (raw.length > MAX_WORKING) return fail(413, 'A página ficou grande demais. Divida o conteúdo ou remova espaços que não usa.');
+    const b = JSON.parse(raw || '{}');
+    if (b.working === null) { await db.siteSetting.deleteMany({ where: { key: EDITOR_KEY } }); return ok({ ok: true, discarded: true }); }
+    if (!looksLikeWorking(b.working)) return fail(400, 'Rascunho do editor inválido');
+    const value = JSON.stringify(b.working);
+    const r = await db.siteSetting.upsert({ where: { key: EDITOR_KEY }, create: { key: EDITOR_KEY, value }, update: { value } });
+    return ok({ ok: true, savedAt: r.updatedAt });
+  }
+  if (path === 'admin/site/publish' && method === 'POST') {
+    // Publica a página inteira de uma vez. Cada espaço passa pelo schema completo antes de qualquer gravação.
+    const raw = await req.text(); if (raw.length > MAX_WORKING) return fail(413, 'Conteúdo grande demais.');
+    const w = JSON.parse(raw || '{}').working;
+    if (!looksLikeWorking(w)) return fail(400, 'Nada para publicar');
+    const parsed: { id: string; data: any; hidden: boolean }[] = [];
+    for (const [i, x] of w.sections.entries()) {
+      const r = sectionSchema.safeParse(x.payload);
+      if (!r.success) { const issue = r.error.issues[0], path = issue.path; const ci = path[0] === 'components' ? Number(path[1]) : -1;
+        return Response.json({ error: `“${x.payload.name || 'Espaço sem nome'}” ainda não está completo: ${issue.code === 'custom' ? issue.message : 'falta preencher um campo'}.`, section: i, component: ci }, { status: 400 }); }
+      const problem = await checkReferences(r.data as any); if (problem) return Response.json({ error: `“${r.data.name}”: ${problem}`, section: i, component: -1 }, { status: 400 });
+      parsed.push({ id: x.id, data: r.data, hidden: x.hidden });
+    }
+    const rows = await db.siteSection.findMany(), existing = new Map(rows.map((r: any) => [r.id, r]));
+    let published = 0, removed = 0;
+    for (const id of w.removed) { const r: any = existing.get(id); if (!r) continue; await addVersion('section', id, 'delete', JSON.parse(r.draft), actor); await db.siteSection.delete({ where: { id } }); existing.delete(id); removed++; }
+    const ids: string[] = [];
+    for (const [i, x] of parsed.entries()) {
+      const json = JSON.stringify(x.data), row: any = existing.get(x.id);
+      if (row) {
+        const changed = row.live !== json;
+        await db.siteSection.update({ where: { id: x.id }, data: { draft: json, live: json, position: i, hidden: x.hidden, ...(changed ? { publishedAt: new Date() } : {}) } });
+        if (changed) { await addVersion('section', x.id, 'publish', x.data, actor); published++; }
+        ids.push(x.id);
+      } else {
+        const id = x.id.startsWith('tmp-') || existing.has(x.id) ? newId(x.data.name) : x.id;
+        await db.siteSection.create({ data: { id, draft: json, live: json, position: i, hidden: x.hidden, publishedAt: new Date() } });
+        await addVersion('section', id, 'publish', x.data, actor); published++; ids.push(id);
+      }
+    }
+    // espaços fora da cópia de trabalho (criados por outra via) vão para o fim, sem mudar o conteúdo
+    let pos = parsed.length; for (const r of rows as any[]) if (!ids.includes(r.id) && existing.has(r.id)) await db.siteSection.update({ where: { id: r.id }, data: { position: pos++ } });
+    await db.siteSetting.deleteMany({ where: { key: EDITOR_KEY } });
+    await audit('site.publish', `${published} publicados, ${removed} removidos`);
+    return ok({ ok: true, published, removed, ids });
+  }
+  if (path === 'admin/sections/version' && method === 'GET') {
+    const vid = new URL(req.url).searchParams.get('id') || '';
+    if (vid.length > 40) return fail(400, 'Versão inválida');
+    const v = await db.contentVersion.findUnique({ where: { id: vid } });
+    if (!v || v.kind !== 'section') return fail(404, 'Versão não encontrada');
+    return ok({ refId: v.refId, action: v.action, createdAt: v.createdAt, payload: JSON.parse(v.payload) });
+  }
+  return null;
+}
+
 export async function siteRoute(path: string, method: string, req: Request, actor: string, ok: Ok, fail: Fail, audit: (a: string, r: string) => Promise<void>): Promise<Response | null> {
+  const e = await editorRoute(path, method, req, actor, ok, fail, audit); if (e) return e;
   const m = path.match(/^admin\/(sections|promotions)(?:\/(save|publish|unpublish|hide|reorder|duplicate|delete|versions|restore))?$/);
   if (!m) return null;
   const k = kinds[m[1] as keyof typeof kinds], action = m[2] || '', table: any = k.table();

@@ -314,22 +314,24 @@
     }
     return f;
   }
+  // Ajustes de cada componente, agrupados e fechados: o essencial (conteúdo) vem antes; o resto, quando precisar.
   function commonForm(c, ch, isPage) {
-    var f = [];
-    if (!isPage) f.push(h('div', { class: 'grid2' }, [fSelect(c, 'span', 'Largura', [['full', 'Linha inteira'], ['two-thirds', '2/3 da linha'], ['half', 'Metade'], ['third', '1/3 da linha']], ch, 'No celular, tudo ocupa a linha inteira.'), fSegment(c, 'align', 'Alinhamento', [['start', 'Esquerda'], ['center', 'Centro']], ch)]),
-      h('div', { class: 'grid2' }, [fSelect(c, 'animation', 'Animação ao aparecer', [['none', 'Nenhuma'], ['fade', 'Surgir'], ['rise', 'Subir suavemente']], ch), fSelect(c, 'visibility', 'Mostrar em', [['all', 'Computador e celular'], ['desktop', 'Só computador'], ['mobile', 'Só celular']], ch)]));
-    else f.push(fSelect(c, 'visibility', 'Mostrar em', [['all', 'Computador e celular'], ['desktop', 'Só computador'], ['mobile', 'Só celular']], ch));
-    f.push(h('div', { class: 'grid2' }, [fDate(c, 'startsAt', 'Aparece a partir de (opcional)', ch), fDate(c, 'endsAt', 'Some em (opcional)', ch)]));
-    return f;
+    var groups = [];
+    if (!isPage) groups.push(['Organização', [fSelect(c, 'span', 'Largura', [['full', 'Linha inteira'], ['two-thirds', '2/3 da linha'], ['half', 'Metade (lado a lado)'], ['third', '1/3 da linha']], ch, 'No celular, tudo ocupa a linha inteira.'), fSegment(c, 'align', 'Alinhamento', [['start', 'Esquerda'], ['center', 'Centro']], ch)]]);
+    if (!isPage) groups.push(['Animação', [fSelect(c, 'animation', 'Ao aparecer na tela', [['none', 'Sem animação'], ['fade', 'Surgir'], ['rise', 'Subir suavemente']], ch)]]);
+    groups.push(['Agendamento', [h('div', { class: 'grid2' }, [fDate(c, 'startsAt', 'Aparece a partir de', ch, 'Vazio: assim que publicar.'), fDate(c, 'endsAt', 'Some em', ch, 'Vazio: não some sozinho.')])]]);
+    groups.push(['Avançado', [fSelect(c, 'visibility', 'Mostrar em', [['all', 'Computador e celular'], ['desktop', 'Só no computador'], ['mobile', 'Só no celular']], ch)]]);
+    return groups.map(function (g) { return h('details', { class: 'opt-more' }, [h('summary', { text: g[0] })].concat(g[1])); });
   }
 
   /* ---------- pré-visualização (vitrine real com o rascunho) ---------- */
-  function previewPane() {
-    var device = window.innerWidth < 700 ? 'mobile' : 'desktop', frame = h('iframe', { src: '/preview.html', title: 'Pré-visualização da página inicial', class: 'pv-frame' });
-    var stage = h('div', { class: 'pv-stage' }, [frame]), last = null, ready = false, timer = 0;
+  function previewPane(edit) {
+    var device = window.innerWidth < 700 ? 'mobile' : 'desktop', frame = h('iframe', { src: edit ? '/preview.html?edit=1' : '/preview.html', title: edit ? 'Sua página inicial (clique numa parte para editar)' : 'Pré-visualização da página inicial', class: 'pv-frame' });
+    var stage = h('div', { class: 'pv-stage' }, [frame]), last = null, ready = false, timer = 0, editCb = null, pendingFocus = null;
     var bD = h('button', { type: 'button', 'aria-pressed': String(device === 'desktop'), onclick: function () { setDevice('desktop'); } }, [svg('desktop'), 'Computador']);
     var bM = h('button', { type: 'button', 'aria-pressed': String(device === 'mobile'), onclick: function () { setDevice('mobile'); } }, [svg('mobile'), 'Celular']);
-    var el = h('div', { class: 'pv-pane' }, [h('div', { class: 'pv-bar' }, [h('span', { class: 'pv-label', text: 'Pré-visualização' }), h('div', { class: 'pv-devices', role: 'group', 'aria-label': 'Tamanho da pré-visualização' }, [bD, bM])]), stage]);
+    var devices = h('div', { class: 'pv-devices', role: 'group', 'aria-label': 'Tamanho da tela' }, [bD, bM]);
+    var el = h('div', { class: 'pv-pane' + (edit ? ' pv-edit' : '') }, [edit ? null : h('div', { class: 'pv-bar' }, [h('span', { class: 'pv-label', text: 'Pré-visualização' }), devices]), stage]);
     function fit() {
       var w = stage.clientWidth, H = stage.clientHeight, logical = device === 'desktop' ? 1280 : 390, scale = Math.min(1, w / logical);
       frame.style.width = logical + 'px'; frame.style.height = Math.round(H / scale) + 'px'; frame.style.transform = 'scale(' + scale + ')';
@@ -337,12 +339,21 @@
       stage.classList.toggle('is-mobile', device === 'mobile');
     }
     function setDevice(d) { device = d; bD.setAttribute('aria-pressed', String(d === 'desktop')); bM.setAttribute('aria-pressed', String(d === 'mobile')); fit(); if (last) post(last); }
-    function post(msg) { last = msg; if (ready && frame.contentWindow) frame.contentWindow.postMessage(Object.assign({ type: 'acanto-preview' }, msg), location.origin); }
-    function onMsg(e) { if (e.origin === location.origin && e.source === frame.contentWindow && e.data && e.data.type === 'acanto-preview-ready') { ready = true; if (last) post(last); } }
+    function send(msg) { if (ready && frame.contentWindow) frame.contentWindow.postMessage(msg, location.origin); }
+    function post(msg) { last = msg; send(Object.assign({ type: 'acanto-preview' }, msg)); }
+    function onMsg(e) {
+      if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data) return;
+      if (e.data.type === 'acanto-preview-ready') { ready = true; if (last) post(last); if (pendingFocus) { send({ type: 'acanto-focus', id: pendingFocus }); pendingFocus = null; } }
+      else if (e.data.type === 'acanto-edit' && editCb && typeof e.data.action === 'string') editCb(e.data);
+    }
     window.addEventListener('message', onMsg);
     if ('ResizeObserver' in window) new ResizeObserver(fit).observe(stage);
     setTimeout(fit);
-    return { el: el, update: function (msg) { clearTimeout(timer); timer = setTimeout(function () { post(msg); }, 250); }, destroy: function () { window.removeEventListener('message', onMsg); } };
+    return { el: el, devices: devices,
+      update: function (msg) { clearTimeout(timer); timer = setTimeout(function () { post(msg); }, edit ? 120 : 250); },
+      onEdit: function (cb) { editCb = cb; },
+      focus: function (id) { if (ready) send({ type: 'acanto-focus', id: id }); else pendingFocus = id; },
+      destroy: function () { window.removeEventListener('message', onMsg); } };
   }
   function liveSections(currentId, current) {
     var list = data.sections.slice().sort(function (a, b) { return a.position - b.position; }).map(function (r) {
@@ -376,7 +387,7 @@
     }
     return out.map(function (s) { return A.pill(s[0], s[1]); });
   }
-  async function showHistory(kind, id, onRestored) {
+  async function showHistory(kind, id, onRestored, onPick, exclude) {
     var route = kind === 'section' ? 'sections' : 'promotions';
     var d = h('dialog', { class: 'acanto-dialog picker history', 'aria-labelledby': 'hs-t' });
     var list = h('ol', { class: 'versions' }, [h('li', { class: 'muted', text: 'Carregando…' })]);
@@ -386,10 +397,11 @@
     document.body.append(d); d.showModal();
     try {
       var v = await api('/api/admin/' + route + '/versions' + (id ? '?id=' + encodeURIComponent(id) : ''));
-      if (!id) v = v.filter(function (x) { return x.action === 'delete' && !(kind === 'section' ? data.sections : data.promotions).some(function (r) { return r.id === x.refId; }); });
+      if (!id) v = v.filter(function (x) { return x.action === 'delete' && (exclude ? exclude.indexOf(x.refId) < 0 : !(kind === 'section' ? data.sections : data.promotions).some(function (r) { return r.id === x.refId; })); });
       list.replaceChildren.apply(list, v.length ? v.map(function (x) {
-        var b = h('button', { type: 'button', class: 'btn ghost small', text: 'Restaurar como rascunho' });
-        b.addEventListener('click', function () { A.run(b, 'Restaurando…', async function () { var r = await api('/api/admin/' + route + '/restore', { versionId: x.id }); await A.loadAll(); d.close(); toast('Versão restaurada como rascunho.'); onRestored(r.id); }); });
+        var b = h('button', { type: 'button', class: 'btn ghost small', text: onPick ? 'Trazer de volta' : 'Restaurar como rascunho' });
+        if (onPick) b.addEventListener('click', function () { A.run(b, 'Carregando…', async function () { await onPick(x.id); d.close(); }).catch(function (e) { toast(e.message, 'error'); }); });
+        else b.addEventListener('click', function () { A.run(b, 'Restaurando…', async function () { var r = await api('/api/admin/' + route + '/restore', { versionId: x.id }); await A.loadAll(); d.close(); toast('Versão restaurada como rascunho.'); onRestored(r.id); }); });
         return h('li', {}, [h('div', {}, [h('b', { text: ACTIONS[x.action] || x.action }), h('span', { class: 'muted small', text: ' ' + A.when(x.createdAt) + (id ? '' : ' · ' + x.name) })]), b]);
       }) : [h('li', { class: 'muted', text: id ? 'Sem versões ainda.' : 'Nenhum item excluído para restaurar.' })]);
     } catch (e) { list.replaceChildren(h('li', { text: e.message })); }
@@ -402,366 +414,551 @@
   async function apiField(url, body) {
     var r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     var d = {}; try { d = await r.json(); } catch (x) { /* vazio */ }
-    if (!r.ok) { var err = new Error(d.error || 'Não foi possível salvar.'); err.field = d.field; throw err; }
+    if (!r.ok) { var err = new Error(d.error || 'Não foi possível salvar.'); err.field = d.field; err.section = d.section; err.component = d.component; throw err; }
     return d;
   }
 
-  /* ---------- lista de espaços: mapa da página ---------- */
-  function sectionsView(main, id) {
-    if (id) return sectionEditor(main, id);
-    var live = h('p', { class: 'sr-only', 'aria-live': 'polite' });
-    var map = h('div', { class: 'page-map' });
-    function ordered(slot) { return data.sections.filter(function (r) { return r.draft.slot === slot; }).sort(function (a, b) { return a.position - b.position; }); }
-    async function persist(msg) {
-      var ids = []; SLOTS.forEach(function (s) { ordered(s[0]).forEach(function (r) { ids.push(r.id); }); });
-      ids.forEach(function (x, i) { data.sections.filter(function (r) { return r.id === x; })[0].position = i; });
-      try { await api('/api/admin/sections/reorder', { ids: ids }); live.textContent = msg || 'Ordem salva.'; toast('Nova ordem salva. Já vale na loja.'); } catch (e) { toast(e.message, 'error'); await A.loadAll(); }
-      draw();
-    }
-    function move(r, slot, dir) {
-      var list = ordered(slot), i = list.indexOf(r), j = i + dir; if (j < 0 || j >= list.length) return;
-      var a = list[i].position; list[i].position = list[j].position; list[j].position = a;
-      persist('“' + r.draft.name + '” agora é o ' + (j + 1) + 'º neste encaixe.').then(function () { var row = map.querySelector('[data-id="' + r.id + '"]'); if (row) row.focus(); });
-    }
-    var dragId = null;
-    function row(r, slot) {
-      var name = r.draft.name, n = r.draft.components.length;
-      var el = h('div', { class: 'map-row', tabindex: '0', draggable: 'true', 'data-id': r.id, 'aria-label': name + '. Use Alt + seta para cima ou para baixo para mover.' }, [
-        h('span', { class: 'grip', title: 'Arraste para reordenar' }, [svg('grip')]),
-        h('a', { class: 'map-main', href: '#/site/' + r.id }, [h('b', { text: name }), h('small', { text: n + (n === 1 ? ' componente' : ' componentes') + (r.draft.endsAt ? ' · até ' + A.when(r.draft.endsAt) : '') })]),
-        h('span', { class: 'map-status' }, statusOf(r, 'section')),
-        h('span', { class: 'map-actions' }, [
-          iconBtn('up', 'Subir ' + name, function () { move(r, slot, -1); }), iconBtn('down', 'Descer ' + name, function () { move(r, slot, 1); }),
-          iconBtn(r.hidden ? 'eye' : 'eyeOff', r.hidden ? 'Mostrar ' + name + ' na loja' : 'Ocultar ' + name + ' da loja', async function () {
-            try { var x = await api('/api/admin/sections/hide', { id: r.id, hidden: !r.hidden }); r.hidden = x.hidden; toast(x.hidden ? 'Espaço oculto. Não aparece na loja.' : 'Espaço visível novamente.'); draw(); } catch (e) { toast(e.message, 'error'); }
-          }),
-          iconBtn('copy', 'Duplicar ' + name, async function () { try { var x = await api('/api/admin/sections/duplicate', { id: r.id }); await A.loadAll(); toast('Cópia criada como rascunho.'); location.hash = '#/site/' + x.id; } catch (e) { toast(e.message, 'error'); } })
-        ])]);
-      el.addEventListener('keydown', function (e) { if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); move(r, slot, e.key === 'ArrowUp' ? -1 : 1); } });
-      el.addEventListener('dragstart', function (e) { dragId = r.id; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', r.id); });
-      el.addEventListener('dragend', function () { el.classList.remove('dragging'); dragId = null; map.querySelectorAll('.drop-before').forEach(function (x) { x.classList.remove('drop-before'); }); });
-      el.addEventListener('dragover', function (e) { var d = data.sections.filter(function (x) { return x.id === dragId; })[0]; if (!d || d.draft.slot !== slot || d === r) return; e.preventDefault(); el.classList.add('drop-before'); });
-      el.addEventListener('dragleave', function () { el.classList.remove('drop-before'); });
-      el.addEventListener('drop', function (e) {
-        e.preventDefault(); el.classList.remove('drop-before');
-        var list = ordered(slot), d = data.sections.filter(function (x) { return x.id === dragId; })[0]; if (!d || d === r) return;
-        list.splice(list.indexOf(d), 1); list.splice(list.indexOf(r), 0, d);
-        list.forEach(function (x, i) { x.position = i - 1000 + SLOTS.map(function (s) { return s[0]; }).indexOf(slot) * 300; });
-        persist('“' + d.draft.name + '” movido.');
-      });
-      return el;
-    }
-    function draw() {
-      map.replaceChildren();
-      FIXED.forEach(function (label, i) {
-        map.append(h('div', { class: 'map-fixed' }, [svg('lock'), h('span', { text: label }), h('small', { text: 'Estrutura original, protegida' })]));
-        var slot = SLOTS[i]; if (!slot) return;
-        var promos = data.promotions.filter(function (p) { return p.live && p.live.shelf && p.live.shelf.enabled && p.live.shelf.slot === slot[0]; });
-        var rows = ordered(slot[0]);
-        map.append(h('section', { class: 'map-slot', 'aria-label': 'Encaixe: ' + slot[1] }, [
-          h('header', {}, [h('b', { text: slot[1] }), h('small', { text: slot[2] })]),
-          h('div', { class: 'map-list' }, promos.map(function (p) { return h('a', { class: 'map-row promo-row', href: '#/promocoes/' + p.id }, [h('span', { class: 'swatch-dot', style: 'background:' + A.hex(p.live.accent) }), h('span', { class: 'map-main' }, [h('b', { text: p.live.name }), h('small', { text: 'Prateleira da promoção' })]), h('span', { class: 'map-status' }, statusOf(p, 'promotion'))]); })
-            .concat(rows.map(function (r) { return row(r, slot[0]); }))
-            .concat(rows.length || promos.length ? [] : [h('p', { class: 'map-empty', text: 'Vazio. ' }, [h('a', { href: '#/site/novo?' + slot[0], text: 'Criar um espaço aqui' })])]))
-        ]));
-      });
-    }
-    draw();
-    main.append(A.head('Personalizar site', 'Crie espaços com textos, fotos, vídeos, produtos e botões. Eles entram nos encaixes entre as partes fixas da página. Arraste para reordenar (ou use os botões e Alt + setas).', [
-      h('button', { type: 'button', class: 'btn ghost', onclick: function () { showHistory('section', '', function (rid) { location.hash = '#/site/' + rid; }); } }, ['Restaurar excluídos']),
-      h('a', { class: 'btn', href: '#/site/novo', text: 'Novo espaço' })]), live, map);
-  }
+  /* ======================================================================
+     EDITOR VISUAL ("Meu site")
+     A página real aparece no centro (preview.html em modo edição). Clicar numa parte abre a edição
+     no painel. Tudo vai para uma cópia de trabalho salva sozinha; a loja só muda ao publicar.
+     ====================================================================== */
+  var THUMB = {
+    heading: '<rect x="14" y="20" width="70" height="9" rx="2"/><rect x="14" y="36" width="48" height="5" rx="2" opacity=".5"/>',
+    text: '<rect x="14" y="18" width="92" height="4" rx="2" opacity=".6"/><rect x="14" y="27" width="86" height="4" rx="2" opacity=".6"/><rect x="14" y="36" width="90" height="4" rx="2" opacity=".6"/><rect x="14" y="45" width="60" height="4" rx="2" opacity=".6"/>',
+    description: '<rect x="14" y="14" width="60" height="7" rx="2"/><rect x="14" y="27" width="88" height="4" rx="2" opacity=".55"/><rect x="14" y="35" width="80" height="4" rx="2" opacity=".55"/><rect x="14" y="48" width="30" height="10" rx="5" class="ac"/>',
+    list: '<circle cx="18" cy="20" r="2.5" class="ac"/><rect x="26" y="18" width="60" height="4" rx="2" opacity=".6"/><circle cx="18" cy="32" r="2.5" class="ac"/><rect x="26" y="30" width="70" height="4" rx="2" opacity=".6"/><circle cx="18" cy="44" r="2.5" class="ac"/><rect x="26" y="42" width="54" height="4" rx="2" opacity=".6"/>',
+    specs: '<rect x="14" y="16" width="36" height="4" rx="2" opacity=".5"/><rect x="60" y="16" width="44" height="4" rx="2"/><rect x="14" y="30" width="30" height="4" rx="2" opacity=".5"/><rect x="60" y="30" width="38" height="4" rx="2"/><rect x="14" y="44" width="40" height="4" rx="2" opacity=".5"/><rect x="60" y="44" width="40" height="4" rx="2"/>',
+    benefits: '<path d="M16 22l4 4 7-8M50 22l4 4 7-8M84 22l4 4 7-8" class="acs"/><rect x="14" y="34" width="24" height="4" rx="2"/><rect x="48" y="34" width="24" height="4" rx="2"/><rect x="82" y="34" width="24" height="4" rx="2"/>',
+    compare: '<rect x="14" y="14" width="92" height="44" rx="3" fill="none" class="st"/><path d="M14 28h92M14 42h92M44 14v44M76 14v44" class="st"/>',
+    testimonials: '<rect x="14" y="14" width="40" height="3" rx="1.5" class="ac"/><rect x="14" y="24" width="40" height="4" rx="2" opacity=".6"/><rect x="14" y="32" width="34" height="4" rx="2" opacity=".6"/><rect x="66" y="14" width="40" height="3" rx="1.5" class="ac"/><rect x="66" y="24" width="40" height="4" rx="2" opacity=".6"/><rect x="66" y="32" width="30" height="4" rx="2" opacity=".6"/>',
+    faq: '<rect x="14" y="16" width="70" height="5" rx="2"/><path d="M14 28h92M14 44h92" class="st"/><rect x="14" y="33" width="60" height="5" rx="2"/><rect x="14" y="49" width="66" height="5" rx="2"/>',
+    shelf: '<rect x="10" y="16" width="22" height="22" rx="3"/><rect x="36" y="16" width="22" height="22" rx="3"/><rect x="62" y="16" width="22" height="22" rx="3"/><rect x="88" y="16" width="22" height="22" rx="3" opacity=".5"/><rect x="10" y="43" width="18" height="3" rx="1.5" opacity=".5"/><rect x="36" y="43" width="18" height="3" rx="1.5" opacity=".5"/><rect x="62" y="43" width="18" height="3" rx="1.5" opacity=".5"/>',
+    carousel: '<rect x="20" y="12" width="44" height="40" rx="4"/><rect x="72" y="20" width="34" height="6" rx="2"/><rect x="72" y="31" width="26" height="4" rx="2" opacity=".5"/><circle cx="52" cy="60" r="2" class="ac"/><circle cx="60" cy="60" r="2" opacity=".4"/><circle cx="68" cy="60" r="2" opacity=".4"/>',
+    grid: '<rect x="18" y="10" width="24" height="24" rx="3"/><rect x="48" y="10" width="24" height="24" rx="3"/><rect x="78" y="10" width="24" height="24" rx="3"/><rect x="18" y="38" width="24" height="24" rx="3"/><rect x="48" y="38" width="24" height="24" rx="3"/><rect x="78" y="38" width="24" height="24" rx="3"/>',
+    featured: '<rect x="12" y="12" width="46" height="46" rx="4"/><rect x="66" y="20" width="40" height="7" rx="2"/><rect x="66" y="32" width="34" height="4" rx="2" opacity=".5"/><rect x="66" y="44" width="24" height="9" rx="4.5" class="ac"/>',
+    image: '<rect x="18" y="10" width="84" height="52" rx="4"/><path d="M18 52l22-20 16 14 12-10 34 26" class="bg"/>',
+    gallery: '<rect x="10" y="16" width="32" height="40" rx="3"/><rect x="46" y="16" width="32" height="40" rx="3"/><rect x="82" y="16" width="28" height="40" rx="3" opacity=".5"/>',
+    mosaic: '<rect x="12" y="10" width="54" height="52" rx="3"/><rect x="70" y="10" width="38" height="24" rx="3"/><rect x="70" y="38" width="38" height="24" rx="3" opacity=".6"/>',
+    video: '<rect x="14" y="10" width="92" height="52" rx="4"/><path d="M54 26v20l17-10z" class="bg"/>',
+    banner: '<rect x="8" y="12" width="104" height="48" rx="4"/><rect x="18" y="26" width="44" height="7" rx="2" class="bg"/><rect x="18" y="40" width="24" height="9" rx="4.5" class="ac"/>',
+    button: '<rect x="30" y="26" width="60" height="20" rx="10" class="ac"/>',
+    countdown: '<rect x="14" y="22" width="20" height="26" rx="3"/><rect x="38" y="22" width="20" height="26" rx="3"/><rect x="62" y="22" width="20" height="26" rx="3"/><rect x="86" y="22" width="20" height="26" rx="3"/>',
+    divider: '<path d="M14 36h92" class="st"/>',
+    announcement: '<rect x="8" y="10" width="104" height="10" rx="2" class="ac"/><rect x="8" y="26" width="104" height="36" rx="3" opacity=".25"/>',
+    popup: '<rect x="8" y="10" width="104" height="52" rx="3" opacity=".25"/><rect x="30" y="18" width="60" height="38" rx="4"/><rect x="40" y="44" width="22" height="7" rx="3.5" class="ac"/>'
+  };
+  var EXAMPLES = {
+    heading: 'Ex.: “O iPhone 18 chegou.”', text: 'Ex.: um parágrafo sobre a loja.', description: 'Ex.: texto ao lado de um vídeo.', list: 'Ex.: o que vem na caixa.', specs: 'Ex.: tela, câmera, bateria.',
+    benefits: 'Ex.: nota fiscal, garantia, entrega.', compare: 'Ex.: iPhone 17 × iPhone 18.', testimonials: 'Ex.: o que clientes disseram.', faq: 'Ex.: dúvidas sobre entrega.', shelf: 'Ex.: “Seminovos revisados”.',
+    carousel: 'Ex.: três lançamentos em destaque.', grid: 'Ex.: todos os AirPods.', featured: 'Ex.: o produto do mês.', image: 'Ex.: foto da loja.', gallery: 'Ex.: fotos do aparelho.', mosaic: 'Ex.: cores do novo modelo.',
+    video: 'Ex.: vídeo de lançamento.', banner: 'Ex.: “Semana do consumidor”.', button: 'Ex.: “Falar no WhatsApp”.', countdown: 'Ex.: “A oferta acaba em”.', divider: 'Separa um assunto do outro.', announcement: 'Ex.: “Frete grátis no Rio”.', popup: 'Ex.: aviso de lançamento.'
+  };
+  function thumb(key) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 120 72'); s.setAttribute('class', 'lib-thumb'); s.setAttribute('aria-hidden', 'true'); var doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">' + (THUMB[key] || '') + '</svg>', 'image/svg+xml'); Array.prototype.forEach.call(doc.documentElement.childNodes, function (n) { s.append(document.importNode(n, true)); }); return s; } // desenho fixo do próprio código, nunca conteúdo digitado
+  var TEMPLATES = [
+    ['Lançamento', 'Título, texto ao lado de um vídeo, produtos e botão.', ['heading', ['description', 'half'], ['video', 'half'], 'shelf', 'button']],
+    ['Vitrine de produtos', 'Um título e uma prateleira.', ['heading', 'shelf']],
+    ['Produto em destaque', 'Foto grande, texto e botão de compra.', ['featured']],
+    ['Banner com botão', 'Imagem larga com chamada.', ['banner']],
+    ['Galeria com texto', 'Fotos ao lado de uma descrição.', [['description', 'half'], ['gallery', 'half']]],
+    ['Por que comprar aqui', 'Benefícios e depoimentos.', ['heading', 'benefits', 'testimonials']],
+    ['Comparativo de modelos', 'Título e tabela comparando aparelhos.', ['heading', 'compare']],
+    ['Perguntas frequentes', 'Dúvidas com respostas que abrem e fecham.', ['faq']]
+  ];
+  function fromTemplate(parts) { return parts.map(function (x) { var k = Array.isArray(x) ? x[0] : x, c = newComponent(k); if (Array.isArray(x)) c.span = x[1]; if (k === 'button') c.button.style = 'whatsapp'; return c; }); }
 
-  /* ---------- editor de espaço ---------- */
-  function sectionEditor(main, id) {
-    var preset = (location.hash.split('?')[1] || '');
-    var isNew = id === 'novo', src = isNew ? null : data.sections.filter(function (r) { return r.id === id; })[0];
-    if (!isNew && !src) { main.append(A.head('Espaço não encontrado', 'Ele pode ter sido excluído. Use "Restaurar excluídos" na lista.'), h('a', { class: 'btn ghost', href: '#/site', text: 'Voltar' })); return; }
-    var s = clone(src ? src.draft : { name: '', slot: SLOTS.some(function (x) { return x[0] === preset; }) ? preset : 'topo', background: 'none', spacing: 'normal', width: 'contained', layout: 'stack', visibility: 'all', startsAt: null, endsAt: null, components: [] });
-    var openIdx = -1, pv = previewPane(), listEl = h('div', { class: 'comp-list' }), pickerEl = h('div', { class: 'comp-picker', hidden: true });
-    var changed = function () { A.setDirty(true); refresh(); };
-    function refresh() { pv.update({ sections: liveSections(isNew ? 'novo' : id, s), focus: 'sec-' + (isNew ? 'novo' : id) }); syncPublishLabel(); }
-    var nameIn = h('input', { value: s.name, maxlength: '80', placeholder: 'Ex.: Lançamento iPhone 18', class: 'name-input', 'aria-label': 'Nome do espaço' });
-    nameIn.addEventListener('input', function () { s.name = nameIn.value; A.setDirty(true); });
+  function sectionsView(main) {
+    var w = data.editor && data.editor.working ? clone(data.editor.working) : { sections: data.sections.slice().sort(function (a, b) { return a.position - b.position; }).map(function (r) { return { id: r.id, payload: clone(r.draft || r.live), hidden: !!r.hidden || !r.live }; }), removed: [] };
+    var liveById = {}; data.sections.forEach(function (r) { liveById[r.id] = r; });
+    var sel = -1, openComp = -1, tab = 'conteudo', panelMode = 'page', undo = [], redo = [], lastSnap = JSON.stringify(w), snapTimer = 0, saveTimer = 0, saving = false, unsaved = false, dead = false;
+    var app = document.getElementById('app'); app.classList.add('editing');
+    main.classList.add('ve-host');
+    var pv = previewPane(true), panel = h('div', { class: 've-panel' }), status = h('span', { class: 've-status', role: 'status' });
+    var undoBtn = iconBtn('undo', 'Desfazer (Ctrl+Z)', function () { history(-1); }), redoBtn = iconBtn('redo', 'Refazer (Ctrl+Shift+Z)', function () { history(1); });
+    var publishBtn = h('button', { type: 'button', class: 'btn', onclick: publish });
 
-    var bgOpts = [['none', 'Sem fundo'], ['panel', 'Grafite'], ['deep', 'Escuro com brilho'], ['stage', 'Claro'], ['brand', 'Amarelo da marca']];
-    var bgBox = h('div', { class: 'bg-swatches', role: 'radiogroup', 'aria-label': 'Fundo' });
-    bgOpts.forEach(function (o) {
-      var rid = 'bg-' + o[0], r = h('input', { type: 'radio', name: 'bg', id: rid, value: o[0], checked: s.background === o[0], class: 'sr-only' });
-      r.addEventListener('change', function () { s.background = o[0]; changed(); });
-      bgBox.append(r, h('label', { for: rid, class: 'bgs bgs-' + o[0] }, [h('i'), h('span', { text: o[1] })]));
+    /* ----- estado, desfazer/refazer, salvamento automático ----- */
+    function snapshot() { var now = JSON.stringify(w); if (now === lastSnap) return; undo.push(lastSnap); if (undo.length > 80) undo.shift(); redo = []; lastSnap = now; syncButtons(); }
+    function changed(immediate) {
+      A.setDirty(false); // salvo sozinho: não precisa de aviso ao sair
+      clearTimeout(snapTimer); if (immediate) snapshot(); else snapTimer = setTimeout(snapshot, 700);
+      refreshPreview(); scheduleSave(); syncButtons();
+    }
+    function history(dir) {
+      snapshot(); var from = dir < 0 ? undo : redo, to = dir < 0 ? redo : undo; if (!from.length) return;
+      to.push(JSON.stringify(w)); w = JSON.parse(from.pop()); lastSnap = JSON.stringify(w);
+      if (sel >= w.sections.length) sel = -1; openComp = -1; drawPanel(); refreshPreview(); scheduleSave(); syncButtons();
+      toast(dir < 0 ? 'Alteração desfeita.' : 'Alteração refeita.');
+    }
+    function scheduleSave() { if (dead) return; unsaved = true; clearTimeout(saveTimer); status.textContent = 'Alterações não salvas…'; saveTimer = setTimeout(saveNow, 1200); }
+    async function saveNow() {
+      if (dead) return; if (saving) { scheduleSave(); return; } saving = true; unsaved = false; status.textContent = 'Salvando rascunho…';
+      try { await apiField('/api/admin/site/editor', { working: w }); if (dead) return; data.editor = { working: clone(w) }; data.siteChanged = true; status.textContent = 'Rascunho salvo. A loja ainda não mudou.'; }
+      catch (e) { unsaved = true; if (dead) return; status.textContent = 'Não foi possível salvar o rascunho. Tentando de novo…'; saveTimer = setTimeout(saveNow, 5000); }
+      finally { saving = false; }
+    }
+    function pending() {
+      var n = 0;
+      w.sections.forEach(function (x, i) { var r = liveById[x.id]; if (!r ? true : !r.live ? !x.hidden : JSON.stringify(x.payload) !== JSON.stringify(r.live) || !!r.hidden !== x.hidden) n++; });
+      n += w.removed.filter(function (id) { return liveById[id]; }).length;
+      var liveOrder = data.sections.filter(function (r) { return r.live; }).sort(function (a, b) { return a.position - b.position; }).map(function (r) { return r.id; }).join();
+      if (n === 0 && w.sections.filter(function (x) { return liveById[x.id] && liveById[x.id].live; }).map(function (x) { return x.id; }).join() !== liveOrder) n = 1;
+      return n;
+    }
+    function syncButtons() {
+      undoBtn.disabled = !undo.length && JSON.stringify(w) === lastSnap; redoBtn.disabled = !redo.length;
+      var n = pending(); publishBtn.disabled = n === 0; publishBtn.textContent = n ? 'Publicar alterações (' + n + ')' : 'Tudo publicado';
+    }
+    function previewList() { return w.sections.map(function (x) { return Object.assign({ id: x.id, __hidden: x.hidden }, x.payload); }); }
+    function refreshPreview() { pv.update({ sections: previewList(), promotions: livePromos('', null), edit: { selected: sel >= 0 && w.sections[sel] ? w.sections[sel].id : null, component: sel >= 0 && w.sections[sel] && openComp >= 0 && w.sections[sel].payload.components[openComp] ? w.sections[sel].payload.components[openComp].id : null } }); }
+
+    /* ----- ações vindas da página (clique na prévia) ----- */
+    pv.onEdit(function (m) {
+      var i = w.sections.findIndex(function (x) { return x.id === m.id; });
+      if (m.action === 'select' && i > -1) { select(i, typeof m.component === 'string' ? w.sections[i].payload.components.findIndex(function (c) { return c.id === m.component; }) : -1); }
+      else if (m.action === 'add') addSection(m.slot);
+      else if (m.action === 'move' && i > -1) moveSection(i, m.dir);
+      else if (m.action === 'duplicate' && i > -1) duplicate(i);
+      else if (m.action === 'hide' && i > -1) toggleHidden(i);
+      else if (m.action === 'remove' && i > -1) removeSection(i);
+      else if (m.action === 'promo') toast('Promoções têm editor próprio.', null, { label: 'Abrir Promoções', run: function () { location.hash = '#/promocoes'; } });
+      else if (m.action === 'fixed') toast('Esta parte é fixa da loja e não muda por aqui. Use “Adicionar conteúdo aqui” acima ou abaixo dela.');
     });
-    function applyLayout(kind) {
-      var spans = { stack: ['full'], split: ['half', 'half'], 'split-wide': ['two-thirds', 'third'], thirds: ['third', 'third', 'third'] }[kind], i = 0;
-      s.layout = kind;
-      s.components.forEach(function (c) { if (c.type === 'announcement' || c.type === 'popup') return; c.span = spans[i % spans.length]; i++; });
-      changed(); drawList(); toast('Layout aplicado aos componentes.');
+    function select(i, comp) { sel = i; openComp = comp >= 0 ? comp : -1; tab = 'conteudo'; panelMode = 'section'; drawPanel(); refreshPreview(); }
+    function addSection(slot) { panelMode = 'add'; addSlot = slot || 'topo'; drawPanel(); }
+    var addSlot = 'topo';
+    function createSection(name, comps) {
+      var x = { id: 'tmp-' + Math.random().toString(36).slice(2, 9), hidden: false, payload: { name: name, slot: addSlot, background: 'none', spacing: 'normal', width: 'contained', layout: 'stack', visibility: 'all', startsAt: null, endsAt: null, components: comps } };
+      var last = -1; w.sections.forEach(function (s, i) { if (s.payload.slot === addSlot) last = i; });
+      var at = last > -1 ? last + 1 : w.sections.length; w.sections.splice(at, 0, x);
+      changed(true); select(at, comps.length ? 0 : -1); setTimeout(function () { pv.focus('sec-' + x.id); }, 400);
     }
-    var settings = h('section', { class: 'adm-card' }, [
-      h('h2', { text: 'Ajustes do espaço' }),
-      fSelect(s, 'slot', 'Onde aparece', SLOTS.map(function (x) { return [x[0], x[1] + ' (' + x[2].toLowerCase() + ')']; }), changed),
-      h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fundo' }), bgBox]),
-      h('div', { class: 'grid2' }, [fSegment(s, 'spacing', 'Espaçamento', [['compact', 'Compacto'], ['normal', 'Normal'], ['airy', 'Amplo']], changed), fSegment(s, 'width', 'Largura', [['contained', 'Padrão'], ['wide', 'Larga']], changed)]),
-      h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Layout rápido (ajusta a largura dos componentes)' }), h('div', { class: 'layout-presets' }, [['stack', 'Uma coluna'], ['split', 'Duas colunas'], ['split-wide', 'Texto + mídia'], ['thirds', 'Três colunas']].map(function (x) {
-        return h('button', { type: 'button', class: 'lp lp-' + x[0] + (s.layout === x[0] ? ' on' : ''), onclick: function () { applyLayout(x[0]); this.parentNode.querySelectorAll('.lp').forEach(function (b) { b.classList.remove('on'); }); this.classList.add('on'); } }, [h('i'), h('span', { text: x[1] })]);
-      }))]),
-      fSelect(s, 'visibility', 'Mostrar em', [['all', 'Computador e celular'], ['desktop', 'Só computador'], ['mobile', 'Só celular']], changed),
-      h('div', { class: 'grid2' }, [fDate(s, 'startsAt', 'Aparece a partir de (opcional)', changed, 'Vazio: assim que publicar.'), fDate(s, 'endsAt', 'Some em (opcional)', changed, 'Vazio: fica até você despublicar.')])
-    ]);
+    function moveSection(i, dir) {
+      var slotOf = function (k) { return w.sections[k].payload.slot; }, j = i + dir;
+      while (j >= 0 && j < w.sections.length && slotOf(j) !== slotOf(i)) j += dir;
+      if (j < 0 || j >= w.sections.length) { // passa para o encaixe vizinho
+        var order = SLOTS.map(function (x) { return x[0]; }), k = order.indexOf(slotOf(i)) + dir;
+        if (k < 0 || k >= order.length) return toast(dir < 0 ? 'Já está no começo da página.' : 'Já está no fim da página.');
+        w.sections[i].payload.slot = order[k]; changed(true); drawPanel(); return toast('Movido para “' + SLOTS[k][1].toLowerCase() + '”.');
+      }
+      var it = w.sections.splice(i, 1)[0]; w.sections.splice(j, 0, it); if (sel === i) sel = j; changed(true); drawPanel();
+    }
+    function duplicate(i) { var cp = clone(w.sections[i]); cp.id = 'tmp-' + Math.random().toString(36).slice(2, 9); cp.payload.name = (cp.payload.name + ' (cópia)').slice(0, 80); cp.payload.components.forEach(function (c) { c.id = uid(); }); w.sections.splice(i + 1, 0, cp); changed(true); select(i + 1, -1); toast('Espaço duplicado.'); }
+    function toggleHidden(i) { w.sections[i].hidden = !w.sections[i].hidden; changed(true); drawPanel(); toast(w.sections[i].hidden ? 'Oculto. Some da loja quando você publicar.' : 'Visível de novo.'); }
+    function removeSection(i) {
+      var x = w.sections.splice(i, 1)[0]; if (liveById[x.id]) w.removed.push(x.id);
+      sel = -1; panelMode = 'page'; changed(true); drawPanel();
+      toast('“' + (x.payload.name || 'Espaço') + '” removido.', null, { label: 'Desfazer', run: function () { history(-1); } });
+    }
 
-    function moveComp(i, dir) { var j = i + dir; if (j < 0 || j >= s.components.length) return; s.components.splice(j, 0, s.components.splice(i, 1)[0]); if (openIdx === i) openIdx = j; changed(); drawList(); var b = listEl.querySelectorAll('.comp-head')[j]; if (b) b.focus(); }
-    var dragIdx = -1;
-    function drawList() {
-      listEl.replaceChildren();
-      if (!s.components.length) listEl.append(h('div', { class: 'comp-empty' }, [h('b', { text: 'Este espaço ainda está vazio.' }), h('p', { class: 'muted', text: 'Adicione um título, um texto, fotos, produtos ou um vídeo. Você pode combinar quantos quiser, lado a lado ou um abaixo do outro.' })]));
-      s.components.forEach(function (c, i) {
-        var key = typeKey(c), open = openIdx === i, err = checkComponent(c);
-        var headBtn = h('button', { type: 'button', class: 'comp-head', 'aria-expanded': String(open), onclick: function () { openIdx = open ? -1 : i; drawList(); } }, [
-          h('span', { class: 'comp-type', text: T[key].label }), h('span', { class: 'comp-sum', text: summary(c) }), err ? h('span', { class: 'comp-warn', text: 'Incompleto' }) : null]);
-        var card = h('div', { class: 'comp' + (open ? ' open' : '') + (err ? ' has-error' : ''), 'data-index': String(i), draggable: 'true' }, [
-          h('div', { class: 'comp-bar' }, [h('span', { class: 'grip', title: 'Arraste para reordenar' }, [svg('grip')]), headBtn,
-            h('span', { class: 'comp-actions' }, [iconBtn('up', 'Subir', function () { moveComp(i, -1); }), iconBtn('down', 'Descer', function () { moveComp(i, 1); }),
-              iconBtn('copy', 'Duplicar componente', function () { var cp = clone(c); cp.id = uid(); s.components.splice(i + 1, 0, cp); openIdx = i + 1; changed(); drawList(); }),
-              iconBtn('close', 'Remover componente', async function () { if (!await A.confirmDialog('Remover este componente?', T[key].label + ': ' + summary(c) + '. Você pode desfazer descartando as alterações (sem salvar) ou restaurando uma versão.', 'Remover', true)) return; s.components.splice(i, 1); openIdx = -1; changed(); drawList(); }, 'icon-x')])])]);
-        headBtn.addEventListener('keydown', function (e) { if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); moveComp(i, e.key === 'ArrowUp' ? -1 : 1); } });
-        card.addEventListener('dragstart', function (e) { if (e.target !== card) return; dragIdx = i; card.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); });
-        card.addEventListener('dragend', function () { card.classList.remove('dragging'); });
-        card.addEventListener('dragover', function (e) { if (dragIdx < 0 || dragIdx === i) return; e.preventDefault(); card.classList.add('drop-before'); });
-        card.addEventListener('dragleave', function () { card.classList.remove('drop-before'); });
-        card.addEventListener('drop', function (e) { e.preventDefault(); card.classList.remove('drop-before'); if (dragIdx < 0 || dragIdx === i) return; var it = s.components.splice(dragIdx, 1)[0]; s.components.splice(i, 0, it); openIdx = -1; dragIdx = -1; changed(); drawList(); });
-        if (open) {
-          var isPage = c.type === 'announcement' || c.type === 'popup';
-          var body = h('div', { class: 'comp-body' }, componentForm(c, function () { A.setDirty(true); refresh(); var sm = card.querySelector('.comp-sum'); if (sm) sm.textContent = summary(c); }));
-          var adv = h('details', { class: 'comp-adv' }, [h('summary', { text: 'Largura, alinhamento, animação e período' })].concat(commonForm(c, changed, isPage)));
-          body.append(adv); if (err) body.prepend(h('p', { class: 'comp-err', role: 'alert', text: 'Falta: ' + err + '.' }));
-          card.append(body);
-          card.querySelectorAll('[draggable]').forEach(function () {}); card.draggable = false; // campos abertos: sem arrastar acidentalmente
-        }
-        listEl.append(card);
-      });
+    /* ----- painel lateral ----- */
+    function drawPanel() {
+      panel.replaceChildren();
+      if (panelMode === 'add') return drawLibrary(true);
+      if (panelMode === 'section' && w.sections[sel]) return drawSection();
+      panelMode = 'page'; drawPage();
     }
-    function drawPicker() {
-      pickerEl.replaceChildren(h('div', { class: 'picker-head' }, [h('b', { text: 'Adicionar componente' }), iconBtn('close', 'Fechar lista de componentes', function () { pickerEl.hidden = true; addBtn.focus(); })]));
+    function drawPage() {
+      var list = h('div', { class: 've-tree' });
+      FIXED.forEach(function (label, i) {
+        list.append(h('div', { class: 've-fixed' }, [svg('lock'), h('span', { text: label })]));
+        var slot = SLOTS[i]; if (!slot) return;
+        var rows = w.sections.map(function (x, k) { return [x, k]; }).filter(function (p) { return p[0].payload.slot === slot[0]; });
+        var box = h('div', { class: 've-slot', 'data-slot': slot[0] });
+        rows.forEach(function (p) {
+          var x = p[0], k = p[1], r = liveById[x.id], state = !r || !r.live ? 'Novo' : JSON.stringify(x.payload) !== JSON.stringify(r.live) ? 'Alterado' : '';
+          var row = h('div', { class: 've-row' + (x.hidden ? ' is-hidden' : ''), draggable: 'true', tabindex: '0', 'aria-label': (x.payload.name || 'Espaço sem nome') + '. Alt + setas para mover.' }, [
+            h('span', { class: 'grip', title: 'Arraste para mudar de lugar' }, [svg('grip')]),
+            h('button', { type: 'button', class: 've-row-main', onclick: function () { select(k, -1); pv.focus('sec-' + x.id); } }, [h('b', { text: x.payload.name || 'Espaço sem nome' }), h('small', { text: (x.hidden ? 'Oculto · ' : '') + (state || 'Publicado') + ' · ' + x.payload.components.length + (x.payload.components.length === 1 ? ' item' : ' itens') })]),
+            iconBtn('up', 'Subir', function () { moveSection(k, -1); }), iconBtn('down', 'Descer', function () { moveSection(k, 1); })]);
+          row.addEventListener('keydown', function (e) { if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); moveSection(k, e.key === 'ArrowUp' ? -1 : 1); } });
+          row.addEventListener('dragstart', function (e) { dragK = k; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(k)); });
+          row.addEventListener('dragend', function () { row.classList.remove('dragging'); });
+          row.addEventListener('dragover', function (e) { if (dragK < 0 || dragK === k) return; e.preventDefault(); row.classList.add('drop-before'); });
+          row.addEventListener('dragleave', function () { row.classList.remove('drop-before'); });
+          row.addEventListener('drop', function (e) { e.preventDefault(); e.stopPropagation(); row.classList.remove('drop-before'); dropAt(k, slot[0]); });
+          box.append(row);
+        });
+        box.addEventListener('dragover', function (e) { if (dragK >= 0) e.preventDefault(); });
+        box.addEventListener('drop', function (e) { e.preventDefault(); if (dragK >= 0) dropAt(-1, slot[0]); });
+        box.append(h('button', { type: 'button', class: 've-add', onclick: function () { addSection(slot[0]); } }, [svg('plus'), 'Adicionar conteúdo aqui']));
+        list.append(box);
+      });
+      var tools = [h('button', { type: 'button', class: 'link-btn', text: 'Restaurar conteúdo excluído', onclick: restoreDeleted })];
+      if (data.editor && data.editor.working) tools.push(h('button', { type: 'button', class: 'link-btn danger-link', text: 'Descartar alterações não publicadas', onclick: discard }));
+      panel.append(h('div', { class: 've-head' }, [h('h2', { text: 'Sua página inicial' }), h('p', { class: 'muted', text: 'Clique em qualquer parte da página para editar, ou escolha abaixo. As partes com cadeado são fixas.' })]), list, h('div', { class: 've-tools' }, tools));
+      if (!seen('ve-tip')) { var tip = h('div', { class: 'coach' }, [h('b', { text: 'Dica' }), h('span', { text: 'Tudo o que você fizer aqui fica salvo como rascunho. A loja só muda quando você tocar em “Publicar alterações”.' }), h('button', { type: 'button', class: 'link-btn', text: 'Entendi', onclick: function () { markSeen('ve-tip'); tip.remove(); } })]); panel.prepend(tip); }
+    }
+    var dragK = -1;
+    function dropAt(k, slot) {
+      if (dragK < 0) return; var it = w.sections.splice(dragK, 1)[0]; it.payload.slot = slot;
+      var at = k < 0 ? (function () { var last = -1; w.sections.forEach(function (s, i) { if (s.payload.slot === slot) last = i; }); return last > -1 ? last + 1 : w.sections.length; })() : (k > dragK ? k - 1 : k);
+      w.sections.splice(at, 0, it); dragK = -1; changed(true); drawPanel();
+    }
+    function drawLibrary(newSection) {
+      var back = h('button', { type: 'button', class: 'back-link', onclick: function () { panelMode = newSection ? 'page' : 'section'; drawPanel(); } }, [svg('left'), newSection ? 'Página' : 'Voltar ao espaço']);
+      var head = h('div', { class: 've-head' }, [back, h('h2', { text: newSection ? 'O que você quer adicionar?' : 'Adicionar ao espaço' }), newSection ? h('p', { class: 'muted', text: 'Entra em “' + SLOTS.filter(function (s) { return s[0] === addSlot; })[0][1].toLowerCase() + '”. Depois você muda de lugar se quiser.' }) : null]);
+      panel.append(head);
+      if (newSection) {
+        panel.append(h('h3', { class: 'lib-group', text: 'Modelos prontos' }), h('div', { class: 'lib-grid templates' }, TEMPLATES.map(function (t) {
+          var parts = t[2], key = Array.isArray(parts[0]) ? parts[0][0] : parts[0];
+          return h('button', { type: 'button', class: 'lib-card', onclick: function () { createSection(t[0], fromTemplate(parts)); } }, [thumb(key === 'heading' && parts[1] ? (Array.isArray(parts[1]) ? parts[1][0] : parts[1]) : key), h('b', { text: t[0] }), h('small', { text: t[1] })]);
+        })), h('h3', { class: 'lib-group', text: 'Ou comece com um item' }));
+      }
       ['Texto', 'Produtos', 'Mídia', 'Ação', 'Página inteira'].forEach(function (g) {
-        pickerEl.append(h('h3', { text: g }), h('div', { class: 'picker-grid' }, Object.keys(T).filter(function (k) { return T[k].group === g; }).map(function (k) {
-          return h('button', { type: 'button', class: 'pick', onclick: function () {
-            if (s.components.length >= 40) return toast('Um espaço comporta até 40 componentes. Crie outro espaço.', 'warn');
-            s.components.push(newComponent(k)); openIdx = s.components.length - 1; pickerEl.hidden = true; changed(); drawList();
-            var first = listEl.querySelector('.comp.open input, .comp.open textarea, .comp.open select'); if (first) first.focus();
-          } }, [h('b', { text: T[k].label }), h('small', { text: T[k].hint })]);
+        panel.append(h('h3', { class: 'lib-group', text: g === 'Página inteira' ? 'Aparece em toda a página' : g }), h('div', { class: 'lib-grid' }, Object.keys(T).filter(function (k) { return T[k].group === g; }).map(function (k) {
+          return h('button', { type: 'button', class: 'lib-card', onclick: function () {
+            if (newSection) return createSection(T[k].label, [newComponent(k)]);
+            var comps = w.sections[sel].payload.components; if (comps.length >= 40) return toast('Um espaço comporta até 40 itens. Crie outro espaço.', 'warn');
+            comps.push(newComponent(k)); openComp = comps.length - 1; panelMode = 'section'; changed(true); drawPanel();
+          } }, [thumb(k), h('b', { text: T[k].label }), h('small', { text: T[k].hint }), h('small', { class: 'lib-ex', text: EXAMPLES[k] })]);
         })));
       });
     }
-    var addBtn = h('button', { type: 'button', class: 'btn add-comp', onclick: function () { pickerEl.hidden = !pickerEl.hidden; if (!pickerEl.hidden) { drawPicker(); pickerEl.querySelector('.pick').focus(); } } }, [svg('plus'), 'Adicionar componente']);
+    function drawSection() {
+      var x = w.sections[sel], s = x.payload;
+      var nameIn = h('input', { value: s.name, maxlength: '80', class: 'name-input', 'aria-label': 'Nome do espaço (só você vê)', placeholder: 'Nome do espaço' });
+      nameIn.addEventListener('input', function () { s.name = nameIn.value; changed(); });
+      var tabs = h('div', { class: 've-tabs', role: 'tablist' }, [['conteudo', 'Conteúdo'], ['aparencia', 'Aparência'], ['agendamento', 'Agendamento']].map(function (t) {
+        return h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === t[0]), text: t[1], onclick: function () { tab = t[0]; drawPanel(); } });
+      }));
+      var body = h('div', { class: 've-body' });
+      if (tab === 'conteudo') body.append.apply(body, contentTab(s));
+      else if (tab === 'aparencia') body.append.apply(body, appearanceTab(s));
+      else body.append.apply(body, scheduleTab(s));
+      var foot = h('div', { class: 've-sec-actions' }, [
+        h('button', { type: 'button', class: 'btn ghost small', onclick: function () { duplicate(sel); } }, [svg('copy'), 'Duplicar']),
+        h('button', { type: 'button', class: 'btn ghost small', onclick: function () { toggleHidden(sel); } }, [svg(x.hidden ? 'eye' : 'eyeOff'), x.hidden ? 'Mostrar' : 'Ocultar']),
+        liveById[x.id] ? h('button', { type: 'button', class: 'btn ghost small', onclick: function () { versionsOf(x.id); } }, [svg('history'), 'Versões']) : null,
+        h('button', { type: 'button', class: 'btn ghost small danger', onclick: function () { removeSection(sel); } }, [svg('close'), 'Excluir'])]);
+      panel.append(h('div', { class: 've-head' }, [h('button', { type: 'button', class: 'back-link', onclick: function () { sel = -1; panelMode = 'page'; drawPanel(); refreshPreview(); } }, [svg('left'), 'Página']), nameIn, x.hidden ? h('p', { class: 'note small-note', text: 'Oculto: não aparece na loja.' }) : null]), tabs, body, foot);
+    }
+    function contentTab(s) {
+      var list = h('div', { class: 'comp-list' }), out = [list];
+      function move(i, d) { var j = i + d; if (j < 0 || j >= s.components.length) return; s.components.splice(j, 0, s.components.splice(i, 1)[0]); if (openComp === i) openComp = j; changed(true); drawPanel(); }
+      var dragI = -1;
+      if (!s.components.length) list.append(h('div', { class: 'comp-empty' }, [h('b', { text: 'Espaço vazio' }), h('p', { class: 'muted', text: 'Adicione um título, texto, fotos, vídeo ou produtos. Pode combinar vários.' })]));
+      s.components.forEach(function (c, i) {
+        var key = typeKey(c), open = openComp === i, err = checkComponent(c);
+        var head = h('button', { type: 'button', class: 'comp-head', 'aria-expanded': String(open), onclick: function () { openComp = open ? -1 : i; drawPanel(); refreshPreview(); } }, [thumb(key), h('span', { class: 'comp-type', text: T[key].label }), h('span', { class: 'comp-sum', text: summary(c) }), err ? h('span', { class: 'comp-warn', text: 'Falta preencher' }) : null]);
+        var card = h('div', { class: 'comp' + (open ? ' open' : '') + (err ? ' has-error' : ''), draggable: open ? undefined : 'true' }, [h('div', { class: 'comp-bar' }, [h('span', { class: 'grip' }, [svg('grip')]), head,
+          h('span', { class: 'comp-actions' }, [iconBtn('up', 'Subir', function () { move(i, -1); }), iconBtn('down', 'Descer', function () { move(i, 1); }), iconBtn('copy', 'Duplicar', function () { var cp = clone(c); cp.id = uid(); s.components.splice(i + 1, 0, cp); openComp = i + 1; changed(true); drawPanel(); }),
+            iconBtn('close', 'Remover', function () { s.components.splice(i, 1); openComp = -1; changed(true); drawPanel(); toast('Item removido.', null, { label: 'Desfazer', run: function () { history(-1); } }); }, 'icon-x')])])]);
+        head.addEventListener('keydown', function (e) { if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); move(i, e.key === 'ArrowUp' ? -1 : 1); } });
+        card.addEventListener('dragstart', function (e) { dragI = i; card.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); });
+        card.addEventListener('dragend', function () { card.classList.remove('dragging'); });
+        card.addEventListener('dragover', function (e) { if (dragI < 0 || dragI === i) return; e.preventDefault(); card.classList.add('drop-before'); });
+        card.addEventListener('dragleave', function () { card.classList.remove('drop-before'); });
+        card.addEventListener('drop', function (e) { e.preventDefault(); card.classList.remove('drop-before'); if (dragI < 0 || dragI === i) return; s.components.splice(i, 0, s.components.splice(dragI, 1)[0]); dragI = -1; openComp = -1; changed(true); drawPanel(); });
+        if (open) {
+          var isPage = c.type === 'announcement' || c.type === 'popup';
+          var body = h('div', { class: 'comp-body' }, componentForm(c, function () { changed(); var sm = card.querySelector('.comp-sum'); if (sm) sm.textContent = summary(c); var wn = card.querySelector('.comp-warn'), ce = card.querySelector('.comp-err'), e2 = checkComponent(c); if (!e2 && wn) wn.remove(); card.classList.toggle('has-error', !!e2); if (ce) { ce.textContent = e2 ? 'Falta: ' + e2 + '.' : ''; ce.hidden = !e2; } }));
+          commonForm(c, function () { changed(); }, isPage).forEach(function (g) { body.append(g); });
+          if (err) body.prepend(h('p', { class: 'comp-err', text: 'Falta: ' + err + '.' }));
+          card.append(body);
+        }
+        list.append(card);
+      });
+      out.push(h('button', { type: 'button', class: 'btn add-comp', onclick: function () { panelMode = 'lib'; panel.replaceChildren(); drawLibrary(false); } }, [svg('plus'), 'Adicionar item']));
+      return out;
+    }
+    function appearanceTab(s) {
+      var ch = function () { changed(); };
+      var bgBox = h('div', { class: 'bg-swatches', role: 'radiogroup', 'aria-label': 'Fundo' });
+      [['none', 'Sem fundo'], ['panel', 'Grafite'], ['deep', 'Escuro com brilho'], ['stage', 'Claro'], ['brand', 'Amarelo da marca']].forEach(function (o) {
+        var rid = 'bg-' + o[0], r = h('input', { type: 'radio', name: 'bg', id: rid, checked: s.background === o[0], class: 'sr-only' });
+        r.addEventListener('change', function () { s.background = o[0]; changed(true); });
+        bgBox.append(r, h('label', { for: rid, class: 'bgs bgs-' + o[0] }, [h('i'), h('span', { text: o[1] })]));
+      });
+      return [h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fundo' }), bgBox]),
+        h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Arrumar os itens' }), h('div', { class: 'layout-presets' }, [['stack', 'Um embaixo do outro'], ['split', 'Dois lado a lado'], ['split-wide', 'Texto e mídia'], ['thirds', 'Três lado a lado']].map(function (x) {
+          return h('button', { type: 'button', class: 'lp lp-' + x[0] + (s.layout === x[0] ? ' on' : ''), onclick: function () { applyLayout(s, x[0]); } }, [h('i'), h('span', { text: x[1] })]);
+        }))]),
+        h('details', { class: 'opt-more' }, [h('summary', { text: 'Espaçamento e largura' }), fSegment(s, 'spacing', 'Espaçamento', [['compact', 'Compacto'], ['normal', 'Normal'], ['airy', 'Amplo']], ch), fSegment(s, 'width', 'Largura', [['contained', 'Padrão'], ['wide', 'Larga']], ch)]),
+        h('details', { class: 'opt-more' }, [h('summary', { text: 'Avançado' }), fSelect(s, 'visibility', 'Mostrar em', [['all', 'Computador e celular'], ['desktop', 'Só no computador'], ['mobile', 'Só no celular']], ch)])];
+    }
+    function applyLayout(s, kind) {
+      var spans = { stack: ['full'], split: ['half', 'half'], 'split-wide': ['two-thirds', 'third'], thirds: ['third', 'third', 'third'] }[kind], i = 0;
+      s.layout = kind; s.components.forEach(function (c) { if (c.type === 'announcement' || c.type === 'popup') return; c.span = spans[i % spans.length]; i++; });
+      changed(true); drawPanel();
+    }
+    function scheduleTab(s) {
+      var ch = function () { changed(); };
+      return [fSelect(s, 'slot', 'Lugar na página', SLOTS.map(function (x) { return [x[0], x[1]]; }), function () { changed(true); }, 'Também dá para arrastar na lista da página.'),
+        h('div', { class: 'grid2' }, [fDate(s, 'startsAt', 'Aparece a partir de', ch, 'Vazio: assim que publicar.'), fDate(s, 'endsAt', 'Some em', ch, 'Vazio: fica até você tirar.')]),
+        h('p', { class: 'hint', text: 'Útil para campanhas: publique antes e deixe o espaço aparecer e sumir sozinho.' })];
+    }
 
-    function validate() {
-      if (!s.name.trim()) { toast('Dê um nome ao espaço (só você vê esse nome).', 'warn'); nameIn.focus(); return false; }
-      if (s.startsAt && s.endsAt && s.startsAt >= s.endsAt) { toast('O término do espaço precisa ser depois do início.', 'warn'); return false; }
-      for (var i = 0; i < s.components.length; i++) { var e = checkComponent(s.components[i]); if (e) { openIdx = i; drawList(); toast('Componente ' + (i + 1) + ' (' + T[typeKey(s.components[i])].label + '): ' + e + '.', 'warn'); return false; } }
-      return true;
+    /* ----- versões, excluídos, descartar, publicar ----- */
+    async function versionsOf(id) { showHistory('section', id, null, async function (vid) { var v = await api('/api/admin/sections/version?id=' + encodeURIComponent(vid)); var i = w.sections.findIndex(function (x) { return x.id === id; }); if (i > -1) { w.sections[i].payload = v.payload; changed(true); select(i, -1); toast('Versão de ' + A.when(v.createdAt) + ' trazida de volta. Publique para valer na loja.'); } }); }
+    function restoreDeleted() { showHistory('section', '', null, async function (vid) { var v = await api('/api/admin/sections/version?id=' + encodeURIComponent(vid)); if (w.sections.some(function (x) { return x.id === v.refId; })) return toast('Esse conteúdo já está na página.', 'warn'); w.removed = w.removed.filter(function (x) { return x !== v.refId; }); w.sections.push({ id: liveById[v.refId] ? 'tmp-' + Math.random().toString(36).slice(2, 9) : v.refId, hidden: false, payload: v.payload }); changed(true); select(w.sections.length - 1, -1); toast('Conteúdo restaurado. Publique para voltar à loja.'); }, w.sections.map(function (x) { return x.id; })); }
+    async function discard() {
+      if (!await A.confirmDialog('Descartar as alterações não publicadas?', 'A página volta a ficar igual à da loja agora. Isso não pode ser desfeito.', 'Descartar', true)) return;
+      dead = true; clearTimeout(saveTimer); while (saving) await new Promise(function (r) { setTimeout(r, 100); });
+      try { await apiField('/api/admin/site/editor', { working: null }); await A.loadAll(); toast('Alterações descartadas.'); A.route(); } catch (e) { dead = false; toast(e.message, 'error'); }
     }
-    var publishBtn = h('button', { type: 'button', class: 'btn' });
-    function syncPublishLabel() {
-      var future = s.startsAt && Date.parse(s.startsAt) > Date.now();
-      publishBtn.textContent = future ? 'Agendar publicação' : src && src.live ? 'Publicar alterações' : 'Publicar';
-    }
-    async function save(btn, publish) {
-      if (!validate()) return;
-      await A.run(btn, publish ? 'Publicando…' : 'Salvando…', async function () {
+    async function publish() {
+      for (var i = 0; i < w.sections.length; i++) { var s = w.sections[i].payload;
+        if (!s.name.trim()) { select(i, -1); return toast('Dê um nome a este espaço antes de publicar (só você vê o nome).', 'warn'); }
+        for (var k = 0; k < s.components.length; k++) { var e = checkComponent(s.components[k]); if (e) { select(i, k); pv.focus('sec-' + w.sections[i].id); return toast('“' + s.name + '”: ' + e + '.', 'warn'); } } }
+      clearTimeout(saveTimer); var wasUnsaved = unsaved; dead = true;
+      await A.run(publishBtn, 'Publicando…', async function () {
         try {
-          var r = await apiField('/api/admin/sections/' + (publish ? 'publish' : 'save'), { id: isNew ? undefined : id, payload: s });
-          A.setDirty(false); await A.loadAll();
-          toast(publish ? (s.startsAt && Date.parse(s.startsAt) > Date.now() ? 'Agendado para ' + A.when(s.startsAt) + '.' : 'Publicado. Já está na loja.') : 'Rascunho salvo. A loja não muda até você publicar.');
-          if (isNew) location.hash = '#/site/' + r.id; else A.route();
-        } catch (e) { serverError(e, s.components, function (i) { openIdx = i; drawList(); }); throw e; }
+          while (saving) await new Promise(function (res) { setTimeout(res, 100); });
+          var r = await apiField('/api/admin/site/publish', { working: w });
+          await A.loadAll(); toast('Site publicado. ' + (r.published ? r.published + (r.published === 1 ? ' espaço atualizado' : ' espaços atualizados') : 'Ordem atualizada') + (r.removed ? ', ' + r.removed + ' removido(s).' : '.'), null, { label: 'Ver na loja', run: function () { window.open('/', '_blank', 'noopener'); } });
+          A.route();
+        } catch (e) { dead = false; if (wasUnsaved) scheduleSave(); if (typeof e.section === 'number') select(e.section, typeof e.component === 'number' ? e.component : -1); throw e; }
       }).catch(function () {});
     }
-    publishBtn.addEventListener('click', function () { save(publishBtn, true); });
-    var actions = [];
-    if (src) {
-      actions.push(h('button', { type: 'button', class: 'btn ghost danger', text: 'Excluir', onclick: async function () {
-        if (!await A.confirmDialog('Excluir “' + s.name + '”?', 'O espaço sai da loja e do painel. Você pode desfazer agora ou restaurar depois em "Restaurar excluídos".', 'Excluir', true)) return;
-        var b = this; await A.run(b, 'Excluindo…', async function () {
-          await api('/api/admin/sections/delete', { id: id }); A.setDirty(false); await A.loadAll(); location.hash = '#/site';
-          toast('Espaço excluído.', null, { label: 'Desfazer', run: async function () { try { var v = await api('/api/admin/sections/versions?id=' + encodeURIComponent(id)); var r = await api('/api/admin/sections/restore', { versionId: v[0].id }); await A.loadAll(); location.hash = '#/site/' + r.id; toast('Restaurado como rascunho.'); } catch (e) { toast(e.message, 'error'); } } });
-        }).catch(function () {});
-      } }));
-      actions.push(h('button', { type: 'button', class: 'btn ghost', onclick: function () { showHistory('section', id, function (rid) { A.setDirty(false); location.hash = '#/site/' + rid; A.route(); }); } }, ['Histórico']));
-      actions.push(h('button', { type: 'button', class: 'btn ghost', text: 'Duplicar', onclick: async function () { if (A.isDirty() && !await A.confirmDialog('Duplicar sem as alterações?', 'A cópia é feita a partir do último rascunho salvo.', 'Duplicar')) return; try { var x = await api('/api/admin/sections/duplicate', { id: id }); A.setDirty(false); await A.loadAll(); toast('Cópia criada como rascunho.'); location.hash = '#/site/' + x.id; } catch (e) { toast(e.message, 'error'); } } }));
-      if (src.live) actions.push(h('button', { type: 'button', class: 'btn ghost', text: 'Despublicar', onclick: async function () {
-        if (!await A.confirmDialog('Despublicar “' + s.name + '”?', 'Ele sai da loja na hora e continua salvo aqui como rascunho.', 'Despublicar')) return;
-        var b = this; await A.run(b, 'Despublicando…', async function () { await api('/api/admin/sections/unpublish', { id: id }); await A.loadAll(); toast('Despublicado.'); A.route(); }).catch(function () {});
-      } }));
+
+    document.addEventListener('keydown', keys);
+    function keys(e) {
+      if (!document.body.contains(panel)) return document.removeEventListener('keydown', keys);
+      var typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+      if (typing || !(e.ctrlKey || e.metaKey)) return;
+      if (e.key.toLowerCase() === 'z') { e.preventDefault(); history(e.shiftKey ? 1 : -1); } else if (e.key.toLowerCase() === 'y') { e.preventDefault(); history(1); }
     }
-    var draftBtn = h('button', { type: 'button', class: 'btn ghost', text: 'Salvar rascunho', onclick: function () { save(draftBtn, false); } });
-    actions.push(draftBtn, publishBtn);
-
-    main.append(h('div', { class: 'builder' }, [
-      h('div', { class: 'builder-main' }, [
-        h('div', { class: 'builder-top' }, [h('a', { class: 'back-link', href: '#/site' }, [svg('left'), 'Espaços']), nameIn, h('div', { class: 'status-line' }, statusOf(src, 'section'))]),
-        settings,
-        h('section', { class: 'adm-card' }, [h('h2', { text: 'Componentes' }), h('p', { class: 'hint', text: 'A ordem aqui é a ordem na página. Componentes com largura menor ficam lado a lado no computador.' }), listEl, addBtn, pickerEl])
-      ]),
-      h('aside', { class: 'builder-preview' }, [pv.el])
-    ]), h('div', { class: 'savebar' }, actions));
-    drawList(); syncPublishLabel(); refresh();
-    window.addEventListener('hashchange', function once() { pv.destroy(); window.removeEventListener('hashchange', once); });
+    var top = h('header', { class: 've-top' }, [h('div', { class: 've-title' }, [h('a', { class: 'back-link', href: '#/painel' }, [svg('left'), 'Início']), h('b', { text: 'Meu site' })]),
+      h('div', { class: 've-mid' }, [undoBtn, redoBtn, pv.devices]), h('div', { class: 've-right' }, [status, h('a', { class: 'btn ghost', href: '/', target: '_blank', rel: 'noopener', text: 'Ver loja atual' }), publishBtn])]);
+    main.append(h('div', { class: 've' }, [top, h('div', { class: 've-main' }, [pv.el, panel])]));
+    window.addEventListener('hashchange', function once() { pv.destroy(); app.classList.remove('editing'); main.classList.remove('ve-host'); clearTimeout(saveTimer); if (!dead && unsaved) saveNow(); dead = true; window.removeEventListener('hashchange', once); });
+    drawPanel(); refreshPreview(); syncButtons();
+    status.textContent = data.editor && data.editor.working ? 'Rascunho salvo. A loja ainda não mudou.' : 'Igual à loja publicada.';
   }
+  function seen(key) { try { return localStorage.getItem('acanto-admin:' + key) === '1'; } catch (e) { return false; } }
+  function markSeen(key) { try { localStorage.setItem('acanto-admin:' + key, '1'); } catch (e) { /* ignore */ } }
 
-  /* ---------- promoções ---------- */
+  /* ======================================================================
+     PROMOÇÕES E CAMPANHAS (assistente em etapas)
+     ====================================================================== */
+  function nextFriday(month, nth) { var d = new Date(new Date().getFullYear(), month, 1), c = 0; while (true) { if (d.getDay() === 5 && ++c === nth) break; d.setDate(d.getDate() + 1); } if (d < new Date()) { d = new Date(d.getFullYear() + 1, month, 1); c = 0; while (true) { if (d.getDay() === 5 && ++c === nth) break; d.setDate(d.getDate() + 1); } } return d; }
+  function at(d, hh, mm) { var x = new Date(d); x.setHours(hh, mm, 0, 0); return x.toISOString(); }
+  var CAMPAIGNS = {
+    black: ['Black Friday', 'Descontos de verdade, só nesta data.', function () { var f = nextFriday(10, 4); return { name: 'Black Friday Acanto', badge: 'Black', accent: '#ff5a36', countdown: true, startsAt: at(new Date(f.getTime() - 4 * 864e5), 0, 0), endsAt: at(new Date(f.getTime() + 3 * 864e5), 23, 59), popup: { enabled: true, frequency: 'session' } }; }],
+    natal: ['Natal', 'Presentes até a véspera.', function () { var y = new Date().getMonth() === 11 && new Date().getDate() > 24 ? new Date().getFullYear() + 1 : new Date().getFullYear(); return { name: 'Natal Acanto', badge: 'Natal', accent: '#2fbf71', countdown: true, startsAt: null, endsAt: at(new Date(y, 11, 24), 23, 59) }; }],
+    queima: ['Queima de estoque', 'Últimas unidades com preço especial.', function () { return { name: 'Queima de estoque', badge: 'Últimas unidades', accent: '#ff5a36', countdown: true, startsAt: null, endsAt: at(new Date(Date.now() + 7 * 864e5), 23, 59) }; }],
+    lancamento: ['Lançamento', 'Novo modelo em destaque, sem prazo.', function () { return { name: 'Lançamento', badge: 'Lançamento', accent: '#f7d046', countdown: false, startsAt: null, endsAt: null }; }],
+    evento: ['Evento personalizado', 'Do seu jeito: aniversário da loja, dia das mães…', function () { return { name: '', badge: '', accent: '#5b8def', countdown: false, startsAt: null, endsAt: null }; }],
+    promo: ['Promoção simples', 'Desconto em alguns produtos, quando você quiser.', function () { return { name: '', badge: '', accent: '#f7d046', countdown: false, startsAt: null, endsAt: null }; }]
+  };
   function promotionsView(main, id) {
-    if (id) return promotionEditor(main, id);
+    if (id) return promotionWizard(main, id);
     var rows = data.promotions.slice().sort(function (a, b) { return a.position - b.position; });
-    main.append(A.head('Promoções', 'Crie promoções com nome, selo, cores e período próprios: datas comemorativas ou qualquer ação da loja. Ao terminar, os preços normais voltam sozinhos.', [
-      h('button', { type: 'button', class: 'btn ghost', onclick: function () { showHistory('promotion', '', function (rid) { location.hash = '#/promocoes/' + rid; }); } }, ['Restaurar excluídas']),
-      h('a', { class: 'btn', href: '#/promocoes/nova', text: 'Nova promoção' })]),
-      h('div', { class: 'note' }, [h('b', { text: 'Como as promoções se combinam: ' }), 'elas não se somam. Para cada produto e configuração vale o menor preço entre o normal e as promoções no ar; o selo mostrado é o da promoção vencedora. Em empate, vale a que começou por último.']),
+    main.append(A.head('Promoções', 'Descontos com nome, selo e prazo próprios. Quando uma promoção termina, os preços normais voltam sozinhos.', [h('a', { class: 'btn', href: '#/promocoes/nova', text: 'Criar promoção' })]),
       h('div', { class: 'list' }, rows.length ? rows.map(function (r) {
         var p = r.draft, sw = h('span', { class: 'lthumb swatch' }); sw.style.background = A.hex(p.accent);
-        var period = p.startsAt || p.endsAt ? (p.startsAt ? A.when(p.startsAt) : 'agora') + ' até ' + (p.endsAt ? A.when(p.endsAt) : 'sem prazo') : 'Sem prazo definido';
+        var period = p.startsAt || p.endsAt ? (p.startsAt ? 'de ' + A.when(p.startsAt) : 'agora') + (p.endsAt ? ' até ' + A.when(p.endsAt) : ', sem prazo') : 'Sem prazo';
         return h('a', { class: 'list-row', href: '#/promocoes/' + r.id }, [sw, h('span', { class: 'lmain' }, [h('b', { text: p.name }), h('small', { text: p.items.length + (p.items.length === 1 ? ' produto · ' : ' produtos · ') + period })]), h('span', { class: 'lprice' }, p.badge ? [h('span', { class: 'badge-chip', style: 'background:' + A.hex(p.accent), text: p.badge })] : []), h('span', { class: 'lstatus' }, statusOf(r, 'promotion'))]);
-      }) : [h('div', { class: 'empty-list' }, [h('b', { text: 'Nenhuma promoção ainda. ' }), 'Crie a primeira: escolha produtos, o desconto e o período. Você pode deixar sem prazo e encerrar quando quiser.'])]));
+      }) : [h('div', { class: 'empty-list' }, [h('b', { text: 'Nenhuma promoção ainda. ' }), h('a', { href: '#/promocoes/nova', text: 'Criar a primeira' }), h('span', { text: ': escolha um modelo como Black Friday ou faça do seu jeito.' })])]),
+      rows.length ? h('p', { class: 'hint rules-hint', text: 'Se dois descontos valem para o mesmo produto, eles não se somam: o cliente vê o menor preço.' }) : null);
   }
 
-  function promotionEditor(main, id) {
+  var PSTEPS = ['Nome e cor', 'Produtos', 'Desconto', 'Período', 'Na vitrine', 'Pré-visualizar', 'Publicar'];
+  function promotionWizard(main, id) {
     var isNew = id === 'nova', src = isNew ? null : data.promotions.filter(function (r) { return r.id === id; })[0];
     if (!isNew && !src) { main.append(A.head('Promoção não encontrada'), h('a', { class: 'btn ghost', href: '#/promocoes', text: 'Voltar' })); return; }
-    var p = clone(src ? src.draft : { name: '', description: '', badge: '', accent: '#f7d046', banner: '', videoSource: 'none', video: '', videoId: '', countdown: false, startsAt: null, endsAt: null, items: [], shelf: { enabled: true, slot: 'topo', layout: 'shelf' }, popup: { enabled: false, frequency: 'session' } });
-    var pv = previewPane(), pid = isNew ? 'nova' : id;
-    var changed = function () { A.setDirty(true); refresh(); };
-    function refresh() { pv.update({ promotions: livePromos(pid, p), focus: 'promo-' + pid }); syncPublishLabel(); drawRules(); }
-    var nameIn = h('input', { value: p.name, maxlength: '80', placeholder: 'Ex.: Semana do Consumidor, Queima de estoque, Lançamento…', class: 'name-input', 'aria-label': 'Nome da promoção' });
-    nameIn.addEventListener('input', function () { p.name = nameIn.value; changed(); });
+    var base = { name: '', description: '', badge: '', accent: '#f7d046', banner: '', videoSource: 'none', video: '', videoId: '', countdown: false, startsAt: null, endsAt: null, items: [], shelf: { enabled: true, slot: 'topo', layout: 'shelf' }, popup: { enabled: false, frequency: 'session' } };
+    var p = clone(src ? src.draft : base), step = isNew ? -1 : 0, pid = isNew ? 'nova' : id;
+    var stepper = h('ol', { class: 'stepper' }), body = h('div', { class: 'wiz-body' }), nav = h('div', { class: 'savebar wiz-bar' }), pv = null;
+    var ch = function () { A.setDirty(true); };
+    var discount = { mode: 'percent', value: 10, perProduct: p.items.length > 0 && p.items.some(function (i) { return i.mode !== p.items[0].mode || i.value !== p.items[0].value || i.variants.length; }) };
+    if (p.items.length) { discount.mode = p.items[0].mode; discount.value = p.items[0].value; }
+    function go(i) { step = Math.max(0, Math.min(PSTEPS.length - 1, i)); draw(); window.scrollTo(0, 0); }
+    function problems(upTo) {
+      var l = [];
+      if (upTo >= 0 && !p.name.trim()) l.push([0, 'Dê um nome à promoção.']);
+      if (upTo >= 2 && p.items.some(function (i) { return !(i.value > 0); })) l.push([2, 'Defina o valor do desconto.']);
+      if (upTo >= 2 && p.items.some(function (i) { return i.mode === 'percent' && i.value > 90; })) l.push([2, 'O desconto percentual vai até 90%.']);
+      if (upTo >= 3 && p.startsAt && p.endsAt && p.startsAt >= p.endsAt) l.push([3, 'O fim precisa ser depois do começo.']);
+      if (upTo >= 3 && p.countdown && !p.endsAt) l.push([3, 'Para mostrar o temporizador, escolha quando termina.']);
+      if (upTo >= 4 && p.videoSource === 'youtube' && !p.videoId) l.push([4, 'Cole o link do vídeo do YouTube.']);
+      if (upTo >= 4 && p.videoSource === 'upload' && !p.video) l.push([4, 'Envie o vídeo.']);
+      return l;
+    }
+    function applyDiscount() { if (discount.perProduct) return; p.items.forEach(function (i) { i.mode = discount.mode; i.value = discount.value; i.variants = []; }); }
+    function prod(idp) { return data.products.filter(function (x) { return x.id === idp; })[0]; }
 
-    var pal = h('div', { class: 'palette', role: 'radiogroup', 'aria-label': 'Cor da promoção' });
-    PALETTE.forEach(function (c) { var rid = 'pal' + c[0].slice(1), r = h('input', { type: 'radio', name: 'pal', id: rid, checked: p.accent === c[0], class: 'sr-only' }); r.addEventListener('change', function () { p.accent = c[0]; changed(); }); pal.append(r, h('label', { for: rid, title: c[1] }, [h('i', { style: 'background:' + c[0] }), h('span', { text: c[1] })])); });
-
-    // produtos e descontos
-    var itemsBox = h('div', { class: 'promo-items' }), q = h('input', { type: 'search', placeholder: 'Buscar produto para adicionar', 'aria-label': 'Buscar produto' }), addList = h('div', { class: 'prod-pick' });
-    function productOf(i) { return data.products.filter(function (x) { return x.id === i.productId; })[0]; }
-    function preview(prod, it) {
-      var opts = prod.options.map(function () { return 0; });
-      if (it.variants.length) { var g = {}; it.variants.forEach(function (v) { var a = v.split(':').map(Number); if (g[a[0]] === undefined) g[a[0]] = a[1]; }); Object.keys(g).forEach(function (k) { opts[+k] = g[k]; }); }
-      var r = window.AcantoPricing.finalPrice(prod, opts, [{ id: 'x', name: '', badge: '', startsAt: null, items: [it] }]);
-      return A.money(r.regular) + ' → ' + A.money(r.total) + (r.total >= r.regular ? ' (sem desconto: confira o valor)' : '');
+    function stepTemplate() {
+      return [h('h2', { text: 'Como você quer começar?' }), h('p', { class: 'muted', text: 'Escolha um modelo. Tudo pode ser mudado depois: nome, cores, datas e produtos.' }),
+        h('div', { class: 'lib-grid campaigns' }, Object.keys(CAMPAIGNS).map(function (k) {
+          var c = CAMPAIGNS[k], preset = c[2]();
+          return h('button', { type: 'button', class: 'lib-card camp', style: '--campaign-accent:' + preset.accent, onclick: function () { Object.assign(p, preset); if (k === 'evento' || k === 'promo') p.name = ''; ch(); go(0); } }, [h('span', { class: 'camp-swatch' }), h('b', { text: c[0] }), h('small', { text: c[1] })]);
+        }))];
     }
-    function drawItems() {
-      itemsBox.replaceChildren();
-      if (!p.items.length) itemsBox.append(h('p', { class: 'muted', text: 'Nenhum produto ainda. Busque abaixo para adicionar.' }));
-      p.items.forEach(function (it, idx) {
-        var prod = productOf(it); if (!prod) return;
-        var res = h('span', { class: 'promo-result' });
-        var upd = function () { res.textContent = preview(prod, it); };
-        var mode = h('select', { 'aria-label': 'Tipo de desconto de ' + prod.name }, [h('option', { value: 'percent', text: 'Percentual (%)' }), h('option', { value: 'amount', text: 'Desconto em R$' }), h('option', { value: 'price', text: 'Preço promocional (R$)' })]); mode.value = it.mode;
-        var val = h('input', { inputmode: 'decimal', class: 'money', 'aria-label': 'Valor do desconto de ' + prod.name, value: it.mode === 'percent' ? String(it.value) : A.reais(it.value) });
-        mode.addEventListener('change', function () { it.mode = mode.value; it.value = it.mode === 'percent' ? 10 : it.mode === 'price' ? Math.round(prod.priceCents * 0.9) : 10000; val.value = it.mode === 'percent' ? '10' : A.reais(it.value); upd(); changed(); });
-        val.addEventListener('input', function () { var v = it.mode === 'percent' ? Math.round(+val.value.replace(',', '.')) : A.centsFrom(val.value); it.value = isNaN(v) ? 0 : v; upd(); changed(); });
-        var variants = h('details', { class: 'variants' }, [h('summary', { text: it.variants.length ? 'Só algumas opções participam' : 'Todas as opções participam' })]);
-        prod.options.forEach(function (o, g) {
-          var fs = h('fieldset', {}, [h('legend', { text: o.label })]);
-          o.values.forEach(function (v, x) {
-            var key = g + ':' + x, inGroup = it.variants.filter(function (k) { return k.split(':')[0] === String(g); });
-            var cb = h('input', { type: 'checkbox', checked: !inGroup.length || inGroup.indexOf(key) > -1 });
-            cb.addEventListener('change', function () {
-              var all = o.values.map(function (_, i) { return g + ':' + i; });
-              var current = inGroup.length ? inGroup.slice() : all.slice();
-              if (cb.checked) { if (current.indexOf(key) < 0) current.push(key); } else current = current.filter(function (k) { return k !== key; });
-              if (!current.length) { cb.checked = true; return toast('Pelo menos uma opção de cada grupo precisa participar.', 'warn'); }
-              it.variants = it.variants.filter(function (k) { return k.split(':')[0] !== String(g); }).concat(current.length === all.length ? [] : current);
-              inGroup = it.variants.filter(function (k) { return k.split(':')[0] === String(g); });
-              variants.firstChild.textContent = it.variants.length ? 'Só algumas opções participam' : 'Todas as opções participam'; upd(); changed();
-            });
-            fs.append(h('label', { class: 'check-line' }, [cb, h('span', { text: v[0] })]));
-          });
-          variants.append(fs);
-        });
-        if (!prod.options.length) variants.append(h('p', { class: 'muted small', text: 'Este produto não tem opções.' }));
-        itemsBox.append(h('div', { class: 'promo-item' }, [h('div', { class: 'pi-head' }, [h('b', { text: prod.name }), h('small', { text: 'Preço normal ' + A.money(prod.priceCents) + (prod.published ? '' : ' · rascunho: não aparece na loja') }), iconBtn('close', 'Tirar ' + prod.name + ' da promoção', function () { p.items.splice(idx, 1); changed(); drawItems(); drawAdd(); }, 'icon-x')]),
-          h('div', { class: 'pi-row' }, [mode, val, res]), variants]));
-        upd();
-      });
+    function stepName() {
+      var name = h('input', { value: p.name, maxlength: '80', placeholder: 'Ex.: Semana do Consumidor', class: 'big-input' }); name.addEventListener('input', function () { p.name = name.value; ch(); prev(); });
+      var badge = h('input', { value: p.badge, maxlength: '24', placeholder: 'Ex.: −15%, Black, Lançamento' }); badge.addEventListener('input', function () { p.badge = badge.value; ch(); prev(); });
+      var desc = h('textarea', { rows: '2', maxlength: '400', placeholder: 'Ex.: Preços especiais em iPhones selecionados até domingo.' }); desc.value = p.description; desc.addEventListener('input', function () { p.description = desc.value; ch(); });
+      var pal = h('div', { class: 'palette', role: 'radiogroup', 'aria-label': 'Cor da promoção' });
+      PALETTE.forEach(function (c) { var rid = 'pal' + c[0].slice(1), r = h('input', { type: 'radio', name: 'pal', id: rid, checked: p.accent === c[0], class: 'sr-only' }); r.addEventListener('change', function () { p.accent = c[0]; ch(); prev(); }); pal.append(r, h('label', { for: rid, title: c[1] }, [h('i', { style: 'background:' + c[0] }), h('span', { text: c[1] })])); });
+      var chip = h('span', { class: 'badge-chip big' });
+      function prev() { chip.textContent = p.badge || p.name || 'Selo'; chip.style.background = p.accent; }
+      prev();
+      return [h('h2', { text: 'Nome e cor' }), A.field('Nome da promoção', name, 'Aparece como título na página inicial.'), A.field('Selo nos produtos (opcional)', badge), h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Cor' }), pal, h('div', { class: 'badge-demo' }, [h('small', { class: 'muted', text: 'Assim o selo aparece:' }), chip])]), A.field('Descrição (opcional)', desc)];
     }
-    function drawAdd() {
-      var t = A.slug(q.value); addList.replaceChildren();
-      data.products.filter(function (x) { return !p.items.some(function (i) { return i.productId === x.id; }) && (!t || A.slug(x.name).indexOf(t) > -1); }).slice(0, 40).forEach(function (x) {
-        addList.append(h('button', { type: 'button', class: 'pp-add' + (x.published ? '' : ' draft'), onclick: function () { p.items.push({ productId: x.id, mode: 'percent', value: 10, variants: [] }); changed(); drawItems(); drawAdd(); } }, [svg('plus'), h('span', { text: x.name }), h('small', { text: A.money(x.priceCents) })]));
-      });
-    }
-    q.addEventListener('input', drawAdd);
-    var rules = h('p', { class: 'hint' });
-    function drawRules() {
-      var others = data.promotions.filter(function (r) { return r.id !== pid && r.live && inWindow(r.live) && r.live.items.some(function (i) { return p.items.some(function (j) { return j.productId === i.productId; }); }); });
-      rules.textContent = others.length ? 'Atenção: ' + others.map(function (r) { return '“' + r.live.name + '”'; }).join(', ') + ' também está no ar com produtos desta promoção. Para cada produto vale o menor preço.' : '';
-    }
-
-    var vis = h('div', { class: 'stack' });
-    function drawVis() {
-      vis.replaceChildren(fToggle(p.shelf, 'enabled', 'Mostrar prateleira da promoção na página inicial', function () { changed(); drawVis(); }, 'Com título, descrição, temporizador, banner e os produtos.'));
-      if (p.shelf.enabled) vis.append(h('div', { class: 'grid2' }, [fSelect(p.shelf, 'slot', 'Onde aparece', SLOTS.map(function (x) { return [x[0], x[1]]; }), changed), fSegment(p.shelf, 'layout', 'Formato', [['shelf', 'Prateleira'], ['grid', 'Grade']], changed)]));
-      vis.append(fMedia(p, 'banner', 'Banner (opcional)', 'image', changed, 'Usado na prateleira e no pop-up.'), fVideoLink(p, 'videoSource', 'video', 'Vídeo (opcional)', [['none', 'Sem vídeo'], ['youtube', 'YouTube'], ['upload', 'Vídeo próprio']], changed),
-        fToggle(p.popup, 'enabled', 'Abrir pop-up da promoção', function () { changed(); drawVis(); }, 'Mostra o banner (ou o vídeo) em janela, no máximo uma vez por visita.'));
-      if (p.popup.enabled) vis.append(fSegment(p.popup, 'frequency', 'Frequência do pop-up', [['session', 'Uma vez por visita'], ['day', 'Uma vez por dia']], changed));
-    }
-    drawVis();
-
-    function validate() {
-      if (!p.name.trim()) { toast('Dê um nome à promoção.', 'warn'); nameIn.focus(); return false; }
-      if (p.startsAt && p.endsAt && p.startsAt >= p.endsAt) { toast('O término precisa ser depois do início.', 'warn'); return false; }
-      if (p.countdown && !p.endsAt) { toast('Para mostrar o temporizador, defina quando a promoção termina.', 'warn'); return false; }
-      for (var i = 0; i < p.items.length; i++) {
-        var it = p.items[i], prod = productOf(it);
-        if (!it.value || it.value < 1) { toast('Defina o desconto de ' + (prod ? prod.name : 'um produto') + '.', 'warn'); return false; }
-        if (it.mode === 'percent' && it.value > 90) { toast('Desconto percentual de até 90% (' + prod.name + ').', 'warn'); return false; }
+    function stepProducts() {
+      var q = h('input', { type: 'search', placeholder: 'Buscar produto', class: 'adm-search', 'aria-label': 'Buscar produto' }), cat = 'todas', chips = h('div', { class: 'chips-row' }), grid = h('div', { class: 'pick-grid' }), counter = h('p', { class: 'pick-count' });
+      function has(x) { return p.items.some(function (i) { return i.productId === x.id; }); }
+      function toggle(x) { if (has(x)) p.items = p.items.filter(function (i) { return i.productId !== x.id; }); else p.items.push({ productId: x.id, mode: discount.mode, value: discount.value, variants: [] }); ch(); draw2(); }
+      function visible() { var t = A.slug(q.value); return data.products.filter(function (x) { return (!t || A.slug(x.name).indexOf(t) > -1) && (cat === 'todas' || x.cat === cat); }); }
+      function draw2() {
+        chips.replaceChildren.apply(chips, [['todas', 'Todas']].concat(data.categories.map(function (c) { return [c.id, c.name]; })).map(function (c) { return h('button', { type: 'button', class: 'chip-a' + (cat === c[0] ? ' on' : ''), 'aria-pressed': String(cat === c[0]), text: c[1], onclick: function () { cat = c[0]; draw2(); } }); }));
+        var vis = visible(), allOn = vis.length && vis.every(has);
+        chips.append(h('button', { type: 'button', class: 'link-btn', text: allOn ? 'Desmarcar estes' : 'Selecionar todos estes', onclick: function () { vis.forEach(function (x) { if (allOn === has(x)) toggle(x); }); } }));
+        grid.replaceChildren.apply(grid, vis.map(function (x) {
+          var on = has(x);
+          return h('button', { type: 'button', class: 'pick-card' + (on ? ' on' : '') + (x.published ? '' : ' draft'), 'aria-pressed': String(on), onclick: function () { toggle(x); } }, [h('span', { class: 'pick-img' }, [A.thumbOf(x)]), h('b', { text: x.name }), h('small', { text: A.money(x.priceCents) + (x.published ? '' : ' · fora da loja') }), h('span', { class: 'pick-mark' }, on ? [svg('check')] : [])]);
+        }));
+        counter.textContent = p.items.length ? p.items.length + (p.items.length === 1 ? ' produto escolhido' : ' produtos escolhidos') : 'Nenhum produto escolhido. Sem produtos, a promoção vira só uma divulgação (banner, vídeo, pop-up).';
       }
-      if (p.videoSource === 'youtube' && !p.videoId) { toast('Cole o link do vídeo do YouTube.', 'warn'); return false; }
-      if (p.videoSource === 'upload' && !p.video) { toast('Envie o vídeo da promoção.', 'warn'); return false; }
-      return true;
+      q.addEventListener('input', draw2); draw2();
+      return [h('h2', { text: 'Quais produtos entram?' }), h('div', { class: 'toolbar' }, [q]), chips, counter, grid];
     }
-    var publishBtn = h('button', { type: 'button', class: 'btn' });
-    function syncPublishLabel() { var future = p.startsAt && Date.parse(p.startsAt) > Date.now(); publishBtn.textContent = future ? 'Agendar promoção' : src && src.live ? 'Publicar alterações' : 'Publicar agora'; }
+    function stepDiscount() {
+      if (!p.items.length) return [h('h2', { text: 'Desconto' }), h('p', { class: 'note', text: 'Nenhum produto escolhido, então não há desconto. Volte uma etapa para escolher produtos ou continue para criar só uma divulgação.' })];
+      var out = [h('h2', { text: 'Qual é o desconto?' })];
+      var mode = { m: discount.mode }, val = h('input', { class: 'money big-input', inputmode: 'decimal', value: discount.mode === 'percent' ? String(discount.value) : A.reais(discount.value), 'aria-label': 'Valor do desconto' });
+      var unit = h('span', { class: 'unit' }), example = h('p', { class: 'example' });
+      function show() {
+        unit.textContent = discount.mode === 'percent' ? '% de desconto' : discount.mode === 'amount' ? 'reais a menos' : 'preço final (R$)';
+        var x = prod(p.items[0].productId); if (!x) return;
+        var r = window.AcantoPricing.finalPrice(x, x.options.map(function () { return 0; }), [{ id: 'x', name: '', badge: '', startsAt: null, items: [{ productId: x.id, mode: discount.mode, value: discount.value, variants: [] }] }]);
+        example.replaceChildren(h('span', { text: 'Exemplo: ' + x.name + ' de ' }), h('s', { text: A.money(r.regular) }), h('span', { text: ' por ' }), h('b', { text: A.money(r.total) }));
+      }
+      var seg = fSegment(mode, 'm', 'Tipo de desconto', [['percent', 'Porcentagem'], ['amount', 'Valor em R$'], ['price', 'Preço final']], function () { discount.mode = mode.m; discount.value = discount.mode === 'percent' ? 10 : discount.mode === 'amount' ? 20000 : Math.round((prod(p.items[0].productId) || { priceCents: 100000 }).priceCents * 0.9); val.value = discount.mode === 'percent' ? '10' : A.reais(discount.value); applyDiscount(); ch(); show(); });
+      val.addEventListener('input', function () { var v = discount.mode === 'percent' ? Math.round(+val.value.replace(',', '.')) : A.centsFrom(val.value); discount.value = isNaN(v) ? 0 : v; applyDiscount(); ch(); show(); });
+      out.push(h('div', { class: 'disc-row' }, [seg, h('div', { class: 'disc-val' }, [val, unit])]), example);
+      var per = A.toggle('Desconto diferente em cada produto ou só em algumas capacidades', discount.perProduct);
+      per.input.addEventListener('change', function () { discount.perProduct = per.input.checked; if (!discount.perProduct) applyDiscount(); ch(); draw(); });
+      out.push(per.el);
+      if (discount.perProduct) {
+        var box = h('div', { class: 'promo-items' });
+        p.items.forEach(function (it, idx) {
+          var x = prod(it.productId); if (!x) return;
+          var res = h('span', { class: 'promo-result' }), upd = function () { var opts = x.options.map(function () { return 0; }); if (it.variants.length) { var g = {}; it.variants.forEach(function (v) { var a2 = v.split(':').map(Number); if (g[a2[0]] === undefined) g[a2[0]] = a2[1]; }); Object.keys(g).forEach(function (k) { opts[+k] = g[k]; }); } var r = window.AcantoPricing.finalPrice(x, opts, [{ id: 'x', name: '', badge: '', startsAt: null, items: [it] }]); res.textContent = A.money(r.regular) + ' por ' + A.money(r.total); };
+          var m2 = h('select', { 'aria-label': 'Tipo de desconto de ' + x.name }, [h('option', { value: 'percent', text: 'Porcentagem' }), h('option', { value: 'amount', text: 'Valor em R$' }), h('option', { value: 'price', text: 'Preço final' })]); m2.value = it.mode;
+          var v2 = h('input', { class: 'money', inputmode: 'decimal', value: it.mode === 'percent' ? String(it.value) : A.reais(it.value), 'aria-label': 'Desconto de ' + x.name });
+          m2.addEventListener('change', function () { it.mode = m2.value; it.value = it.mode === 'percent' ? 10 : it.mode === 'price' ? Math.round(x.priceCents * 0.9) : 10000; v2.value = it.mode === 'percent' ? '10' : A.reais(it.value); upd(); ch(); });
+          v2.addEventListener('input', function () { var v = it.mode === 'percent' ? Math.round(+v2.value.replace(',', '.')) : A.centsFrom(v2.value); it.value = isNaN(v) ? 0 : v; upd(); ch(); });
+          var variants = h('details', { class: 'variants' }, [h('summary', { text: it.variants.length ? 'Só algumas opções' : 'Todas as opções' })]);
+          x.options.forEach(function (o, g) {
+            var fs = h('fieldset', {}, [h('legend', { text: o.label })]);
+            o.values.forEach(function (v, k) {
+              var key = g + ':' + k, inG = function () { return it.variants.filter(function (q2) { return q2.split(':')[0] === String(g); }); };
+              var cb = h('input', { type: 'checkbox', checked: !inG().length || inG().indexOf(key) > -1 });
+              cb.addEventListener('change', function () {
+                var all = o.values.map(function (_, i2) { return g + ':' + i2; }), cur = inG().length ? inG() : all.slice();
+                if (cb.checked) { if (cur.indexOf(key) < 0) cur.push(key); } else cur = cur.filter(function (q2) { return q2 !== key; });
+                if (!cur.length) { cb.checked = true; return toast('Pelo menos uma opção precisa participar.', 'warn'); }
+                it.variants = it.variants.filter(function (q2) { return q2.split(':')[0] !== String(g); }).concat(cur.length === all.length ? [] : cur);
+                variants.firstChild.textContent = it.variants.length ? 'Só algumas opções' : 'Todas as opções'; upd(); ch();
+              });
+              fs.append(h('label', { class: 'check-line' }, [cb, h('span', { text: v[0] })]));
+            });
+            variants.append(fs);
+          });
+          box.append(h('div', { class: 'promo-item' }, [h('div', { class: 'pi-head' }, [h('b', { text: x.name }), h('small', { text: 'Preço normal ' + A.money(x.priceCents) })]), h('div', { class: 'pi-row' }, [m2, v2, res]), x.options.length ? variants : null]));
+          upd();
+        });
+        out.push(box);
+      }
+      show();
+      return out;
+    }
+    function stepPeriod() {
+      var choice = !p.startsAt && !p.endsAt ? 'sempre' : !p.startsAt ? 'ate' : 'agendar';
+      var opts = h('div', { class: 'radio-cards', role: 'radiogroup', 'aria-label': 'Período' }), extra = h('div', { class: 'stack' });
+      [['sempre', 'Começa agora, sem data para acabar', 'Você encerra quando quiser.'], ['ate', 'Começa agora e acaba numa data', 'Os preços voltam ao normal sozinhos.'], ['agendar', 'Agendar começo e fim', 'Prepare antes e deixe entrar no ar sozinha.']].forEach(function (o) {
+        var rid = 'per-' + o[0], r = h('input', { type: 'radio', name: 'per', id: rid, checked: choice === o[0], class: 'sr-only' });
+        r.addEventListener('change', function () { choice = o[0]; if (choice === 'sempre') { p.startsAt = null; p.endsAt = null; p.countdown = false; } if (choice === 'ate') { p.startsAt = null; if (!p.endsAt) p.endsAt = at(new Date(Date.now() + 7 * 864e5), 23, 59); } if (choice === 'agendar') { if (!p.startsAt) p.startsAt = at(new Date(Date.now() + 864e5), 0, 0); if (!p.endsAt) p.endsAt = at(new Date(Date.now() + 8 * 864e5), 23, 59); } ch(); drawExtra(); });
+        opts.append(r, h('label', { for: rid, class: 'radio-card' }, [h('b', { text: o[1] }), h('small', { text: o[2] })]));
+      });
+      function drawExtra() {
+        extra.replaceChildren();
+        if (choice === 'agendar') extra.append(fDate(p, 'startsAt', 'Começa em', ch));
+        if (choice !== 'sempre') { extra.append(fDate(p, 'endsAt', 'Acaba em', ch)); extra.append(fToggle(p, 'countdown', 'Mostrar contagem regressiva', ch, 'Um relógio com o tempo que falta, ao lado da promoção.')); }
+      }
+      drawExtra();
+      return [h('h2', { text: 'Por quanto tempo?' }), opts, extra];
+    }
+    function stepShowcase() {
+      var out = [h('h2', { text: 'Como aparece no site' })], box = h('div', { class: 'stack' });
+      function d() {
+        box.replaceChildren(fToggle(p.shelf, 'enabled', 'Prateleira da promoção na página inicial', function () { ch(); d(); }, 'Título, temporizador e os produtos com o preço promocional.'));
+        if (p.shelf.enabled) box.append(h('div', { class: 'grid2' }, [fSelect(p.shelf, 'slot', 'Onde', SLOTS.map(function (x) { return [x[0], x[1]]; }), ch), fSegment(p.shelf, 'layout', 'Formato', [['shelf', 'Prateleira'], ['grid', 'Grade']], ch)]));
+        box.append(fToggle(p.popup, 'enabled', 'Janela (pop-up) ao abrir o site', function () { ch(); d(); }, 'Mostra o banner ou o vídeo, no máximo uma vez por visita.'));
+        var banner = h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Banner (opcional)' })]);
+        if (p.banner) banner.append(h('div', { class: 'img-pick' }, [h('img', { src: p.banner, alt: '' }), h('button', { type: 'button', class: 'link-btn', text: 'Trocar', onclick: function () { p.banner = ''; ch(); d(); } })]));
+        else banner.append(A.dropzone({ kind: 'image', label: 'Enviar banner', hint: 'Uma imagem larga, de preferência 2400 × 1000 px.', onDone: function (u) { p.banner = u[0]; ch(); d(); } }), h('button', { type: 'button', class: 'link-btn', text: 'Ou escolher uma imagem já enviada', onclick: async function () { var u = await A.pickMedia(false, 'image'); if (u[0]) { p.banner = u[0]; ch(); d(); } } }));
+        box.append(banner, h('details', { class: 'opt-more' }, [h('summary', { text: 'Vídeo (opcional)' }), fVideoLink(p, 'videoSource', 'video', 'Vídeo', [['none', 'Sem vídeo'], ['youtube', 'YouTube'], ['upload', 'Vídeo próprio']], ch)]));
+      }
+      d(); out.push(box); return out;
+    }
+    function stepPreview() {
+      if (pv) pv.destroy();
+      pv = previewPane(); pv.update({ promotions: livePromos(pid, p), focus: 'promo-' + pid });
+      return [h('h2', { text: 'Veja como vai ficar' }), h('p', { class: 'muted', text: 'Esta é a sua loja com a promoção aplicada. Nada mudou para os clientes ainda.' }), h('div', { class: 'wiz-preview' }, [pv.el])];
+    }
+    function stepPublish() {
+      var issues = problems(6), future = p.startsAt && Date.parse(p.startsAt) > Date.now();
+      var rows = [[0, 'Nome', p.name || 'Sem nome'], [1, 'Produtos', p.items.length ? p.items.length + (p.items.length === 1 ? ' produto' : ' produtos') : 'Nenhum (só divulgação)'], [2, 'Desconto', !p.items.length ? '—' : discount.perProduct ? 'Diferente por produto' : discount.mode === 'percent' ? discount.value + '%' : discount.mode === 'amount' ? A.money(discount.value) + ' a menos' : 'Preço final ' + A.money(discount.value)],
+        [3, 'Período', (p.startsAt ? 'De ' + A.when(p.startsAt) : 'Começa ao publicar') + (p.endsAt ? ' até ' + A.when(p.endsAt) : ', sem prazo') + (p.countdown ? ' · com contagem regressiva' : '')], [4, 'No site', [p.shelf.enabled ? 'prateleira' : null, p.popup.enabled ? 'pop-up' : null, p.banner ? 'banner' : null, p.videoSource !== 'none' ? 'vídeo' : null].filter(Boolean).join(', ') || 'Só o selo nos produtos']];
+      return [h('h2', { text: future ? 'Pronto para agendar' : 'Pronto para publicar' }), h('dl', { class: 'review-list' }, rows.map(function (r) { return h('div', {}, [h('dt', { text: r[1] }), h('dd', { text: r[2] }), h('button', { type: 'button', class: 'link-btn', text: 'Alterar', onclick: function () { go(r[0]); } })]); })),
+        issues.length ? h('div', { class: 'note warn-note', role: 'alert' }, [h('b', { text: 'Falta pouco: ' }), issues.map(function (x) { return x[1]; }).join(' ')]) : h('p', { class: 'muted', text: future ? 'A promoção entra no ar sozinha em ' + A.when(p.startsAt) + '.' : 'Ao publicar, a promoção aparece na loja na hora.' }),
+        h('p', { class: 'hint', text: 'Se outro desconto valer para o mesmo produto, eles não se somam: o cliente vê o menor preço.' })];
+    }
+    function draw() {
+      if (pv && step !== 5) { pv.destroy(); pv = null; }
+      stepper.hidden = step < 0;
+      stepper.replaceChildren.apply(stepper, PSTEPS.map(function (s, i) { return h('li', {}, [h('button', { type: 'button', class: 'step' + (i === step ? ' on' : '') + (i < step ? ' past' : ''), 'aria-current': i === step ? 'step' : undefined, onclick: function () { go(i); } }, [h('span', { class: 'step-n', text: String(i + 1) }), h('span', { text: s })])]); }));
+      body.replaceChildren.apply(body, step < 0 ? stepTemplate() : [stepName, stepProducts, stepDiscount, stepPeriod, stepShowcase, stepPreview, stepPublish][step]());
+      drawNav();
+    }
     async function save(btn, publish) {
-      if (!validate()) return;
+      var issues = problems(6);
+      if (publish && issues.length) { toast(issues[0][1], 'warn'); go(issues[0][0]); return; }
+      if (!p.name.trim()) { toast('Dê um nome antes de salvar.', 'warn'); go(0); return; }
+      applyDiscount();
       await A.run(btn, publish ? 'Publicando…' : 'Salvando…', async function () {
         try {
           var r = await apiField('/api/admin/promotions/' + (publish ? 'publish' : 'save'), { id: isNew ? undefined : id, payload: p });
           A.setDirty(false); await A.loadAll();
-          toast(publish ? (p.startsAt && Date.parse(p.startsAt) > Date.now() ? 'Promoção agendada para ' + A.when(p.startsAt) + '.' : 'Promoção no ar.') : 'Rascunho salvo. A loja não muda até você publicar.');
-          if (isNew) location.hash = '#/promocoes/' + r.id; else A.route();
-        } catch (e) { toast(e.message, 'error'); throw e; }
+          var future = p.startsAt && Date.parse(p.startsAt) > Date.now();
+          toast(publish ? (future ? 'Promoção agendada para ' + A.when(p.startsAt) + '.' : 'Promoção no ar.') : 'Rascunho salvo. A promoção ainda não aparece na loja.', null, publish && !future ? { label: 'Ver na loja', run: function () { window.open('/', '_blank', 'noopener'); } } : null);
+          location.hash = '#/promocoes/' + r.id;
+        } catch (e) { throw e; }
       }).catch(function () {});
     }
-    publishBtn.addEventListener('click', function () { save(publishBtn, true); });
-    var actions = [];
-    if (src) {
-      actions.push(h('button', { type: 'button', class: 'btn ghost danger', text: 'Excluir', onclick: async function () {
-        if (!await A.confirmDialog('Excluir “' + p.name + '”?', 'A promoção sai da loja e os preços normais voltam na hora. Você pode desfazer agora ou restaurar depois.', 'Excluir', true)) return;
-        var b = this; await A.run(b, 'Excluindo…', async function () {
-          await api('/api/admin/promotions/delete', { id: id }); A.setDirty(false); await A.loadAll(); location.hash = '#/promocoes';
-          toast('Promoção excluída.', null, { label: 'Desfazer', run: async function () { try { var v = await api('/api/admin/promotions/versions?id=' + encodeURIComponent(id)); var r = await api('/api/admin/promotions/restore', { versionId: v[0].id }); await A.loadAll(); location.hash = '#/promocoes/' + r.id; toast('Restaurada como rascunho.'); } catch (e) { toast(e.message, 'error'); } } });
-        }).catch(function () {});
-      } }));
-      actions.push(h('button', { type: 'button', class: 'btn ghost', onclick: function () { showHistory('promotion', id, function (rid) { A.setDirty(false); location.hash = '#/promocoes/' + rid; A.route(); }); } }, ['Histórico']));
-      actions.push(h('button', { type: 'button', class: 'btn ghost', text: 'Duplicar', onclick: async function () { try { var x = await api('/api/admin/promotions/duplicate', { id: id }); A.setDirty(false); await A.loadAll(); toast('Cópia criada como rascunho.'); location.hash = '#/promocoes/' + x.id; } catch (e) { toast(e.message, 'error'); } } }));
-      if (src.live) actions.push(h('button', { type: 'button', class: 'btn ghost', text: 'Encerrar agora', onclick: async function () {
-        if (!await A.confirmDialog('Encerrar “' + p.name + '” agora?', 'A promoção sai da loja e os preços normais voltam na hora. Ela continua salva como rascunho.', 'Encerrar')) return;
-        var b = this; await A.run(b, 'Encerrando…', async function () { await api('/api/admin/promotions/unpublish', { id: id }); await A.loadAll(); toast('Promoção encerrada. Preços normais de volta.'); A.route(); }).catch(function () {});
-      } }));
+    function drawNav() {
+      var b = [], last = step === PSTEPS.length - 1, future = p.startsAt && Date.parse(p.startsAt) > Date.now();
+      if (src) {
+        b.push(h('button', { type: 'button', class: 'btn ghost danger', text: 'Excluir', onclick: async function () {
+          if (!await A.confirmDialog('Excluir “' + p.name + '”?', 'A promoção sai da loja e os preços normais voltam na hora.', 'Excluir', true)) return;
+          var x = this; await A.run(x, 'Excluindo…', async function () { await api('/api/admin/promotions/delete', { id: id }); A.setDirty(false); await A.loadAll(); location.hash = '#/promocoes';
+            toast('Promoção excluída.', null, { label: 'Desfazer', run: async function () { try { var v = await api('/api/admin/promotions/versions?id=' + encodeURIComponent(id)); var r = await api('/api/admin/promotions/restore', { versionId: v[0].id }); await A.loadAll(); location.hash = '#/promocoes/' + r.id; toast('Restaurada como rascunho.'); } catch (e) { toast(e.message, 'error'); } } }); }).catch(function () {});
+        } }));
+        b.push(h('button', { type: 'button', class: 'btn ghost', text: 'Duplicar', onclick: async function () { try { var x = await api('/api/admin/promotions/duplicate', { id: id }); A.setDirty(false); await A.loadAll(); toast('Cópia criada como rascunho.'); location.hash = '#/promocoes/' + x.id; } catch (e) { toast(e.message, 'error'); } } }));
+        if (src.live) b.push(h('button', { type: 'button', class: 'btn ghost', text: 'Encerrar agora', onclick: async function () {
+          if (!await A.confirmDialog('Encerrar “' + p.name + '” agora?', 'Os preços normais voltam na hora. A promoção continua salva.', 'Encerrar')) return;
+          var x = this; await A.run(x, 'Encerrando…', async function () { await api('/api/admin/promotions/unpublish', { id: id }); await A.loadAll(); toast('Promoção encerrada. Preços normais de volta.'); A.route(); }).catch(function () {});
+        } }));
+      }
+      b.push(h('span', { class: 'bar-gap' }));
+      if (step >= 0) {
+        if (step > 0) b.push(h('button', { type: 'button', class: 'btn ghost', text: 'Voltar', onclick: function () { go(step - 1); } }));
+        b.push(h('button', { type: 'button', class: 'btn ghost', text: 'Salvar rascunho', onclick: function () { save(this, false); } }));
+        if (!last) b.push(h('button', { type: 'button', class: 'btn', text: 'Continuar', onclick: function () { var bad = problems(step).filter(function (x) { return x[0] === step; }); if (bad.length) return toast(bad[0][1], 'warn'); go(step + 1); } }));
+        else b.push(h('button', { type: 'button', class: 'btn', text: future ? 'Agendar promoção' : src && src.live ? 'Publicar alterações' : 'Publicar agora', onclick: function () { save(this, true); } }));
+        if (!last && src && src.live) b.push(h('button', { type: 'button', class: 'btn', text: 'Publicar alterações', onclick: function () { save(this, true); } }));
+      }
+      nav.replaceChildren.apply(nav, b);
     }
-    var draftBtn = h('button', { type: 'button', class: 'btn ghost', text: 'Salvar rascunho', onclick: function () { save(draftBtn, false); } });
-    actions.push(draftBtn, publishBtn);
-
-    main.append(h('div', { class: 'builder' }, [
-      h('div', { class: 'builder-main' }, [
-        h('div', { class: 'builder-top' }, [h('a', { class: 'back-link', href: '#/promocoes' }, [svg('left'), 'Promoções']), nameIn, h('div', { class: 'status-line' }, statusOf(src, 'promotion'))]),
-        h('section', { class: 'adm-card' }, [h('h2', { text: 'Identidade' }), fText(p, 'description', 'Descrição (opcional)', { max: 400, multiline: true, rows: 2 }, changed), fText(p, 'badge', 'Selo nos produtos (opcional)', { max: 24, placeholder: 'Ex.: Black, −15%, Lançamento', hint: 'Vazio: mostra o percentual de desconto quando os preços estão visíveis.' }, changed), h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Cor da promoção' }), pal, h('small', { class: 'hint', text: 'Usada só no selo, no título e no temporizador. O preto e amarelo da loja continuam.' })])]),
-        h('section', { class: 'adm-card' }, [h('h2', { text: 'Período' }), h('p', { class: 'hint', text: 'Deixe o início vazio para começar ao publicar e o término vazio para uma promoção sem prazo.' }), h('div', { class: 'grid2' }, [fDate(p, 'startsAt', 'Começa em', changed), fDate(p, 'endsAt', 'Termina em', changed)]), fToggle(p, 'countdown', 'Mostrar temporizador', changed, 'Precisa de data de término.')]),
-        h('section', { class: 'adm-card' }, [h('h2', { text: 'Produtos e descontos' }), rules, itemsBox, q, addList]),
-        h('section', { class: 'adm-card' }, [h('h2', { text: 'Na vitrine' }), vis])
-      ]),
-      h('aside', { class: 'builder-preview' }, [pv.el])
-    ]), h('div', { class: 'savebar' }, actions));
-    drawItems(); drawAdd(); syncPublishLabel(); refresh();
-    window.addEventListener('hashchange', function once() { pv.destroy(); window.removeEventListener('hashchange', once); });
+    var startTemplate = new URLSearchParams(location.hash.split('?')[1] || '').get('modelo');
+    main.append(h('div', { class: 'wizard' }, [h('a', { class: 'back-link', href: '#/promocoes' }, [svg('left'), 'Promoções']), h('h1', { class: 'wiz-title', text: isNew ? 'Criar promoção' : p.name }), src ? h('div', { class: 'status-line' }, statusOf(src, 'promotion')) : null, stepper, body]), nav);
+    if (isNew && startTemplate && startTemplate !== 'escolher' && CAMPAIGNS[startTemplate]) { Object.assign(p, CAMPAIGNS[startTemplate][2]()); step = 0; }
+    draw();
+    window.addEventListener('hashchange', function once() { if (pv) pv.destroy(); window.removeEventListener('hashchange', once); });
   }
 
   window.AcantoAdminSite = { sections: sectionsView, promotions: promotionsView };
