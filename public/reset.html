@@ -1,1 +1,27 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nova senha</title><link rel="stylesheet" href="/css/styles.css"><link rel="stylesheet" href="/css/account.css"><main class="admin"><h1>Redefinir senha</h1><label>Nova senha<input id="password" type="password" minlength="10"></label><button id="reset">Salvar senha</button><p id="status" role="status"></p><a href="/">Voltar à loja</a></main><script src="/js/auth-ui.js"></script><script src="/js/reset.js"></script></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Nova senha — Acanto Tech</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="/css/account.css">
+</head>
+<body>
+<main>
+  <form class="page-form" id="reset-form" novalidate>
+    <a class="logo" href="/">acanto<b>tech</b></a>
+    <h1>Crie uma nova senha</h1>
+    <p class="muted">Use pelo menos 10 caracteres. Depois de salvar, entre normalmente na loja.</p>
+    <label for="password">Nova senha<input id="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label>
+    <button class="btn full" id="reset" type="submit">Salvar nova senha</button>
+    <p id="status" role="status"></p>
+    <a href="/">Voltar à loja</a>
+  </form>
+</main>
+<script src="/js/auth-ui.js"></script>
+<script src="/js/reset.js"></script>
+</body>
+</html>

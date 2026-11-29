@@ -78,6 +78,9 @@ model Product {
   available Boolean @default(true)
   featured Boolean @default(false)
   position Int @default(0)
+  badge String @default("")
+  gallery String @default("[]")
+  videoId String @default("")
   updatedAt DateTime @updatedAt
   @@index([published,position])
 }

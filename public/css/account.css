@@ -1,1 +1,60 @@
-.acanto-dialog{background:#171717;color:#fff;border:1px solid #444;border-radius:16px;padding:24px;width:min(92vw,480px);max-height:90vh;overflow:auto}.acanto-dialog::backdrop{background:#000b}.acanto-dialog input,.acanto-dialog textarea,.acanto-dialog select,.admin input,.admin textarea,.admin select{display:block;width:100%;box-sizing:border-box;padding:10px;margin:6px 0 14px;background:#202020;color:#fff;border:1px solid #555;border-radius:6px}.acanto-dialog button,.admin button{cursor:pointer;margin:5px;padding:10px 16px;border-radius:7px;border:1px solid #555;background:#facc15;color:#111}.custom-block{padding-block:32px}.custom-block h2,.campaign-timer{color:var(--campaign-accent,#facc15)}.custom-block>img{max-width:100%;max-height:420px;object-fit:contain}.custom-block iframe,.acanto-dialog iframe{width:100%;aspect-ratio:16/9;border:0}.custom-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}.campaign-timer{font-size:1.4rem;font-variant-numeric:tabular-nums}.admin{max-width:960px;margin:auto;padding:24px}.admin textarea{min-height:100px}.admin label{display:block}.admin input[type=checkbox]{width:auto;display:inline}.admin section{margin-block:20px;padding:18px;border:1px solid #555;border-radius:12px}.admin pre{white-space:pre-wrap}
+/* Diálogos (conta, pop-ups) e formulários públicos (redefinição de senha). */
+.acanto-dialog { background: var(--panel, #161618); color: var(--text, #f5f5f7); border: 1px solid var(--line, #2a2a2e); border-radius: 22px; padding: 32px 28px 26px; width: min(92vw, 440px); max-height: 92vh; max-height: 92dvh; overflow: auto; box-shadow: 0 40px 100px rgba(0, 0, 0, .6); }
+.acanto-dialog[open] { animation: dialogIn var(--dur-base, 280ms) var(--ease-out, ease-out); }
+.acanto-dialog::backdrop { background: rgba(0, 0, 0, .66); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fadeIn var(--dur-base, 280ms) ease-out; }
+@keyframes dialogIn { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+@keyframes fadeIn { from { opacity: 0; } }
+.acanto-dialog h2 { font-size: 24px; letter-spacing: -.025em; line-height: 1.15; padding-right: 36px; margin-bottom: 8px; }
+.dialog-close { position: absolute; right: 14px; top: 14px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--panel-2, #1f1f22); color: var(--text, #fff); font-size: 22px; line-height: 1; display: grid; place-items: center; transition: background-color var(--dur-fast, 180ms); }
+.dialog-close:hover { background: #2c2c30; }
+.acanto-dialog.popup { width: min(92vw, 720px); }
+.acanto-dialog.popup img { display: block; width: 100%; border-radius: 14px; margin-top: 16px; }
+.acanto-dialog.popup iframe { margin-top: 16px; border-radius: 14px; }
+.acanto-dialog.popup .muted { margin-top: 4px; }
+
+/* autenticação */
+.auth-summary { display: grid; gap: 2px; background: var(--bg, #0b0b0d); border: 1px solid var(--line, #2a2a2e); border-radius: 14px; padding: 12px 14px; margin: 14px 0 10px; }
+.auth-summary span { color: var(--muted, #8e8e93); font-size: 13px; }
+.auth-lead { font-size: 14px; margin-bottom: 20px; }
+.btn.google { background: #fff; border-color: #fff; color: #1f1f1f; font-size: 15px; gap: 10px; min-height: 48px; }
+.btn.google svg { width: 18px; height: 18px; }
+.auth-or { display: flex; align-items: center; gap: 12px; color: var(--muted, #8e8e93); font-size: 12px; margin: 20px 0 14px; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--line, #2a2a2e); }
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--bg, #0b0b0d); border-radius: 12px; padding: 4px; margin-bottom: 18px; }
+.auth-tabs button { border: 0; background: none; height: 38px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted, #8e8e93); transition: background-color var(--dur-fast, 180ms), color var(--dur-fast, 180ms); }
+.auth-tabs button[aria-selected="true"] { background: var(--panel-2, #1f1f22); color: var(--text, #fff); }
+.auth-form { display: grid; gap: 14px; }
+.auth-form[hidden] { display: none; }
+.field { display: grid; gap: 6px; position: relative; }
+.field label { font-size: 13px; font-weight: 600; color: var(--text-2, #c7c7cc); }
+.field input, .page-form input { width: 100%; height: 48px; padding: 0 14px; background: var(--bg, #0b0b0d); color: var(--text, #fff); border: 1px solid var(--line-2, #3d3d43); border-radius: 12px; font: inherit; font-size: 16px; transition: border-color var(--dur-fast, 180ms), box-shadow var(--dur-fast, 180ms); }
+.field input:focus, .page-form input:focus { outline: none; border-color: var(--accent, #f7d046); box-shadow: 0 0 0 3px rgba(247, 208, 70, .18); }
+.field input:user-invalid { border-color: var(--danger, #ff6b5e); }
+.field.has-reveal input { padding-right: 84px; }
+.input-wrap { position: relative; }
+.reveal { position: absolute; right: 6px; top: 6px; height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--text-2, #c7c7cc); font-size: 13px; font-weight: 600; }
+.reveal:hover { background: var(--panel-2, #1f1f22); }
+.hint { color: var(--muted, #8e8e93); font-size: 12px; }
+.link-btn { justify-self: start; background: none; border: 0; padding: 6px 0; color: var(--text-2, #c7c7cc); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.link-btn:hover { color: var(--text, #fff); }
+.auth-status { min-height: 1.4em; margin-top: 12px; color: var(--danger, #ff6b5e); font-size: 14px; }
+.auth-status:empty { min-height: 0; margin: 0; }
+.auth-done { padding: 8px 0; }
+.auth-done h3 { font-size: 19px; margin-bottom: 6px; }
+.auth-done p { color: var(--text-2, #c7c7cc); font-size: 14px; }
+.auth-actions { display: grid; gap: 10px; margin-top: 18px; }
+.auth-direct { display: block; text-align: center; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line, #2a2a2e); font-size: 13px; color: var(--muted, #8e8e93); text-decoration: underline; text-underline-offset: 3px; }
+.auth-direct:hover { color: var(--text, #fff); }
+
+/* página de redefinição de senha */
+.page-form { width: min(420px, calc(100% - 32px)); margin: 12vh auto 60px; display: grid; gap: 16px; }
+.page-form .logo { margin-bottom: 18px; }
+.page-form h1 { font-size: 30px; letter-spacing: -.03em; }
+.page-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-2, #c7c7cc); }
+.page-form [role="status"]:not(:empty) { padding: 12px 14px; border-radius: 12px; background: var(--panel, #161618); font-size: 14px; }
+.page-form > a:last-child { color: var(--muted, #8e8e93); font-size: 14px; }
+@media (max-width: 480px) {
+  .acanto-dialog.auth { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; padding-bottom: calc(26px + env(safe-area-inset-bottom)); max-height: 94dvh; }
+  .acanto-dialog.auth[open] { animation: sheetIn var(--dur-slow, 520ms) var(--ease-out, ease-out); }
+  @keyframes sheetIn { from { transform: translateY(40px); opacity: 0; } }
+}

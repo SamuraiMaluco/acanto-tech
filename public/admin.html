@@ -1,1 +1,19 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Administração · Acanto Tech</title><link rel="stylesheet" href="/css/styles.css"><link rel="stylesheet" href="/css/account.css"></head><body><main class="admin"><h1>Acanto Tech · Administração</h1><a href="/">Voltar à loja</a><p id="status" role="status"></p><button id="login">Entrar / conta</button><section id="unlock" hidden><label>Código de autenticação<input id="otp" inputmode="numeric" maxlength="6"></label><button id="unlock-btn">Desbloquear painel</button></section><div id="panel" hidden><section><h2>Catálogo</h2><select id="products"></select><button id="new-product">Novo produto</button><div id="product-fields"></div><button id="save-product">Salvar produto</button><button id="archive">Ocultar produto</button></section><section><h2>Categorias</h2><label>ID<input id="cat-id"></label><label>Nome<input id="cat-name"></label><label>Tipo<select id="cat-type"><option>phone</option><option>tablet</option><option>laptop</option><option>buds</option><option>watch</option><option>moto</option></select></label><button id="save-category">Salvar categoria</button></section><section><h2>Conteúdo, prateleiras e campanhas</h2><select id="blocks"></select><button id="new-block">Novo conteúdo</button><div id="block-fields"></div><button id="save-block">Salvar conteúdo</button></section><section><h2>Biblioteca de imagens</h2><input type="file" id="photo" accept="image/jpeg,image/png,image/webp"><button id="upload">Enviar foto</button><p id="photo-url"></p></section></div></main><script src="/js/auth-ui.js"></script><script src="/js/admin.js"></script></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Administração — Acanto Tech</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="/css/account.css">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body class="admin-body">
+<div id="app" class="adm-gate"><p class="adm-loading">Carregando…</p></div>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<script src="/js/auth-ui.js"></script>
+<script src="/js/admin.js"></script>
+</body>
+</html>

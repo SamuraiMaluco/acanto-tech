@@ -26,3 +26,22 @@ Criar projeto e conectar repositório privado. Montar volume em `/data` e config
 
 ## Validação obrigatória
 `npm run typecheck`, `npm run build`, `npm test`; testar visitante, cadastro, verificação, Google, recuperação de senha, autorização, 2FA, upload, promoções e expiração, catálogo original, mobile, restauração, segurança e reinício. Dependências não instaladas no ambiente de entrega (registro indisponível); build e integrações não validados. Não há lockfile ainda; gerar com npm install e revisar versões/auditoria antes do deploy. O painel atual é uma primeira versão técnica, não a interface final para o dono.
+
+## Evolução visual (branch `dev/premium-frontend`)
+Ver `DESIGN.md` (identidade, tokens, componentes e motion) e `REGRESSION.md` (checklist das funcionalidades originais).
+
+- Nova migration `20261129020000_product_media` (apenas acrescenta `badge`, `gallery`, `videoId` em Product). Rodar `npm run db:deploy` antes de iniciar; nenhuma migration anterior foi alterada.
+- Novas rotas administrativas: `GET /api/admin/media`, `GET /api/admin/audit`, `POST /api/admin/content/delete` (todas atrás da mesma proteção: e-mail autorizado + verificação + TOTP).
+- A página inicial não depende mais de produtos publicados: hero, animação 3D, seções institucionais e rodapé aparecem sempre; o catálogo mostra estado vazio ou de erro.
+- Ao mudar `name`, `headline` ou `region` em `public/js/config.js`, atualize também o `<h1 id="hero-title">` de `public/index.html` (o topo vem no HTML para pintar rápido e sem salto de layout).
+
+### QA visual sem banco
+`tests/mock-server.cjs` serve `public/` e imita as rotas públicas (e, opcionalmente, as administrativas em memória) para testes com Playwright:
+
+```powershell
+$env:MOCK_CATALOG="full"; $env:PORT="4310"; node tests/mock-server.cjs   # catálogo de exemplo
+$env:MOCK_CATALOG="empty"; node tests/mock-server.cjs                     # catálogo vazio
+$env:MOCK_PRICES="true"; node tests/mock-server.cjs                       # preços visíveis + promoção
+$env:MOCK_ADMIN="true"; node tests/mock-server.cjs                        # painel com dados em memória
+```
+Não usar em produção.

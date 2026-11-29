@@ -5,6 +5,7 @@
 window.STORE = {
   name: 'Acanto Tech',
   logo: ['acanto', 'tech'],         // logo em texto: [parte clara, parte amarela]
+  // Ao mudar name/headline/region, atualize também o <h1 id="hero-title"> de index.html (primeira pintura).
   headline: 'iPhones lacrados e seminovos, a pronta entrega para',
   region: 'todo o Rio',
   city: 'Rio de Janeiro - RJ',
@@ -29,6 +30,17 @@ window.STORE = {
   // Produtos do carrossel do topo e da animação 3D (ids de products.js)
   heroIds: ['iphone-17-pro-max', 'macbook-neo-13', 'moto-u2-premium', 'airpods-pro-3'],
   showcaseId: 'iphone-18-pro',
+
+  // Animação 3D quando ainda não há produto publicado (cor e texto institucionais).
+  showcaseFallback: { color: '#7b2f36', title: 'Escolha a cor. A gente confirma na hora.' },
+
+  // Destaques institucionais do topo, usados enquanto não houver produtos publicados.
+  // Não são produtos: levam ao WhatsApp. [rótulo, título, texto, cor da ilustração]
+  brandSlides: [
+    ['Pronta entrega', 'iPhones lacrados e seminovos.', 'Diga o modelo que procura e receba disponibilidade e preço do dia.', '#3c4a6e'],
+    ['Compra segura', 'Nota fiscal e garantia.', 'Lacrados com garantia do fabricante; seminovos revisados com garantia da loja.', '#7b2f36'],
+    ['Entrega', 'Em todo o Rio.', 'Combinamos a entrega pelo WhatsApp, com atendimento humano do início ao pós-venda.', '#b9b2a6']
+  ],
 
   // Só mantenha aqui o que a loja realmente cumpre.
   trust: [
