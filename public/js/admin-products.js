@@ -61,14 +61,15 @@
     var P = data.products, published = P.filter(function (p) { return p.published; });
     var name = (data.me.user.name || '').split(' ')[0];
     var tiles = [
-      ['box', 'Cadastrar produto', 'Novo aparelho ou acessório na loja', '#/produtos/novo'],
-      ['pencil', 'Editar produto', 'Fotos, cores, descrição e opções', '#/produtos'],
-      ['tag', 'Criar promoção', 'Desconto com nome, selo e prazo', '#/promocoes/nova'],
-      ['calendar', 'Criar evento', 'Black Friday, Natal, lançamento…', '#/promocoes/nova?modelo=escolher'],
-      ['layout', 'Personalizar meu site', 'Edite a página inicial vendo como fica', '#/site'],
-      ['image', 'Adicionar fotos e vídeos', 'Envie arquivos para usar no site', '#/midia'],
-      ['price', 'Atualizar preços', 'Todos os preços numa só tela', '#/precos'],
-      ['stock', 'Atualizar estoque', 'Marque o que está disponível', '#/precos?estoque'],
+      ['box', 'Cadastrar produto', 'Qualquer marca ou categoria, em poucos passos', '#/produtos/novo'],
+      ['pencil', 'Editar produto', 'Fotos, opções, ficha e condições', '#/produtos'],
+      ['price', 'Atualizar preço', 'Todos os preços numa só tela', '#/precos'],
+      ['stock', 'Atualizar disponibilidade', 'Marque o que está disponível', '#/precos?estoque'],
+      ['tag', 'Aplicar descontos', 'Em um ou vários produtos, com prévia', '#/produtos?descontos'],
+      ['calendar', 'Criar promoção', 'Campanha com nome, selo e prazo', '#/promocoes/nova?modelo=escolher'],
+      ['layout', 'Organizar prateleiras', 'Escolha produtos, ordem e desconto da prateleira', '#/site'],
+      ['store', 'Personalizar a loja', 'Título, abertura e navegação rápida', '#/site?topo'],
+      ['image', 'Fotos e vídeos', 'Envie arquivos para usar no site', '#/midia'],
       ['store', 'Ver minha loja', 'Abre o site como o cliente vê', '/']
     ];
     main.append(h('header', { class: 'dash-head' }, [h('h1', { text: name ? 'Olá, ' + name + '. O que vamos fazer hoje?' : 'O que vamos fazer hoje?' })]));
@@ -105,49 +106,172 @@
   /* ---------- lista de produtos ---------- */
   function productsList(main) {
     var filter = (location.hash.split('?')[1] || '');
-    var q = h('input', { type: 'search', placeholder: 'Buscar produto', 'aria-label': 'Buscar produto', class: 'adm-search' });
-    var cat = 'todas', chips = h('div', { class: 'chips-row', role: 'group', 'aria-label': 'Categoria' });
-    var list = h('div', { class: 'list' });
+    var q = h('input', { type: 'search', placeholder: 'Buscar por nome, marca ou código', 'aria-label': 'Buscar produto', class: 'adm-search' });
+    var cat = 'todas', chips = h('div', { class: 'chips-row', role: 'group', 'aria-label': 'Filtro' });
+    var list = h('div', { class: 'list' }), picked = {}, bar = h('div', { class: 'bulk-bar', role: 'region', 'aria-label': 'Ações em vários produtos', hidden: true });
     function drawChips() {
-      chips.replaceChildren.apply(chips, [['todas', 'Todas']].concat(data.categories.map(function (c) { return [c.id, c.name]; })).concat([['rascunhos', 'Rascunhos']]).map(function (c) {
+      chips.replaceChildren.apply(chips, [['todas', 'Todas']].concat(data.categories.map(function (c) { return [c.id, c.name]; })).concat([['rascunhos', 'Rascunhos'], ['ofertas', 'Com desconto']]).map(function (c) {
         return h('button', { type: 'button', class: 'chip-a' + (cat === c[0] ? ' on' : ''), 'aria-pressed': String(cat === c[0]), text: c[1], onclick: function () { cat = c[0]; drawChips(); draw(); } });
       }));
     }
     if (filter === 'rascunhos') cat = 'rascunhos';
-    function draw() {
+    if (filter === 'ofertas' || filter === 'descontos') cat = 'ofertas';
+    var bulkHint = filter === 'descontos';
+    function hasDisc(p) { return !!(p.extra && p.extra.discount && p.extra.discount.enabled); }
+    function visible() {
       var t = A.slug(q.value);
-      var rows = data.products.filter(function (p) { return (!t || A.slug(p.name).indexOf(t) > -1) && (cat === 'todas' || (cat === 'rascunhos' ? !p.published : p.cat === cat)); });
-      list.replaceChildren.apply(list, rows.length ? rows.map(function (p) {
-        return h('div', { class: 'list-row prod-row' }, [h('a', { class: 'row-link', href: '#/produtos/' + p.id, 'aria-label': 'Editar ' + p.name }), h('span', { class: 'lthumb' }, [A.thumbOf(p)]),
-          h('span', { class: 'lmain' }, [h('b', { text: p.name }), h('small', { text: [p.cond, p.colors.length + (p.colors.length === 1 ? ' cor' : ' cores')].join(' · ') })]),
-          h('span', { class: 'lprice', text: A.money(p.priceCents) }),
+      return data.products.filter(function (p) { return (!t || A.slug([p.name, p.brand, p.sku].join(' ')).indexOf(t) > -1) && (cat === 'todas' || (cat === 'rascunhos' ? !p.published : cat === 'ofertas' ? hasDisc(p) : p.cat === cat || (data.categories.filter(function (c) { return c.id === p.cat; })[0] || {}).parentId === cat)); });
+    }
+    function ids() { return Object.keys(picked).filter(function (k) { return picked[k]; }); }
+    function draw() {
+      var rows = visible(), allOn = rows.length && rows.every(function (p) { return picked[p.id]; });
+      var all = h('label', { class: 'check-line pick-all' }, [h('input', { type: 'checkbox', checked: allOn, 'aria-label': 'Selecionar todos os ' + rows.length + ' produtos visíveis' }), h('span', { text: 'Selecionar todos (' + rows.length + ')' })]);
+      all.firstChild.addEventListener('change', function () { rows.forEach(function (p) { picked[p.id] = all.firstChild.checked; }); draw(); });
+      list.replaceChildren.apply(list, rows.length ? [all].concat(rows.map(function (p) {
+        var cb = h('input', { type: 'checkbox', checked: !!picked[p.id], class: 'row-pick', 'aria-label': 'Selecionar ' + p.name });
+        cb.addEventListener('change', function () { picked[p.id] = cb.checked; drawBar(); });
+        var d = hasDisc(p) ? p.extra.discount : null;
+        return h('div', { class: 'list-row prod-row' + (picked[p.id] ? ' picked' : '') }, [cb, h('a', { class: 'row-link', href: '#/produtos/' + p.id, 'aria-label': 'Editar ' + p.name }), h('span', { class: 'lthumb' }, [A.thumbOf(p)]),
+          h('span', { class: 'lmain' }, [h('b', { text: p.name }), h('small', { text: [p.brand, p.cond, p.sku].filter(Boolean).join(' · ') || ' ' })]),
+          h('span', { class: 'lprice' }, [h('span', { text: p.priceCents ? A.money(p.priceCents) : 'Sem preço' }), d ? h('small', { class: 'disc-tag', text: (d.mode === 'percent' ? '−' + d.value + '%' : 'desconto') }) : null, p.priceVisibility === 'consult' ? h('small', { class: 'muted', text: 'consultar' }) : null]),
           h('span', { class: 'lstatus' }, [p.published ? A.pill('Na loja', 'live') : A.pill('Rascunho', 'draft'), !p.available ? A.pill('Indisponível', 'ended') : null]),
           h('a', { class: 'btn ghost small', href: '#/produtos/novo?copia=' + p.id, text: 'Duplicar', title: 'Criar um produto novo a partir deste' })]);
-      }) : [h('div', { class: 'empty-list' }, data.products.length ? [h('b', { text: 'Nenhum produto com esse filtro.' })] : [h('b', { text: 'Sua loja ainda não tem produtos. ' }), h('a', { href: '#/produtos/novo', text: 'Cadastre o primeiro' })])]);
+      })) : [h('div', { class: 'empty-list' }, data.products.length ? [h('b', { text: 'Nenhum produto com esse filtro.' })] : [h('b', { text: 'Sua loja ainda não tem produtos. ' }), h('a', { href: '#/produtos/novo', text: 'Cadastre o primeiro' })])]);
+      drawBar();
+    }
+    function drawBar() {
+      var n = ids().length; bar.hidden = !n; if (!n) return;
+      var actions = [['Aplicar desconto', discountFlow], ['Tirar desconto', function () { simple('discountOff', null, 'Tirar o desconto de ' + n + ' produto(s)?', 'Os preços normais voltam na hora.'); }],
+        ['Disponível', function () { simple('available', true, 'Marcar ' + n + ' produto(s) como disponíveis?', ''); }], ['Indisponível', function () { simple('available', false, 'Marcar ' + n + ' produto(s) como indisponíveis?', 'Continuam na loja, com o aviso “Indisponível”.'); }],
+        ['Tirar da loja', function () { simple('publish', false, 'Tirar ' + n + ' produto(s) da loja?', 'Somem do site, mas ficam guardados como rascunho.'); }], ['Publicar', function () { simple('publish', true, 'Publicar ' + n + ' produto(s)?', 'Aparecem na loja na hora.'); }],
+        ['Preço: consultar', function () { simple('priceVisibility', 'consult', 'Esconder o preço de ' + n + ' produto(s)?', 'O cliente vê “Consultar preço”. O valor fica guardado aqui.'); }], ['Preço: mostrar', function () { simple('priceVisibility', 'inherit', 'Mostrar o preço de ' + n + ' produto(s)?', 'Só aparece se os preços da loja estiverem abertos.'); }],
+        ['Mudar categoria', categoryFlow], ['Pôr numa prateleira', shelfFlow]];
+      bar.replaceChildren(h('b', { text: n + (n === 1 ? ' selecionado' : ' selecionados') }), h('div', { class: 'bulk-actions' }, actions.map(function (a) { return h('button', { type: 'button', class: 'btn ghost small', text: a[0], onclick: a[1] }); })),
+        h('button', { type: 'button', class: 'link-btn', text: 'Limpar seleção', onclick: function () { picked = {}; draw(); } }));
+    }
+    async function simple(action, value, title, text) {
+      if (!await A.confirmDialog(title, text, 'Confirmar')) return;
+      try { var r = await api('/api/admin/products/bulk', { ids: ids(), action: action, value: value }); await A.loadAll(); picked = {}; toast(r.count + (r.count === 1 ? ' produto atualizado.' : ' produtos atualizados.') + (r.skipped ? ' ' + r.skipped + ' não precisaram de mudança.' : '')); draw(); }
+      catch (e) { toast(e.message, 'error'); }
+    }
+    // Desconto em vários produtos: mostra os preços resultantes antes de aplicar.
+    function discountFlow() {
+      var d = h('dialog', { class: 'acanto-dialog wide', 'aria-labelledby': 'bd-t' }), v = { mode: 'percent', value: 10, condition: '' };
+      var val = h('input', { class: 'money', inputmode: 'decimal', value: '10', 'aria-label': 'Valor do desconto' });
+      var mode = h('select', { 'aria-label': 'Tipo' }, [h('option', { value: 'percent', text: '% de desconto' }), h('option', { value: 'amount', text: 'reais a menos' })]);
+      var cond = h('select', { 'aria-label': 'Condição' }, [h('option', { value: '', text: 'Qualquer forma de pagamento' })].concat(payments().map(function (x) { return h('option', { value: x.id, text: 'Só no ' + x.label }); })));
+      var until = h('input', { type: 'datetime-local', 'aria-label': 'Termina em (opcional)' });
+      var table = h('div', { class: 'disc-table' }), ok = h('button', { type: 'button', class: 'btn', text: 'Aplicar' }), no = h('button', { type: 'button', class: 'btn ghost', text: 'Cancelar', onclick: function () { d.close(); } });
+      var timer = 0;
+      function read() { v.mode = mode.value; v.value = v.mode === 'percent' ? Math.round(+val.value.replace(',', '.')) : A.centsFrom(val.value); v.condition = cond.value; v.endsAt = until.value ? A.fromLocalInput(until.value) : null; }
+      function preview() {
+        clearTimeout(timer); timer = setTimeout(async function () {
+          read(); if (!(v.value >= 1)) { table.replaceChildren(h('p', { class: 'hint', text: 'Informe o valor.' })); return; }
+          try {
+            var r = await api('/api/admin/products/bulk', { ids: ids(), action: 'discount', value: v, preview: true });
+            table.replaceChildren(h('div', { class: 'dt-row dt-head', 'aria-hidden': 'true' }, [h('span', { text: 'Produto' }), h('span', { text: 'Hoje' }), h('span', { text: 'Com desconto' }), h('span')]));
+            r.rows.forEach(function (x) { table.append(h('div', { class: 'dt-row' + (x.skip ? ' off' : '') }, [h('span', { class: 'dt-name' }, [h('b', { text: x.name }), x.skip ? h('small', { text: 'Fica de fora: ' + x.skip }) : null]), h('span', { text: x.before ? A.money(x.before) : '—' }), h('span', { class: 'dt-after', text: x.skip ? '—' : A.money(x.after) }), h('span')])); });
+            ok.textContent = 'Aplicar em ' + r.count + (r.count === 1 ? ' produto' : ' produtos'); ok.disabled = !r.count;
+          } catch (e) { table.replaceChildren(h('p', { class: 'warn-text', text: e.message })); ok.disabled = true; }
+        }, 250);
+      }
+      [val, mode, cond, until].forEach(function (x) { x.addEventListener('input', preview); x.addEventListener('change', preview); });
+      ok.addEventListener('click', function () {
+        read(); A.run(ok, 'Aplicando…', async function () { var r = await api('/api/admin/products/bulk', { ids: ids(), action: 'discount', value: v }); d.close(); await A.loadAll(); picked = {}; toast('Desconto aplicado em ' + r.count + (r.count === 1 ? ' produto.' : ' produtos.') + ' O preço original continua guardado.'); draw(); }).catch(function () {});
+      });
+      d.append(h('h2', { id: 'bd-t', text: 'Aplicar desconto em ' + ids().length + (ids().length === 1 ? ' produto' : ' produtos') }), h('p', { class: 'muted', text: 'Substitui o desconto próprio de cada produto. Não soma com promoções: vale o melhor preço.' }),
+        h('div', { class: 'inline-new' }, [val, mode, cond]), A.field('Termina em (opcional)', until), table, h('div', { class: 'cf-actions' }, [no, ok]));
+      d.addEventListener('close', function () { d.remove(); });
+      document.body.append(d); d.showModal(); val.focus(); preview();
+    }
+    function pickDialog(title, options, label, onPick) {
+      var d = h('dialog', { class: 'acanto-dialog', 'aria-labelledby': 'pk-t' }), sel = h('select', { 'aria-label': label }, options.map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+      var ok = h('button', { type: 'button', class: 'btn', text: 'Confirmar' }), no = h('button', { type: 'button', class: 'btn ghost', text: 'Cancelar', onclick: function () { d.close(); } });
+      ok.addEventListener('click', function () { A.run(ok, 'Salvando…', async function () { await onPick(sel.value); d.close(); }).catch(function () {}); });
+      d.append(h('h2', { id: 'pk-t', text: title }), A.field(label, sel), h('div', { class: 'cf-actions' }, [no, ok])); d.addEventListener('close', function () { d.remove(); });
+      document.body.append(d); d.showModal(); sel.focus();
+    }
+    function categoryFlow() {
+      pickDialog('Mudar a categoria de ' + ids().length + ' produto(s)', data.categories.map(function (c) { return [c.id, c.name]; }), 'Nova categoria', async function (v) { var r = await api('/api/admin/products/bulk', { ids: ids(), action: 'category', value: v }); await A.loadAll(); picked = {}; toast(r.count + ' produto(s) mudaram de categoria.'); draw(); });
+    }
+    function shelfFlow() {
+      if (!(data.shelves || []).length) return toast('Ainda não há prateleiras publicadas. Crie uma em Meu site.', 'warn');
+      pickDialog('Colocar ' + ids().length + ' produto(s) numa prateleira', data.shelves.map(function (s) { return [s.sectionId + '|' + s.componentId, s.title + (s.auto ? ' (automática)' : '')]; }), 'Prateleira', async function (v) { var a = v.split('|'); await api('/api/admin/shelves/add', { sectionId: a[0], componentId: a[1], productIds: ids().slice(0, 40) }); await A.loadAll(); picked = {}; toast('Produtos colocados na prateleira. Já valem na loja.'); draw(); });
     }
     q.addEventListener('input', draw); drawChips();
-    main.append(A.head('Produtos', null, [h('a', { class: 'btn ghost', href: '#/categorias', text: 'Categorias' }), h('a', { class: 'btn ghost', href: '#/precos', text: 'Preços e estoque' }), h('a', { class: 'btn', href: '#/produtos/novo', text: 'Cadastrar produto' })]), h('div', { class: 'toolbar' }, [q]), chips, list);
+    main.append(A.head('Produtos', bulkHint ? 'Marque os produtos e toque em “Aplicar desconto”. Você vê os novos preços antes de confirmar.' : null, [h('a', { class: 'btn ghost', href: '#/categorias', text: 'Categorias' }), h('a', { class: 'btn ghost', href: '#/precos', text: 'Preços e estoque' }), h('a', { class: 'btn', href: '#/produtos/novo', text: 'Cadastrar produto' })]), h('div', { class: 'toolbar' }, [q]), chips, bar, list);
     draw();
   }
 
-  /* ---------- cadastro e edição em etapas ---------- */
-  var COLORS = [['Preto', '#2a2a2f'], ['Branco', '#f4f4f2'], ['Prata', '#dcdce1'], ['Grafite', '#4a4a4f'], ['Titânio natural', '#b9b2a6'], ['Titânio deserto', '#c9b08f'], ['Azul', '#3c4a6e'], ['Azul-claro', '#a9c1e4'], ['Verde', '#b9d8a0'], ['Rosa', '#f3c1cf'], ['Amarelo', '#f6e27a'], ['Laranja', '#f28a2e'], ['Roxo', '#9b8bc4'], ['Vermelho', '#c8323c'], ['Dourado', '#e6cf9e']];
-  var SIZES = ['64GB', '128GB', '256GB', '512GB', '1TB', '2TB'];
-  var STEPS = ['O produto', 'Fotos e vídeo', 'Cores e capacidades', 'Preço e estoque', 'Revisar e publicar'];
+  /* ---------- cadastro e edição em etapas (qualquer marca e categoria) ---------- */
+  var COLORS = [['Preto', '#2a2a2f'], ['Branco', '#f4f4f2'], ['Prata', '#dcdce1'], ['Cinza', '#8e8e93'], ['Grafite', '#4a4a4f'], ['Titânio natural', '#b9b2a6'], ['Azul', '#3c4a6e'], ['Azul-claro', '#a9c1e4'], ['Verde', '#b9d8a0'], ['Rosa', '#f3c1cf'], ['Amarelo', '#f6e27a'], ['Laranja', '#f28a2e'], ['Roxo', '#9b8bc4'], ['Vermelho', '#c8323c'], ['Dourado', '#e6cf9e']];
+  // Sugestões por tipo de categoria: só atalhos. O dono pode criar qualquer opção ou campo.
+  var OPT_PRESETS = {
+    storage: ['Armazenamento', 'Quanto espaço você precisa?', ['64GB', '128GB', '256GB', '512GB', '1TB', '2TB']],
+    ram: ['Memória RAM', 'Quanto de memória?', ['8 GB', '16 GB', '32 GB', '64 GB']],
+    ssd: ['Armazenamento', 'Quanto espaço você precisa?', ['256 GB SSD', '512 GB SSD', '1 TB SSD', '2 TB SSD']],
+    cpu: ['Processador', 'Qual processador?', []],
+    edition: ['Edição', 'Qual edição?', ['Standard', 'Digital', 'Pro']],
+    size: ['Tamanho', 'Qual tamanho?', []],
+    connect: ['Conectividade', 'Qual conectividade?', ['Wi-Fi', 'Wi-Fi + Celular', 'Bluetooth', 'Com fio']],
+    compat: ['Compatibilidade', 'Para qual aparelho?', []],
+    voltage: ['Voltagem', 'Qual voltagem?', ['110 V', '220 V', 'Bivolt']]
+  };
+  var BY_TYPE = {
+    phone: { opts: ['storage'], specs: ['Tela', 'Câmera', 'Bateria', 'Chip'] }, tablet: { opts: ['storage', 'connect'], specs: ['Tela', 'Chip', 'Câmera'] },
+    laptop: { opts: ['ram', 'ssd', 'cpu'], specs: ['Processador', 'Memória RAM', 'Armazenamento', 'Tela', 'Placa de vídeo'] }, computer: { opts: ['ram', 'ssd', 'cpu'], specs: ['Processador', 'Memória RAM', 'Armazenamento', 'Placa de vídeo'] },
+    console: { opts: ['edition', 'storage'], specs: ['Armazenamento', 'Resolução máxima', 'Edição', 'O que vem na caixa'] }, monitor: { opts: ['size'], specs: ['Tamanho', 'Resolução', 'Frequência', 'Tipo de painel', 'Conexões'] },
+    tv: { opts: ['size'], specs: ['Tamanho', 'Resolução', 'Tipo de painel', 'Sistema'] }, watch: { opts: ['size', 'connect'], specs: ['Tela', 'Bateria', 'Resistência à água'] },
+    buds: { opts: [], specs: ['Conectividade', 'Bateria', 'Cancelamento de ruído'] }, audio: { opts: ['connect'], specs: ['Potência', 'Conectividade', 'Bateria'] },
+    accessory: { opts: ['compat'], specs: ['Compatibilidade', 'Material', 'Conectividade'] }, moto: { opts: ['voltage'], specs: ['Potência', 'Autonomia', 'Velocidade máxima', 'Bateria'] }, other: { opts: [], specs: [] }
+  };
+  var UNIT_SPECS = ['Estado de conservação', 'Saúde da bateria', 'Acessórios inclusos', 'Garantia'];
+  var STEPS = ['O produto', 'Fotos e vídeo', 'Opções e ficha', 'Preço e condições', 'Revisar e publicar'];
+  function catType(id) { var c = data.categories.filter(function (x) { return x.id === id; })[0]; return c && BY_TYPE[c.type] ? c.type : 'other'; }
+  function brands() { return data.products.map(function (p) { return (p.brand || '').trim(); }).filter(function (b, i, a) { return b && a.indexOf(b) === i; }).sort(); }
+  function payments() { return (data.settings && data.settings.payments) || []; }
+  function terms() { return (data.settings && data.settings.terms) || []; }
+  function defaultDiscount() { return { enabled: false, mode: 'percent', value: 10, variants: [], condition: '', conditionLabel: '', name: '', startsAt: null, endsAt: null, show: { badge: true, strike: true, saved: false, countdown: false } }; }
+  function toPublic(p) {
+    // Mesmo formato do catálogo público, para a pré-visualização desenhar com o código da loja.
+    var priced = !!data.pricesPublic && p.priceVisibility !== 'consult' && p.priceCents > 0;
+    return { id: p.id || 'previa', cat: p.cat, name: p.name || 'Nome do produto', cond: p.cond, brand: p.brand, model: p.model, price: priced ? p.priceCents / 100 : 0, basePrice: priced ? p.priceCents / 100 : 0, originalPrice: priced ? p.priceCents / 100 : 0, priceHidden: !priced,
+      colors: p.colors.length ? p.colors : [['', '#2a2a2f']], colorsOut: p.extra.colorsOut, options: p.options.map(function (o) { return { label: o.label, ask: o.ask, soldOut: o.soldOut || [], values: o.values.map(function (v) { return [v[0], priced ? v[1] / 100 : 0]; }) }; }),
+      specs: p.specs, terms: p.extra.terms, lenses: p.lenses, available: p.available, featured: p.featured, badge: p.badge, gallery: p.gallery, videoId: p.videoId, publishedAt: new Date().toISOString() };
+  }
+  /** Prévia do desconto sobre o preço base: o que o cliente vai ver. */
+  function discountPreview(p, d) {
+    if (!p.priceCents) return 'Cadastre o preço para ver o resultado.';
+    var t = d.mode === 'percent' ? Math.round(p.priceCents * (100 - d.value) / 100) : d.mode === 'amount' ? p.priceCents - d.value : d.value;
+    if (!(d.value > 0) || t < 1 || t >= p.priceCents) return d.mode === 'percent' ? 'Informe o percentual (até 90%).' : 'O desconto precisa deixar o preço menor que ' + A.money(p.priceCents) + '.';
+    var pct = Math.round((1 - t / p.priceCents) * 100), pay = payments().filter(function (x) { return x.id === d.condition; })[0];
+    return A.money(p.priceCents) + ' → ' + A.money(t) + ' · ' + pct + '% OFF · economia de ' + A.money(p.priceCents - t) + (pay ? ' · só no ' + pay.label : d.condition === 'custom' ? ' · ' + (d.conditionLabel || 'condição a descrever') : '');
+  }
 
   function productWizard(main, id) {
     var params = new URLSearchParams(location.hash.split('?')[1] || ''), copyOf = params.get('copia');
     var isNew = id === 'novo', src = isNew ? null : data.products.filter(function (p) { return p.id === id; })[0];
     var base = copyOf ? data.products.filter(function (p) { return p.id === copyOf; })[0] : null;
     if (!isNew && !src) { main.append(A.head('Produto não encontrado', 'Ele pode ter sido apagado.'), h('a', { class: 'btn ghost', href: '#/produtos', text: 'Voltar aos produtos' })); return; }
-    if (!data.categories.length) { main.append(A.head('Antes, crie uma categoria'), h('p', { class: 'muted', text: 'Todo produto fica numa categoria, como iPhone ou Mac.' }), h('a', { class: 'btn', href: '#/categorias', text: 'Criar categoria' })); return; }
-    var p = JSON.parse(JSON.stringify(src || base || { id: '', cat: data.categories[0].id, name: '', cond: '', priceCents: 0, colors: [], options: [], specs: [], lenses: 2, published: false, available: true, featured: false, position: data.products.length, badge: '', gallery: [], videoId: '' }));
-    if (base) { p.name = base.name + ' (cópia)'; p.id = ''; p.published = false; p.position = data.products.length; }
-    p.gallery = p.gallery || []; p.badge = p.badge || ''; p.videoId = p.videoId || '';
-    var step = isNew ? 0 : 0, slugTouched = !isNew;
+    if (!data.categories.length) { main.append(A.head('Antes, crie uma categoria'), h('p', { class: 'muted', text: 'Todo produto fica numa categoria, como Smartphones, Notebooks ou Consoles.' }), h('a', { class: 'btn', href: '#/categorias', text: 'Criar categoria' })); return; }
+    var blank = { id: '', cat: data.categories[0].id, name: '', cond: '', priceCents: 0, colors: [], options: [], specs: [], lenses: 2, published: false, available: true, featured: false, position: data.products.length, badge: '', gallery: [], videoId: '',
+      brand: '', model: '', sku: '', priceVisibility: 'inherit', extra: { terms: terms().map(function (t) { return t.id; }), discount: null, colorsOut: [] } };
+    var p = JSON.parse(JSON.stringify(src || base || blank));
+    p.extra = p.extra || { terms: [], discount: null, colorsOut: [] }; p.extra.colorsOut = p.extra.colorsOut || []; p.extra.terms = p.extra.terms || [];
+    if (base) {
+      // Cópia: sem código (SKU) repetido, sem endereço repetido, fora da loja e sem descontos herdados.
+      p.name = base.name + ' (cópia)'; p.id = ''; p.sku = ''; p.published = false; p.position = data.products.length;
+      if (p.extra.discount) p.extra.discount.enabled = false;
+    }
+    ['brand', 'model', 'sku', 'badge', 'videoId', 'cond'].forEach(function (k) { p[k] = p[k] || ''; }); p.gallery = p.gallery || []; p.priceVisibility = p.priceVisibility || 'inherit';
+    var disc = p.extra.discount ? Object.assign(defaultDiscount(), p.extra.discount) : defaultDiscount();
+    disc.show = Object.assign(defaultDiscount().show, disc.show || {});
+    // Prateleiras onde o produto está (o dono marca ou desmarca aqui; vale para a prateleira publicada).
+    var shelvesNow = (data.shelves || []).filter(function (s) { return p.id && s.productIds.indexOf(p.id) > -1; }).map(function (s) { return s.sectionId + '|' + s.componentId; });
+    var shelvesWant = shelvesNow.slice(), shelfDiscount = {};
+    var step = 0, slugTouched = !isNew;
     var body = h('div', { class: 'wiz-body' }), stepper = h('ol', { class: 'stepper' }), nav = h('div', { class: 'savebar wiz-bar' });
     var ch = function () { A.setDirty(true); };
-    function storage() { return p.options.filter(function (o) { return /armazenamento|capacidade/i.test(o.label); })[0]; }
 
     function drawStepper() {
       stepper.replaceChildren.apply(stepper, STEPS.map(function (s, i) {
@@ -157,24 +281,50 @@
     function problems(upTo) {
       var list = [];
       if (upTo >= 0 && !p.name.trim()) list.push([0, 'Dê um nome ao produto.']);
-      if (upTo >= 0 && !p.cond.trim()) list.push([0, 'Escreva a condição (ex.: Lacrado, Seminovo).']);
-      if (upTo >= 2 && !p.colors.length) list.push([2, 'Escolha pelo menos uma cor.']);
-      if (upTo >= 2 && p.colors.some(function (c) { return !String(c[0]).trim(); })) list.push([2, 'Toda cor precisa de um nome.']);
-      if (upTo >= 3 && !(p.priceCents > 0)) list.push([3, 'Informe o preço no Pix.']);
+      if (upTo >= 2 && p.colors.some(function (c) { return !String(c[0]).trim(); }) && p.colors.length > 1) list.push([2, 'Quando há mais de uma cor, toda cor precisa de um nome.']);
+      if (upTo >= 2 && p.options.some(function (o) { return o.label.trim() && !o.values.some(function (v) { return String(v[0]).trim(); }); })) list.push([2, 'Toda opção precisa de pelo menos um valor.']);
+      if (upTo >= 3 && disc.enabled) {
+        if (!p.priceCents) list.push([3, 'Cadastre o preço antes de aplicar desconto.']);
+        else if (/Informe|precisa/.test(discountPreview(p, disc))) list.push([3, 'Confira o desconto: ' + discountPreview(p, disc)]);
+        if (disc.condition === 'custom' && !disc.conditionLabel.trim()) list.push([3, 'Descreva a condição do desconto.']);
+        if (disc.show.countdown && !disc.endsAt) list.push([3, 'Para mostrar a contagem regressiva, escolha quando o desconto termina.']);
+      }
+      if (upTo >= 3 && p.extra.colorsOut.length && p.extra.colorsOut.length >= p.colors.length) list.push([3, 'Deixe pelo menos uma cor disponível.']);
       return list;
     }
     function go(i) { step = Math.max(0, Math.min(STEPS.length - 1, i)); drawStepper(); draw(); window.scrollTo(0, 0); var f = body.querySelector('input, select, textarea, button'); if (f) f.focus({ preventScroll: true }); }
 
     function stepInfo() {
-      var name = h('input', { value: p.name, maxlength: '160', placeholder: 'Ex.: iPhone 16 Pro Max', class: 'big-input' });
+      var name = h('input', { value: p.name, maxlength: '160', placeholder: 'Ex.: PlayStation 5 Slim, Galaxy S25, MacBook Air M4', class: 'big-input' });
       name.addEventListener('input', function () { p.name = name.value; if (!slugTouched) p.id = A.slug(name.value); ch(); });
-      var cats = h('div', { class: 'chips-row', role: 'radiogroup', 'aria-label': 'Categoria' }, data.categories.map(function (c) {
-        return h('button', { type: 'button', role: 'radio', 'aria-checked': String(p.cat === c.id), class: 'chip-a' + (p.cat === c.id ? ' on' : ''), text: c.name, onclick: function () { p.cat = c.id; ch(); draw(); } });
-      }));
-      var cond = h('input', { value: p.cond, maxlength: '40', placeholder: 'Ex.: Lacrado, Seminovo, Vitrine' });
+      var dl = h('datalist', { id: 'brand-list' }, brands().map(function (b) { return h('option', { value: b }); }));
+      var brand = h('input', { value: p.brand, maxlength: '60', placeholder: 'Ex.: Samsung, Sony, Lenovo, Apple', list: 'brand-list' }); brand.addEventListener('input', function () { p.brand = brand.value; ch(); });
+      var model = h('input', { value: p.model, maxlength: '80', placeholder: 'Ex.: CFI-2014 (opcional)' }); model.addEventListener('input', function () { p.model = model.value; ch(); });
+      var cats = h('div', { class: 'chips-row', role: 'radiogroup', 'aria-label': 'Categoria' });
+      function drawCats() {
+        cats.replaceChildren.apply(cats, data.categories.map(function (c) {
+          var parent = c.parentId ? data.categories.filter(function (x) { return x.id === c.parentId; })[0] : null;
+          return h('button', { type: 'button', role: 'radio', 'aria-checked': String(p.cat === c.id), class: 'chip-a' + (p.cat === c.id ? ' on' : ''), text: (parent ? parent.name + ' › ' : '') + c.name, onclick: function () { p.cat = c.id; ch(); drawCats(); } });
+        }).concat([newCat]));
+      }
+      // Categoria nova sem sair do cadastro.
+      var newCat = h('button', { type: 'button', class: 'chip-a add', text: '+ Nova categoria', onclick: function () {
+        var box = h('span', { class: 'inline-new' }), inp = h('input', { maxlength: '60', placeholder: 'Ex.: Consoles', 'aria-label': 'Nome da nova categoria' });
+        var t = h('select', { 'aria-label': 'Ilustração sem foto' }, Object.keys(BY_TYPE).map(function (k) { return h('option', { value: k, text: { phone: 'Celular', tablet: 'Tablet', laptop: 'Notebook', computer: 'Computador', console: 'Console', monitor: 'Monitor', tv: 'Televisor', watch: 'Relógio', buds: 'Fones', audio: 'Áudio', accessory: 'Acessório', moto: 'Moto elétrica', other: 'Outro' }[k] }); })); t.value = 'other';
+        var ok = h('button', { type: 'button', class: 'btn small', text: 'Criar' });
+        ok.addEventListener('click', function () {
+          var nm = inp.value.trim(); if (!nm) { inp.focus(); return; }
+          var cid = A.slug(nm); if (data.categories.some(function (x) { return x.id === cid; })) { p.cat = cid; drawCats(); return; }
+          A.run(ok, 'Criando…', async function () { await api('/api/admin/categories', { id: cid, name: nm, type: t.value, parentId: null, position: data.categories.length }); data.categories.push({ id: cid, name: nm, type: t.value, parentId: null }); p.cat = cid; ch(); toast('Categoria “' + nm + '” criada.'); drawCats(); }).catch(function () {});
+        });
+        box.append(inp, t, ok); newCat.replaceWith(box); inp.focus();
+      } });
+      drawCats();
+      var cond = h('input', { value: p.cond, maxlength: '60', placeholder: 'Ex.: Lacrado, Seminovo, Vitrine, Recondicionado' });
       cond.addEventListener('input', function () { p.cond = cond.value; ch(); });
-      return [h('h2', { text: 'Qual é o produto?' }), A.field('Nome', name), h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Categoria' }), cats, h('a', { class: 'hint-link', href: '#/categorias', text: 'Criar outra categoria' })]),
-        A.field('Condição', cond, 'Escreva como quiser que apareça para o cliente. Também vira filtro no catálogo.')];
+      return [h('h2', { text: 'Qual é o produto?' }), A.field('Nome', name), h('div', { class: 'grid2' }, [A.field('Marca', brand, brands().length ? 'Escolha uma já usada ou digite uma nova.' : 'Digite a marca. Ela vira filtro e atalho na loja.'), A.field('Modelo (opcional)', model)]), dl,
+        h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Categoria' }), cats]),
+        A.field('Condição (se fizer sentido)', cond, 'Escreva como quiser que apareça para o cliente. Também vira filtro na loja.')];
     }
     function stepMedia() {
       var grid = h('div', { class: 'gallery-edit' });
@@ -186,27 +336,66 @@
         }));
       }
       drawGrid();
-      var dz = dropzone({ kind: 'image', multiple: true, label: 'Adicionar fotos', hint: 'Arraste as fotos para cá ou clique para escolher. A primeira vira a capa.', onDone: function (urls) { p.gallery = p.gallery.concat(urls).slice(0, 12); ch(); drawGrid(); } });
+      var dz = dropzone({ kind: 'image', multiple: true, label: 'Adicionar fotos', hint: 'Arraste as fotos para cá ou clique para escolher. A primeira vira a capa. Em seminovos, prefira fotos da própria unidade.', onDone: function (urls) { p.gallery = p.gallery.concat(urls).slice(0, 12); ch(); drawGrid(); } });
       var lib = h('button', { type: 'button', class: 'link-btn', text: 'Ou escolher fotos já enviadas', onclick: async function () { var u = await A.pickMedia(true, 'image'); if (u.length) { p.gallery = p.gallery.concat(u).slice(0, 12); ch(); drawGrid(); } } });
       var video = h('input', { value: p.videoId ? 'https://youtu.be/' + p.videoId : '', placeholder: 'Cole o link do YouTube (opcional)' });
       video.addEventListener('input', function () { var v = A.ytId(video.value); p.videoId = v || ''; vnote.textContent = video.value.trim() && !v ? 'Esse link não parece ser do YouTube.' : ''; ch(); });
       var vnote = h('small', { class: 'hint warn-text' });
       return [h('h2', { text: 'Fotos e vídeo' }), dz, lib, grid, A.field('Vídeo do produto', video), vnote];
     }
-    function stepColors() {
+    function optionEditor(o, oi, redraw) {
+      var preset = Object.keys(OPT_PRESETS).map(function (k) { return OPT_PRESETS[k]; }).filter(function (x) { return x[0] === o.label; })[0];
+      var sugg = preset ? preset[2] : [];
+      o.soldOut = o.soldOut || [];
+      var box = h('fieldset', { class: 'opt-group' }), chips = h('div', { class: 'chips-row', role: 'group', 'aria-label': 'Valores de ' + (o.label || 'opção') });
+      var lab = h('input', { value: o.label, maxlength: '160', placeholder: 'Ex.: Memória RAM', 'aria-label': 'Nome da opção' }), ask = h('input', { value: o.ask, maxlength: '160', placeholder: 'Ex.: Quanto de memória?', 'aria-label': 'Pergunta ao cliente' });
+      lab.addEventListener('input', function () { o.label = lab.value; ch(); }); ask.addEventListener('input', function () { o.ask = ask.value; ch(); });
+      var lines = h('div', { class: 'size-prices' });
+      function drawVals() {
+        chips.replaceChildren.apply(chips, sugg.concat(o.values.map(function (v) { return v[0]; }).filter(function (v) { return v && sugg.indexOf(v) < 0; })).map(function (val) {
+          var on = o.values.some(function (v) { return v[0] === val; });
+          return h('button', { type: 'button', class: 'chip-a' + (on ? ' on' : ''), 'aria-pressed': String(on), text: val, onclick: function () {
+            if (on) { var i = o.values.findIndex(function (v) { return v[0] === val; }); o.values.splice(i, 1); o.soldOut = o.soldOut.filter(function (x) { return x !== i; }).map(function (x) { return x > i ? x - 1 : x; }); }
+            else { o.values.push([val, 0]); if (sugg.length) o.values.sort(function (a, b) { return (sugg.indexOf(a[0]) + 99) % 99 - (sugg.indexOf(b[0]) + 99) % 99; }); }
+            ch(); drawVals();
+          } });
+        }));
+        var add = h('input', { maxlength: '80', placeholder: 'Outro valor…', 'aria-label': 'Adicionar valor' });
+        add.addEventListener('keydown', function (e) { if (e.key === 'Enter' && add.value.trim()) { e.preventDefault(); o.values.push([add.value.trim(), 0]); ch(); drawVals(); chips.querySelector('input').focus(); } });
+        chips.append(add);
+        lines.replaceChildren.apply(lines, o.values.map(function (v, i) {
+          var inp = h('input', { class: 'money', inputmode: 'decimal', value: A.reais(v[1]), 'aria-label': 'Quanto ' + v[0] + ' acrescenta' });
+          inp.addEventListener('input', function () { var c = A.centsFrom(inp.value); v[1] = isNaN(c) ? 0 : c; ch(); });
+          var so = h('label', { class: 'check-line small' }, [h('input', { type: 'checkbox', checked: o.soldOut.indexOf(i) > -1 }), h('span', { text: 'Esgotado' })]);
+          so.firstChild.addEventListener('change', function () { if (so.firstChild.checked) o.soldOut.push(i); else o.soldOut = o.soldOut.filter(function (x) { return x !== i; }); ch(); });
+          return h('div', { class: 'size-line' }, [h('b', { text: v[0] }), i === 0 ? h('span', { class: 'muted', text: 'base' }) : h('span', { class: 'muted', text: '+ R$' }), i === 0 ? h('span') : inp, so]);
+        }));
+      }
+      drawVals();
+      box.append(h('legend', { text: o.label || 'Nova opção' }), h('div', { class: 'grid2' }, [A.field('Nome', lab), A.field('Pergunta ao cliente', ask)]), chips, lines,
+        h('button', { type: 'button', class: 'link-btn danger-link', text: 'Remover esta opção', onclick: function () { p.options.splice(oi, 1); ch(); redraw(); } }));
+      return box;
+    }
+    function stepOptions() {
+      var type = catType(p.cat), cfg = BY_TYPE[type];
+      // Cores
+      var noColor = !p.colors.length || (p.colors.length === 1 && !p.colors[0][0]);
       var chosen = h('div', { class: 'colors-chosen' }), presets = h('div', { class: 'swatch-grid', role: 'group', 'aria-label': 'Cores comuns' });
       function drawPresets() {
         presets.replaceChildren.apply(presets, COLORS.map(function (c) {
           var on = p.colors.some(function (x) { return x[0].toLowerCase() === c[0].toLowerCase(); });
           return h('button', { type: 'button', class: 'swatch-pick' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: function () {
+            p.colors = p.colors.filter(function (x) { return x[0]; });
             if (on) p.colors = p.colors.filter(function (x) { return x[0].toLowerCase() !== c[0].toLowerCase(); }); else p.colors.push([c[0], c[1]]);
+            p.extra.colorsOut = p.extra.colorsOut.filter(function (i) { return i < p.colors.length; });
             ch(); drawPresets(); drawChosen();
           } }, [h('i', { style: 'background:' + c[1] }), h('span', { text: c[0] })]);
         }));
       }
       function drawChosen() {
         chosen.replaceChildren();
-        if (!p.colors.length) { chosen.append(h('p', { class: 'muted', text: 'Toque nas cores acima. Se a cor não estiver na lista, use “Outra cor”.' })); return; }
+        var named = p.colors.filter(function (c) { return c[0]; });
+        if (!named.length) { chosen.append(h('p', { class: 'muted', text: 'Sem cor para escolher. Toque nas cores acima se o cliente puder escolher.' })); return; }
         p.colors.forEach(function (c, i) {
           var nameIn = h('input', { value: c[0], maxlength: '60', 'aria-label': 'Nome da cor ' + (i + 1) });
           nameIn.addEventListener('input', function () { c[0] = nameIn.value; ch(); });
@@ -217,93 +406,185 @@
             return h('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), 'aria-label': on ? 'Foto escolhida' : 'Usar esta foto', onclick: function () { if (on) c.length = 2; else c[2] = u; ch(); drawChosen(); } }, [h('img', { src: u, alt: '' })]);
           }) : [h('small', { class: 'muted', text: 'Envie fotos na etapa anterior para escolher a foto desta cor.' })]);
           chosen.append(h('div', { class: 'color-card' }, [picker, h('div', { class: 'stack' }, [nameIn, h('span', { class: 'flabel', text: 'Foto desta cor (opcional)' }), photos]),
-            A.iconBtn('close', 'Remover cor ' + (c[0] || i + 1), function () { p.colors.splice(i, 1); ch(); drawPresets(); drawChosen(); }, 'icon-x')]));
+            A.iconBtn('close', 'Remover cor ' + (c[0] || i + 1), function () { p.colors.splice(i, 1); p.extra.colorsOut = p.extra.colorsOut.filter(function (x) { return x !== i; }).map(function (x) { return x > i ? x - 1 : x; }); ch(); drawPresets(); drawChosen(); }, 'icon-x')]));
         });
       }
       drawPresets(); drawChosen();
-      var other = h('button', { type: 'button', class: 'btn ghost small', text: 'Outra cor', onclick: function () { p.colors.push(['', '#888888']); ch(); drawChosen(); var l = chosen.querySelectorAll('input:not([type=color])'); if (l.length) l[l.length - 1].focus(); } });
-      // capacidades: chips; o acréscimo de preço aparece ao lado de cada uma
-      var st = storage(), sizesBox = h('div', { class: 'sizes' });
-      function drawSizes() {
-        st = storage(); var vals = st ? st.values : [];
-        sizesBox.replaceChildren(h('div', { class: 'chips-row', role: 'group', 'aria-label': 'Capacidades' }, SIZES.concat(vals.map(function (v) { return v[0]; }).filter(function (v) { return SIZES.indexOf(v) < 0; })).map(function (sz) {
-          var on = vals.some(function (v) { return v[0] === sz; });
-          return h('button', { type: 'button', class: 'chip-a' + (on ? ' on' : ''), 'aria-pressed': String(on), text: sz, onclick: function () {
-            if (!st) { st = { label: 'Armazenamento', ask: 'Quanto espaço você precisa?', values: [] }; p.options.unshift(st); }
-            if (on) st.values = st.values.filter(function (v) { return v[0] !== sz; }); else { st.values.push([sz, 0]); st.values.sort(function (a, b) { return SIZES.indexOf(a[0]) - SIZES.indexOf(b[0]); }); }
-            if (!st.values.length) p.options.splice(p.options.indexOf(st), 1);
-            ch(); drawSizes();
-          } });
-        })));
-        if (st && st.values.length) sizesBox.append(h('div', { class: 'size-prices' }, st.values.map(function (v, i) {
-          if (i === 0) { v[1] = 0; return h('div', { class: 'size-line' }, [h('b', { text: v[0] }), h('span', { class: 'muted', text: 'Preço base (incluso)' })]); }
-          var inp = h('input', { class: 'money', inputmode: 'decimal', value: A.reais(v[1]), 'aria-label': 'Quanto ' + v[0] + ' acrescenta' });
-          inp.addEventListener('input', function () { var c = A.centsFrom(inp.value); v[1] = isNaN(c) ? 0 : c; ch(); });
-          return h('div', { class: 'size-line' }, [h('b', { text: v[0] }), h('span', { class: 'muted', text: 'acrescenta R$' }), inp]);
-        })));
-      }
-      drawSizes();
-      // outras opções (tamanho da caixa, condição da bateria…) para quem precisar
-      var others = h('details', { class: 'opt-more' }, [h('summary', { text: 'Outras opções de compra (tamanho, tipo, versão…)' })]);
-      var optBox = h('div', {});
-      function drawOthers() {
+      var other = h('button', { type: 'button', class: 'btn ghost small', text: 'Outra cor', onclick: function () { p.colors = p.colors.filter(function (x) { return x[0]; }); p.colors.push(['', '#888888']); ch(); drawChosen(); var l = chosen.querySelectorAll('input:not([type=color])'); if (l.length) l[l.length - 1].focus(); } });
+      // Opções que mudam o preço ou a disponibilidade
+      var optBox = h('div', { class: 'stack' });
+      function drawOpts() {
         optBox.replaceChildren();
-        p.options.forEach(function (o, oi) {
-          if (o === storage()) return;
-          var lab = h('input', { value: o.label, maxlength: '160', placeholder: 'Ex.: Tamanho', 'aria-label': 'Nome da opção' }), ask = h('input', { value: o.ask, maxlength: '160', placeholder: 'Ex.: Qual tamanho você prefere?', 'aria-label': 'Pergunta ao cliente' });
-          lab.addEventListener('input', function () { o.label = lab.value; ch(); }); ask.addEventListener('input', function () { o.ask = ask.value; ch(); });
-          var vals = A.rowsEditor('', o.values, [A.txt(0, 'Opção', 'Ex.: 42 mm'), A.brlCol(1, 'Acréscimo em reais')], '+ Opção');
-          optBox.append(h('fieldset', { class: 'opt-group' }, [h('legend', { text: o.label || 'Nova opção' }), h('div', { class: 'grid2' }, [A.field('Nome', lab), A.field('Pergunta ao cliente', ask)]), vals.el,
-            h('button', { type: 'button', class: 'link-btn danger-link', text: 'Remover esta opção', onclick: function () { p.options.splice(oi, 1); ch(); drawOthers(); } })]));
-        });
-        optBox.append(h('button', { type: 'button', class: 'btn ghost small', text: '+ Outra opção', onclick: function () { p.options.push({ label: '', ask: '', values: [['', 0]] }); ch(); drawOthers(); } }));
+        p.options.forEach(function (o, oi) { optBox.append(optionEditor(o, oi, drawOpts)); });
+        var quick = cfg.opts.map(function (k) { return OPT_PRESETS[k]; }).filter(function (pr) { return !p.options.some(function (o) { return o.label === pr[0]; }); });
+        optBox.append(h('div', { class: 'chips-row' }, quick.map(function (pr) {
+          return h('button', { type: 'button', class: 'chip-a add', text: '+ ' + pr[0], onclick: function () { p.options.push({ label: pr[0], ask: pr[1], values: [], soldOut: [] }); ch(); drawOpts(); } });
+        }).concat([h('button', { type: 'button', class: 'chip-a add', text: '+ Outra opção', onclick: function () { p.options.push({ label: '', ask: '', values: [], soldOut: [] }); ch(); drawOpts(); var l = optBox.querySelectorAll('fieldset input'); if (l.length) l[0].focus(); } })])));
       }
-      drawOthers(); others.append(optBox);
-      if (p.options.some(function (o) { return o !== storage(); })) others.open = true;
-      return [h('h2', { text: 'Cores e capacidades' }), h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Cores disponíveis' }), presets]), chosen, other,
-        h('div', { class: 'afield sizes-field' }, [h('span', { class: 'flabel', text: 'Capacidades (se tiver)' }), sizesBox]), others];
+      drawOpts();
+      // Ficha técnica (só informa; não muda preço)
+      var semi = /semi|usad|recond|vitrine|open box/i.test(p.cond);
+      var specKeys = (semi ? UNIT_SPECS : []).concat(cfg.specs).filter(function (k, i, a) { return a.indexOf(k) === i && !p.specs.some(function (s) { return s[0] === k; }); });
+      var specs = A.rowsEditor('', p.specs, [A.txt(0, 'Campo', 'Ex.: Tela'), A.txt(1, 'Valor', 'Ex.: 6,9 polegadas')], '+ Linha');
+      var suggest = h('div', { class: 'chips-row' }, specKeys.map(function (k) {
+        return h('button', { type: 'button', class: 'chip-a add', text: '+ ' + k, onclick: function () { p.specs.push([k, '']); ch(); draw(); } });
+      }));
+      return [h('h2', { text: 'Opções e ficha' }),
+        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Cores que o cliente escolhe' }), presets, chosen, other]),
+        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Opções que o cliente escolhe' }), h('p', { class: 'hint', text: 'Escolhas que podem mudar o preço ou a disponibilidade (ex.: memória, armazenamento, edição). O primeiro valor é o preço base.' }), optBox]),
+        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Ficha técnica' }), h('p', { class: 'hint', text: semi ? 'Só informa. Em seminovos, conte o estado da unidade: conservação, bateria, o que vem junto.' : 'Só informa; não muda o preço. Use os atalhos ou crie os seus campos.' }), suggest, specs.el])];
     }
     function stepPrice() {
       var price = h('input', { class: 'money big-input', inputmode: 'decimal', value: p.priceCents ? A.reais(p.priceCents) : '', placeholder: '0,00', 'aria-describedby': 'price-hint' });
       var hint = h('small', { class: 'hint', id: 'price-hint' });
-      function drawHint() { var st = storage(); hint.textContent = st && st.values.length > 1 ? st.values.map(function (v) { return v[0] + ': ' + A.money(p.priceCents + v[1]); }).join(' · ') : 'Preço da versão mais barata.'; }
-      price.addEventListener('input', function () { var c = A.centsFrom(price.value); p.priceCents = isNaN(c) ? 0 : c; ch(); drawHint(); });
+      function drawHint() { var o = p.options[0]; hint.textContent = o && o.values.length > 1 ? o.values.map(function (v) { return v[0] + ': ' + A.money(p.priceCents + v[1]); }).join(' · ') : 'Preço da versão mais barata. Deixe em branco se preferir informar só no atendimento.'; }
+      price.addEventListener('input', function () { var c = A.centsFrom(price.value); p.priceCents = isNaN(c) ? 0 : c; ch(); drawHint(); dprev.textContent = discountPreview(p, disc); });
       drawHint();
-      var avail = A.toggle('Disponível para venda', p.available, 'Desligado: o produto aparece como “Indisponível” e o cliente pode perguntar quando chega.');
+      var vis = { v: p.priceVisibility };
+      var visField = fSeg(vis, 'v', 'Preço na loja', [['inherit', 'Mostrar preço'], ['consult', 'Consultar preço']], function () { p.priceVisibility = vis.v; ch(); });
+      var visNote = h('small', { class: 'hint', text: data.pricesPublic ? 'Com “Consultar preço”, o valor fica só aqui no painel e o cliente pergunta no WhatsApp.' : 'Os preços da loja estão fechados agora (Preços e estoque). O valor fica guardado e só aparece se você abrir.' });
+      var avail = A.toggle('Disponível para venda', p.available, 'Desligado: aparece como “Indisponível” e o cliente pode perguntar quando chega.');
       avail.input.addEventListener('change', function () { p.available = avail.input.checked; ch(); });
+      // Cores esgotadas
+      var named = p.colors.filter(function (c) { return c[0]; });
+      var colorsOut = named.length > 1 ? h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Cores esgotadas (opcional)' }), h('div', { class: 'chips-row' }, p.colors.map(function (c, i) {
+        var on = p.extra.colorsOut.indexOf(i) > -1;
+        return h('button', { type: 'button', class: 'chip-a' + (on ? ' on' : ''), 'aria-pressed': String(on), text: c[0], onclick: function () { if (on) p.extra.colorsOut = p.extra.colorsOut.filter(function (x) { return x !== i; }); else p.extra.colorsOut.push(i); ch(); draw(); } });
+      }))]) : null;
+      // Condições comerciais: as que a loja pratica já vêm marcadas; é só desmarcar o que não vale para este produto.
+      var termBox = h('div', { class: 'terms-box' });
+      function drawTerms() {
+        termBox.replaceChildren.apply(termBox, terms().map(function (t) {
+          var cb = h('input', { type: 'checkbox', checked: p.extra.terms.indexOf(t.id) > -1 });
+          cb.addEventListener('change', function () { if (cb.checked) p.extra.terms.push(t.id); else p.extra.terms = p.extra.terms.filter(function (x) { return x !== t.id; }); ch(); });
+          return h('label', { class: 'check-line term' }, [cb, h('span', {}, [h('b', { text: t.label }), t.text ? h('small', { class: 'muted', text: t.text }) : null])]);
+        }).concat([addTerm]));
+      }
+      var addTerm = h('button', { type: 'button', class: 'link-btn', text: '+ Outra condição que a loja oferece', onclick: function () {
+        var inp = h('input', { maxlength: '60', placeholder: 'Ex.: Troca em 7 dias', 'aria-label': 'Nova condição' }), txt = h('input', { maxlength: '240', placeholder: 'Explique em uma frase (opcional)', 'aria-label': 'Explicação' });
+        var ok = h('button', { type: 'button', class: 'btn small', text: 'Adicionar' });
+        ok.addEventListener('click', function () {
+          var label = inp.value.trim(); if (!label) { inp.focus(); return; }
+          var tid = A.slug(label); if (terms().some(function (x) { return x.id === tid; })) { toast('Essa condição já existe.', 'warn'); return; }
+          var next = JSON.parse(JSON.stringify(data.settings)); next.terms.push({ id: tid, label: label, text: txt.value.trim() });
+          A.run(ok, 'Adicionando…', async function () { var r = await api('/api/admin/settings', { settings: next }); data.settings = r.settings; p.extra.terms.push(tid); ch(); toast('Condição adicionada. Ela aparece marcada nos próximos cadastros.'); drawTerms(); }).catch(function () {});
+        });
+        addTerm.replaceWith(h('div', { class: 'inline-new col' }, [inp, txt, ok])); inp.focus();
+      } });
+      drawTerms();
+      // Aplicar desconto
+      var dprev = h('p', { class: 'disc-preview', role: 'status', text: discountPreview(p, disc) });
+      var dBox = h('div', { class: 'stack' });
+      function drawDisc() {
+        dBox.replaceChildren();
+        var tog = A.toggle('Aplicar desconto neste produto', disc.enabled, 'Não precisa criar promoção. O preço original continua guardado e volta sozinho quando o desconto acaba.');
+        tog.input.addEventListener('change', function () { disc.enabled = tog.input.checked; ch(); drawDisc(); });
+        dBox.append(tog.el);
+        if (!disc.enabled) return;
+        var mode = { m: disc.mode };
+        var val = h('input', { class: 'money', inputmode: 'decimal', value: disc.mode === 'percent' ? String(disc.value) : A.reais(disc.value), 'aria-label': 'Valor do desconto' });
+        val.addEventListener('input', function () { var v = disc.mode === 'percent' ? Math.round(+val.value.replace(',', '.')) : A.centsFrom(val.value); disc.value = isNaN(v) ? 0 : v; ch(); dprev.textContent = discountPreview(p, disc); });
+        var seg = fSeg(mode, 'm', 'Tipo', [['percent', 'Porcentagem'], ['amount', 'Valor em R$'], ['price', 'Preço promocional']], function () { disc.mode = mode.m; disc.value = disc.mode === 'percent' ? 10 : disc.mode === 'amount' ? Math.round(p.priceCents * 0.1) : Math.round(p.priceCents * 0.9); ch(); drawDisc(); });
+        var cond = h('select', { 'aria-label': 'Condição do desconto' }, [h('option', { value: '', text: 'Vale para qualquer forma de pagamento' })].concat(payments().map(function (x) { return h('option', { value: x.id, text: 'Só no ' + x.label }); })).concat([h('option', { value: 'custom', text: 'Outra condição (o vendedor confirma)' })]));
+        cond.value = disc.condition; var cl = h('input', { value: disc.conditionLabel, maxlength: '60', placeholder: 'Ex.: na troca do seu aparelho usado' });
+        cond.addEventListener('change', function () { disc.condition = cond.value; ch(); drawDisc(); }); cl.addEventListener('input', function () { disc.conditionLabel = cl.value; ch(); dprev.textContent = discountPreview(p, disc); });
+        var nm = h('input', { value: disc.name, maxlength: '60', placeholder: 'Ex.: Oferta da semana (opcional)' }); nm.addEventListener('input', function () { disc.name = nm.value; ch(); });
+        var period = { v: !disc.startsAt && !disc.endsAt ? 'sempre' : disc.startsAt ? 'agendar' : 'ate' };
+        var per = fSeg(period, 'v', 'Por quanto tempo', [['sempre', 'Sem prazo'], ['ate', 'Até uma data'], ['agendar', 'Agendar']], function () { if (period.v === 'sempre') { disc.startsAt = null; disc.endsAt = null; disc.show.countdown = false; } if (period.v === 'ate') disc.startsAt = null; ch(); drawDisc(); });
+        var dates = h('div', { class: 'grid2' });
+        if (period.v === 'agendar') dates.append(dateField(disc, 'startsAt', 'Começa em'));
+        if (period.v !== 'sempre') dates.append(dateField(disc, 'endsAt', 'Termina em'));
+        var variants = null;
+        if (p.options.some(function (o) { return o.values.length > 1; })) {
+          variants = h('details', { class: 'opt-more' }, [h('summary', { text: disc.variants.length ? 'Só em algumas opções' : 'Em todas as opções' })]);
+          p.options.forEach(function (o, g) {
+            if (o.values.length < 2) return;
+            var fs = h('fieldset', {}, [h('legend', { text: o.label })]);
+            o.values.forEach(function (v, k) {
+              var key = g + ':' + k, inG = function () { return disc.variants.filter(function (q) { return q.split(':')[0] === String(g); }); };
+              var cb = h('input', { type: 'checkbox', checked: !inG().length || inG().indexOf(key) > -1 });
+              cb.addEventListener('change', function () {
+                var all = o.values.map(function (_, i) { return g + ':' + i; }), cur = inG().length ? inG() : all.slice();
+                if (cb.checked) { if (cur.indexOf(key) < 0) cur.push(key); } else cur = cur.filter(function (q) { return q !== key; });
+                if (!cur.length) { cb.checked = true; return toast('Pelo menos uma opção precisa ter desconto.', 'warn'); }
+                disc.variants = disc.variants.filter(function (q) { return q.split(':')[0] !== String(g); }).concat(cur.length === all.length ? [] : cur); ch();
+              });
+              fs.append(h('label', { class: 'check-line' }, [cb, h('span', { text: v[0] })]));
+            });
+            variants.append(fs);
+          });
+        }
+        var shows = h('div', { class: 'chips-row' }, [['badge', 'Selo com %'], ['strike', 'Preço antigo riscado'], ['saved', 'Valor economizado'], ['countdown', 'Contagem regressiva']].map(function (x) {
+          var on = disc.show[x[0]];
+          return h('button', { type: 'button', class: 'chip-a' + (on ? ' on' : ''), 'aria-pressed': String(on), text: x[1], onclick: function () { disc.show[x[0]] = !on; ch(); drawDisc(); } });
+        }));
+        dBox.append.apply(dBox, [h('div', { class: 'disc-row' }, [seg, h('div', { class: 'disc-val' }, [val, h('span', { class: 'unit', text: disc.mode === 'percent' ? '%' : disc.mode === 'amount' ? 'reais a menos' : 'preço final' })])]), dprev,
+          A.field('Condição', cond), disc.condition === 'custom' ? A.field('Qual condição?', cl, 'Aparece junto da oferta. Não entra no preço calculado; o vendedor confirma na conversa.') : null,
+          per, dates, variants, h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Como aparece na loja' }), shows]), A.field('Nome da oferta (opcional)', nm)].filter(Boolean));
+      }
+      drawDisc();
+      // Prateleiras desejadas
+      var shelfBox = null;
+      if ((data.shelves || []).length) {
+        shelfBox = h('div', { class: 'terms-box' }, data.shelves.map(function (s) {
+          var key = s.sectionId + '|' + s.componentId, on = shelvesWant.indexOf(key) > -1;
+          var cb = h('input', { type: 'checkbox', checked: on });
+          var dcb = s.discount && s.applyTo === 'listed' ? h('label', { class: 'check-line small' }, [h('input', { type: 'checkbox', checked: !!shelfDiscount[key] }), h('span', { text: 'Incluir no desconto desta prateleira' })]) : null;
+          if (dcb) dcb.firstChild.addEventListener('change', function () { shelfDiscount[key] = dcb.firstChild.checked; ch(); });
+          cb.addEventListener('change', function () { if (cb.checked) shelvesWant.push(key); else shelvesWant = shelvesWant.filter(function (x) { return x !== key; }); ch(); });
+          return h('div', {}, [h('label', { class: 'check-line term' }, [cb, h('span', {}, [h('b', { text: s.title }), h('small', { class: 'muted', text: (s.auto ? 'Automática · ' : '') + (s.discount ? 'com desconto · ' : '') + s.sectionName })])]), dcb]);
+        }));
+      }
       var feat = A.toggle('Mostrar no carrossel de destaques', p.featured, 'O carrossel grande do topo da página inicial.');
       feat.input.addEventListener('change', function () { p.featured = feat.input.checked; ch(); });
       var badge = h('input', { value: p.badge, maxlength: '40', placeholder: 'Ex.: Lançamento, Últimas unidades' }); badge.addEventListener('input', function () { p.badge = badge.value; ch(); });
-      var specs = A.rowsEditor('', p.specs, [A.txt(0, 'Campo', 'Ex.: Tela'), A.txt(1, 'Valor', 'Ex.: 6,9 polegadas')], '+ Linha');
+      var sku = h('input', { value: p.sku, maxlength: '40', placeholder: 'Ex.: PS5-SLIM-1TB' }); sku.addEventListener('input', function () { p.sku = sku.value.trim(); ch(); });
       var idIn = h('input', { value: p.id, maxlength: '80', readonly: isNew ? undefined : true }); idIn.addEventListener('input', function () { slugTouched = true; p.id = A.slug(idIn.value); ch(); });
       var pos = h('input', { type: 'number', value: String(p.position), min: '0' }); pos.addEventListener('input', function () { p.position = Math.max(0, +pos.value || 0); ch(); });
       var lenses = h('select', {}, [1, 2, 3].map(function (n) { return h('option', { value: String(n), text: n + (n > 1 ? ' câmeras' : ' câmera') }); })); lenses.value = String(p.lenses); lenses.addEventListener('change', function () { p.lenses = +lenses.value; ch(); });
-      var more = h('details', { class: 'opt-more' }, [h('summary', { text: 'Mais opções (selo, ficha técnica, ordem)' }), A.field('Selo no produto (opcional)', badge), h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Ficha técnica (opcional)' }), specs.el]),
-        h('div', { class: 'grid2' }, [A.field('Ordem na lista', pos, 'Número menor aparece primeiro.'), A.field('Endereço da página', idIn, isNew ? 'Criado a partir do nome.' : 'Não muda, para não quebrar links já enviados.')]), A.field('Ilustração sem foto', lenses, 'Só para celulares sem foto.')]);
-      return [h('h2', { text: 'Preço e estoque' }), A.field('Preço no Pix (R$)', price), hint, avail.el, feat.el, more];
+      var more = h('details', { class: 'opt-more' }, [h('summary', { text: 'Mais opções (selo, código, ordem)' }), A.field('Selo no produto (opcional)', badge), A.field('Código interno / SKU (opcional)', sku, 'Vai na mensagem do WhatsApp para o vendedor achar rápido. Não aparece na loja.'),
+        h('div', { class: 'grid2' }, [A.field('Ordem na lista', pos, 'Número menor aparece primeiro.'), A.field('Endereço da página', idIn, isNew ? 'Criado a partir do nome.' : 'Não muda, para não quebrar links já enviados.')]), catType(p.cat) === 'phone' ? A.field('Ilustração sem foto', lenses, 'Só para celulares sem foto.') : null, feat.el]);
+      return [h('h2', { text: 'Preço e condições' }), A.field('Preço (R$)', price), hint, visField, visNote, avail.el, colorsOut,
+        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Condições comerciais' }), h('p', { class: 'hint', text: 'As que a loja já pratica vêm marcadas. Desmarque o que não vale para este produto.' }), termBox]),
+        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Desconto' }), dBox]),
+        shelfBox ? h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Em quais prateleiras ele aparece?' }), h('p', { class: 'hint', text: 'Vale para as prateleiras publicadas. Prateleiras automáticas já incluem o produto se ele combinar com a seleção.' }), shelfBox]) : null,
+        more];
     }
     function stepReview() {
       var issues = problems(4);
-      var card = h('div', { class: 'review-card' }, [h('div', { class: 'pv-img' + (p.available ? '' : ' out') }, [A.thumbOf(p)]), h('p', { class: 'tags' }, [h('span', { class: 'cond', text: p.cond || 'Condição' }), p.badge ? h('span', { class: 'badge', text: p.badge }) : null]),
-        h('b', { text: p.name || 'Nome do produto' }), h('span', { class: 'review-price', text: p.priceCents ? A.money(p.priceCents) : 'Sem preço' })]);
-      var cat = data.categories.filter(function (c) { return c.id === p.cat; })[0], st = storage();
-      var rows = [[0, 'Produto', p.name + ' · ' + (cat ? cat.name : '') + ' · ' + p.cond], [1, 'Fotos', p.gallery.length ? p.gallery.length + (p.gallery.length === 1 ? ' foto' : ' fotos') + (p.videoId ? ' e vídeo' : '') : 'Nenhuma (a loja usa uma ilustração)'],
-        [2, 'Cores', p.colors.map(function (c) { return c[0]; }).join(', ') || 'Nenhuma'], [2, 'Capacidades', st ? st.values.map(function (v) { return v[0]; }).join(', ') : 'Não se aplica'],
-        [3, 'Preço', p.priceCents ? A.money(p.priceCents) + ' no Pix' : 'Não informado'], [3, 'Estoque', p.available ? 'Disponível' : 'Indisponível']];
-      return [h('h2', { text: 'Tudo certo?' }), h('div', { class: 'review' }, [card, h('dl', { class: 'review-list' }, rows.map(function (r) { return h('div', {}, [h('dt', { text: r[1] }), h('dd', { text: r[2] }), h('button', { type: 'button', class: 'link-btn', text: 'Alterar', onclick: function () { go(r[0]); } })]); }))]),
-        issues.length ? h('div', { class: 'note warn-note', role: 'alert' }, [h('b', { text: 'Falta pouco: ' }), issues.map(function (x) { return x[1]; }).join(' ')]) : h('p', { class: 'muted', text: p.published ? 'As alterações vão para a loja ao salvar.' : 'Ao publicar, o produto aparece na loja na hora.' })];
+      var cat = data.categories.filter(function (c) { return c.id === p.cat; })[0];
+      var dtxt = disc.enabled ? discountPreview(p, disc) : 'Sem desconto';
+      var rows = [[0, 'Produto', [p.name, p.brand, cat ? cat.name : '', p.cond].filter(Boolean).join(' · ')], [1, 'Fotos', p.gallery.length ? p.gallery.length + (p.gallery.length === 1 ? ' foto' : ' fotos') + (p.videoId ? ' e vídeo' : '') : 'Nenhuma (a loja usa uma ilustração)'],
+        [2, 'Cores', p.colors.filter(function (c) { return c[0]; }).map(function (c) { return c[0]; }).join(', ') || 'Sem escolha de cor'], [2, 'Opções', p.options.filter(function (o) { return o.label; }).map(function (o) { return o.label + ': ' + o.values.map(function (v) { return v[0]; }).join(', '); }).join(' · ') || 'Nenhuma'],
+        [3, 'Preço', (p.priceCents ? A.money(p.priceCents) : 'Não informado') + (p.priceVisibility === 'consult' ? ' · cliente consulta' : '')], [3, 'Desconto', dtxt], [3, 'Condições', terms().filter(function (t) { return p.extra.terms.indexOf(t.id) > -1; }).map(function (t) { return t.label; }).join(', ') || 'Nenhuma'],
+        [3, 'Estoque', p.available ? 'Disponível' : 'Indisponível']];
+      var pv = A.previewPane ? A.previewPane() : null;
+      if (pv) pv.update({ product: toPublic(p), offers: disc.enabled ? [{ id: 'produto-' + (p.id || 'previa'), kind: 'product', name: disc.name || 'Oferta', badge: '', accent: '#f7d046', startsAt: disc.startsAt, endsAt: disc.endsAt, condition: disc.condition, conditionLabel: disc.condition === 'custom' ? disc.conditionLabel : (payments().filter(function (x) { return x.id === disc.condition; })[0] ? 'no ' + payments().filter(function (x) { return x.id === disc.condition; })[0].label : ''), show: disc.show, items: [{ productId: p.id || 'previa', mode: disc.mode, value: disc.value, variants: disc.variants }] }] : [] });
+      return [h('h2', { text: 'Tudo certo?' }), h('dl', { class: 'review-list' }, rows.map(function (r) { return h('div', {}, [h('dt', { text: r[1] }), h('dd', { text: r[2] }), h('button', { type: 'button', class: 'link-btn', text: 'Alterar', onclick: function () { go(r[0]); } })]); })),
+        issues.length ? h('div', { class: 'note warn-note', role: 'alert' }, [h('b', { text: 'Falta pouco: ' }), issues.map(function (x) { return x[1]; }).join(' ')]) : h('p', { class: 'muted', text: p.published ? 'As alterações vão para a loja ao salvar.' : 'Ao publicar, o produto aparece na loja na hora.' }),
+        pv ? h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Assim fica a página do produto' }), h('div', { class: 'wiz-preview' }, [pv.el])]) : null];
     }
-    function draw() { body.replaceChildren.apply(body, [stepInfo, stepMedia, stepColors, stepPrice, stepReview][step]()); drawNav(); }
+    function draw() { body.replaceChildren.apply(body, [stepInfo, stepMedia, stepOptions, stepPrice, stepReview][step]().filter(Boolean)); drawNav(); }
 
     async function save(btn, publish) {
       var issues = problems(4);
-      if (publish && issues.length) { toast(issues[0][1], 'warn'); go(issues[0][0]); return; }
-      if (!publish && !p.name.trim()) { toast('Dê um nome antes de salvar.', 'warn'); go(0); return; }
+      if (issues.length && (publish || disc.enabled)) { toast(issues[0][1], 'warn'); go(issues[0][0]); return; }
+      if (!p.name.trim()) { toast('Dê um nome antes de salvar.', 'warn'); go(0); return; }
       if (!p.id) p.id = A.slug(p.name);
       if ((isNew || copyOf) && data.products.some(function (x) { return x.id === p.id; })) p.id = (p.id + '-' + Math.random().toString(36).slice(2, 5)).slice(0, 80);
-      var body = { id: p.id, cat: p.cat, name: p.name.trim(), cond: p.cond.trim() || 'Lacrado', priceCents: p.priceCents, colors: p.colors.length ? p.colors : [['Padrão', '#2a2a2f']], options: p.options.filter(function (o) { return o.values.length && o.label.trim(); }), specs: p.specs.filter(function (s) { return String(s[0]).trim(); }), lenses: p.lenses, published: publish, available: p.available, featured: p.featured, position: p.position, badge: p.badge.trim(), gallery: p.gallery, videoId: p.videoId || '' };
+      var colors = p.colors.filter(function (c) { return c[0] || p.colors.length === 1; });
+      var body = { id: p.id, cat: p.cat, name: p.name.trim(), cond: p.cond.trim(), priceCents: p.priceCents, colors: colors.length ? colors : [['', '#2a2a2f']],
+        options: p.options.filter(function (o) { return o.values.length && o.label.trim(); }).map(function (o) { var r = { label: o.label.trim(), ask: o.ask.trim() || o.label.trim(), values: o.values }; if (o.soldOut && o.soldOut.length) r.soldOut = o.soldOut.filter(function (i) { return i < o.values.length; }); return r; }),
+        specs: p.specs.filter(function (s) { return String(s[0]).trim() && String(s[1]).trim(); }), lenses: p.lenses, published: publish, available: p.available, featured: p.featured, position: p.position, badge: p.badge.trim(), gallery: p.gallery, videoId: p.videoId || '',
+        brand: p.brand.trim(), model: p.model.trim(), sku: p.sku.trim(), priceVisibility: p.priceVisibility,
+        extra: { terms: p.extra.terms.filter(function (t) { return terms().some(function (x) { return x.id === t; }); }), discount: disc.enabled || p.extra.discount ? disc : null, colorsOut: p.extra.colorsOut.filter(function (i) { return i < colors.length; }) } };
       await A.run(btn, publish ? 'Publicando…' : 'Salvando…', async function () {
-        await api('/api/admin/products', body); A.setDirty(false); await A.loadAll();
+        await api('/api/admin/products', body);
+        // Prateleiras marcadas ou desmarcadas
+        var add = shelvesWant.filter(function (k) { return shelvesNow.indexOf(k) < 0; }), rem = shelvesNow.filter(function (k) { return shelvesWant.indexOf(k) < 0; });
+        for (var i = 0; i < add.length; i++) { var a = add[i].split('|'); await api('/api/admin/shelves/add', { sectionId: a[0], componentId: a[1], productIds: [body.id], withDiscount: !!shelfDiscount[add[i]] }); }
+        for (var j = 0; j < rem.length; j++) { var r = rem[j].split('|'); await api('/api/admin/shelves/remove', { sectionId: r[0], componentId: r[1], productIds: [body.id] }); }
+        A.setDirty(false); await A.loadAll();
         toast(publish ? (src && src.published ? 'Alterações salvas. Já estão na loja.' : 'Produto publicado. Já aparece na loja.') : 'Rascunho salvo. O produto ainda não aparece na loja.', null, publish ? { label: 'Ver na loja', run: function () { window.open('/#p-' + body.id, '_blank', 'noopener'); } } : null);
         location.hash = '#/produtos/' + body.id;
       }).catch(function () {});
@@ -328,8 +609,57 @@
       stepper, body]), nav);
     drawStepper(); draw();
   }
+  /* Campos pequenos reutilizados (segmento e data) no estilo do painel. */
+  function fSeg(obj, key, label, opts, onChange) {
+    var name = 'seg-' + Math.random().toString(36).slice(2, 8), box = h('div', { class: 'segment', role: 'radiogroup', 'aria-label': label });
+    opts.forEach(function (o) {
+      var rid = name + '-' + o[0], r = h('input', { type: 'radio', name: name, id: rid, checked: obj[key] === o[0], class: 'sr-only' });
+      r.addEventListener('change', function () { obj[key] = o[0]; onChange(); });
+      box.append(r, h('label', { for: rid, text: o[1] }));
+    });
+    return h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: label }), box]);
+  }
+  function dateField(obj, key, label) {
+    var inp = h('input', { type: 'datetime-local', value: obj[key] ? A.toLocalInput(obj[key]) : '' });
+    inp.addEventListener('change', function () { obj[key] = inp.value ? A.fromLocalInput(inp.value) : null; A.setDirty(true); });
+    return A.field(label, inp);
+  }
 
   /* ---------- preços e estoque numa só tela ---------- */
+  /* Como os preços aparecem na loja e quais formas de pagamento a loja oferece. */
+  function priceSettings() {
+    var st = JSON.parse(JSON.stringify(data.settings || {})), dirty = false;
+    var box = h('details', { class: 'adm-card price-settings' }), save = h('button', { type: 'button', class: 'btn small', text: 'Salvar', disabled: true });
+    function touch() { dirty = true; save.disabled = false; A.setDirty(true); }
+    var envTxt = data.envShowPrices ? 'abertos' : 'fechados';
+    var pv = { v: st.prices || 'env' };
+    var vis = fSeg(pv, 'v', 'Preços na loja', [['public', 'Mostrar preços'], ['private', 'Fechar preços (consultar no WhatsApp)'], ['env', 'Seguir o servidor (hoje: ' + envTxt + ')']], function () { st.prices = pv.v; touch(); });
+    var label = h('input', { value: st.priceLabel || '', maxlength: '30', placeholder: 'Ex.: no Pix, à vista' }); label.addEventListener('input', function () { st.priceLabel = label.value; touch(); });
+    var pays = h('div', { class: 'stack' });
+    function drawPays() {
+      pays.replaceChildren.apply(pays, (st.payments || []).map(function (p, i) {
+        var inp = h('input', { value: p.label, maxlength: '40', 'aria-label': 'Forma de pagamento ' + (i + 1) }); inp.addEventListener('input', function () { p.label = inp.value; touch(); });
+        return h('div', { class: 'inline-new' }, [inp, A.iconBtn('close', 'Remover ' + p.label, function () { st.payments.splice(i, 1); touch(); drawPays(); }, 'icon-x')]);
+      }).concat([(st.payments || []).length < 8 ? h('button', { type: 'button', class: 'link-btn', text: '+ Forma de pagamento que a loja aceita', onclick: function () {
+        var name = prompt('Nome da forma de pagamento (ex.: Dinheiro, Cartão de débito):'); if (!name || !name.trim()) return;
+        var id = A.slug(name).slice(0, 30); if (!id || id === 'custom' || id === 'definir' || st.payments.some(function (x) { return x.id === id; })) return toast('Essa forma já existe ou o nome não serve.', 'warn');
+        st.payments.push({ id: id, label: name.trim() }); touch(); drawPays();
+      } }) : null]));
+    }
+    drawPays();
+    var inst = st.installments || { count: 0, factor: 1 };
+    var count = h('input', { type: 'number', min: '0', max: '24', value: String(inst.count), 'aria-label': 'Parcelas' }); count.addEventListener('input', function () { inst.count = Math.max(0, Math.min(24, +count.value || 0)); st.installments = inst; touch(); });
+    var factor = h('input', { inputmode: 'decimal', value: String(inst.factor).replace('.', ','), 'aria-label': 'Multiplicador do cartão' }); factor.addEventListener('input', function () { var f = +factor.value.replace(',', '.'); if (f >= 1 && f <= 3) { inst.factor = f; st.installments = inst; touch(); } });
+    save.addEventListener('click', function () {
+      A.run(save, 'Salvando…', async function () { var r = await api('/api/admin/settings', { settings: st }); data.settings = r.settings; data.pricesPublic = r.pricesPublic; dirty = false; save.disabled = true; A.setDirty(false); toast(r.pricesPublic ? 'Salvo. Os preços aparecem na loja.' : 'Salvo. Os preços ficam fechados; o cliente consulta no WhatsApp.'); }).catch(function () {});
+    });
+    box.append(h('summary', {}, [h('b', { text: 'Como os preços aparecem' }), h('span', { class: 'muted small', text: (data.pricesPublic ? 'Preços abertos' : 'Preços fechados') + ' · ' + (st.payments || []).map(function (p) { return p.label; }).join(', ') })]),
+      h('div', { class: 'stack' }, [vis, h('p', { class: 'hint', text: 'Fechados: nenhum valor sai do servidor, nem em busca, filtro ou WhatsApp. Um produto pode ficar em “Consultar preço” mesmo com a loja aberta.' }),
+        A.field('Texto ao lado do preço', label, 'Ex.: “no Pix”. Quando há desconto só para uma forma de pagamento, a loja mostra as duas linhas.'),
+        h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Formas de pagamento que a loja aceita' }), pays, h('small', { class: 'hint', text: 'Aparecem como “Preferência de pagamento” na página do produto e podem ser condição de desconto.' })]),
+        h('div', { class: 'grid2' }, [A.field('Parcelas no cartão (0 = não mostrar)', count), A.field('Multiplicador do cartão', factor, 'Total no cartão = preço × este número (ex.: 1,187). Use 1 para sem acréscimo.')]), save]));
+    return box;
+  }
   function quickPrices(main) {
     var focusStock = (location.hash.split('?')[1] || '') === 'estoque';
     var edits = {}, q = h('input', { type: 'search', placeholder: 'Buscar produto', 'aria-label': 'Buscar produto', class: 'adm-search' });
@@ -341,7 +671,7 @@
     function draw() {
       var t = A.slug(q.value);
       var rows = data.products.filter(function (p) { return (!t || A.slug(p.name).indexOf(t) > -1) && (cat === 'todas' || p.cat === cat); });
-      table.replaceChildren(h('div', { class: 'qt-row qt-head', role: 'row' }, [h('span', { role: 'columnheader', text: 'Produto' }), h('span', { role: 'columnheader', text: 'Preço no Pix (R$)' }), h('span', { role: 'columnheader', text: 'Disponível' })]));
+      table.replaceChildren(h('div', { class: 'qt-row qt-head', role: 'row' }, [h('span', { role: 'columnheader', text: 'Produto' }), h('span', { role: 'columnheader', text: 'Preço (R$)' }), h('span', { role: 'columnheader', text: 'Disponível' })]));
       rows.forEach(function (p) {
         var e = edits[p.id] || {}, price = h('input', { class: 'money', inputmode: 'decimal', value: A.reais(e.priceCents !== undefined ? e.priceCents : p.priceCents), 'aria-label': 'Preço de ' + p.name });
         var sw = A.toggle('', e.available !== undefined ? e.available : p.available); sw.input.setAttribute('aria-label', p.name + ' disponível');
@@ -354,11 +684,14 @@
     }
     saveBtn.addEventListener('click', function () {
       var items = Object.keys(edits).map(function (id) { return Object.assign({ id: id }, edits[id]); });
-      if (items.some(function (i) { return i.priceCents !== undefined && !(i.priceCents > 0); })) { toast('Há um preço vazio ou zerado. Confira antes de salvar.', 'warn'); return; }
+      var zero = items.filter(function (i) { return i.priceCents === 0; }).length;
+      if (items.some(function (i) { return i.priceCents !== undefined && (isNaN(i.priceCents) || i.priceCents < 0); })) { toast('Há um preço inválido. Confira antes de salvar.', 'warn'); return; }
+      if (zero && !confirm(zero + ' produto(s) ficarão sem preço e aparecerão como “Consultar preço”. Continuar?')) return;
       A.run(saveBtn, 'Salvando…', async function () { await api('/api/admin/products/quick', { items: items }); edits = {}; A.setDirty(false); await A.loadAll(); toast(items.length + (items.length === 1 ? ' produto atualizado' : ' produtos atualizados') + ' na loja.'); sync(); draw(); }).catch(function () {});
     });
     discard.addEventListener('click', function () { edits = {}; sync(); draw(); });
     q.addEventListener('input', draw); drawChips();
+    if (!focusStock) main.append(priceSettings());
     main.append(A.head(focusStock ? 'Estoque' : 'Preços e estoque', focusStock ? 'Desligue o que acabou. O produto continua na loja como “Indisponível”.' : 'Altere quantos preços quiser e salve tudo de uma vez. As promoções continuam valendo por cima destes preços.'), h('div', { class: 'toolbar' }, [q]), chips, table, h('div', { class: 'savebar' }, [h('span', { class: 'bar-gap' }), discard, saveBtn]));
     draw(); sync();
   }

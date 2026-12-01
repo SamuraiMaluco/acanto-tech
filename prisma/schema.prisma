@@ -61,6 +61,8 @@ model Category {
   name String
   type String
   short String?
+  parentId String?
+  position Int @default(0)
   products Product[]
 }
 model Product {
@@ -81,6 +83,12 @@ model Product {
   badge String @default("")
   gallery String @default("[]")
   videoId String @default("")
+  brand String @default("")
+  model String @default("")
+  sku String @default("")
+  priceVisibility String @default("inherit")
+  publishedAt DateTime?
+  extra String @default("{}")
   updatedAt DateTime @updatedAt
   @@index([published,position])
 }
@@ -153,4 +161,12 @@ model SiteSetting {
   key String @id
   value String
   updatedAt DateTime @updatedAt
+}
+
+model Favorite {
+  userId String
+  productId String
+  createdAt DateTime @default(now())
+  @@id([userId, productId])
+  @@index([userId])
 }

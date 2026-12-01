@@ -3,6 +3,7 @@
 import { db } from './db';
 import { sectionSchema, promotionSchema } from './site-schema';
 import { checkReferences, addVersion, newId } from './site';
+import { loadSettings, settingsSchema, SETTINGS_KEY } from './commerce';
 
 type Ok = (data: unknown, status?: number) => Response;
 type Fail = (status: number, message: string) => Response;
@@ -22,11 +23,14 @@ function view(r: any) {
 // inclusive incompleto). Salva sozinha, nunca é servida ao público e só é validada por inteiro ao publicar.
 const EDITOR_KEY = 'home.editor.working';
 const MAX_WORKING = 800_000;
-type Working = { sections: { id: string; payload: any; hidden: boolean }[]; removed: string[] };
+type Working = { sections: { id: string; payload: any; hidden: boolean }[]; removed: string[]; settings?: Record<string, unknown> };
+// Partes das configurações que o editor da página pode mudar (topo, abertura, movimento, navegação rápida). Preços e pagamento ficam fora.
+const PAGE_SETTINGS = ['headline', 'description', 'intro', 'motion', 'quickNav'] as const;
 function looksLikeWorking(w: any): w is Working {
   const id = (x: unknown) => typeof x === 'string' && /^(tmp-)?[a-z0-9-]{1,80}$/.test(x);
   return w && Array.isArray(w.sections) && w.sections.length <= 300 && w.sections.every((x: any) => x && id(x.id) && typeof x.hidden === 'boolean' && x.payload && typeof x.payload === 'object' && !Array.isArray(x.payload))
-    && Array.isArray(w.removed) && w.removed.length <= 300 && w.removed.every((x: unknown) => id(x));
+    && Array.isArray(w.removed) && w.removed.length <= 300 && w.removed.every((x: unknown) => id(x))
+    && (w.settings === undefined || w.settings === null || (typeof w.settings === 'object' && !Array.isArray(w.settings) && Object.keys(w.settings).every(k => (PAGE_SETTINGS as readonly string[]).includes(k))));
 }
 async function editorRoute(path: string, method: string, req: Request, actor: string, ok: Ok, fail: Fail, audit: (a: string, r: string) => Promise<void>) {
   if (path === 'admin/site/editor') {
@@ -52,6 +56,17 @@ async function editorRoute(path: string, method: string, req: Request, actor: st
       const problem = await checkReferences(r.data as any); if (problem) return Response.json({ error: `“${r.data.name}”: ${problem}`, section: i, component: -1 }, { status: 400 });
       parsed.push({ id: x.id, data: r.data, hidden: x.hidden });
     }
+    // Desconto de prateleira só com forma de pagamento que a loja oferece.
+    const current = await loadSettings();
+    for (const [i, x] of parsed.entries()) for (const [ci, c] of (x.data.components as any[]).entries())
+      if (c.type === 'products' && c.discount?.enabled && c.discount.condition && c.discount.condition !== 'custom' && !current.payments.some(p => p.id === c.discount.condition))
+        return Response.json({ error: `“${x.data.name}”: o desconto usa uma forma de pagamento que a loja não oferece.`, section: i, component: ci }, { status: 400 });
+    let nextSettings: any = null;
+    if (w.settings && Object.keys(w.settings).length) {
+      const merged = settingsSchema.safeParse({ ...current, ...w.settings });
+      if (!merged.success) { const issue = merged.error.issues[0]; return Response.json({ error: 'Topo da loja: ' + (issue.code === 'custom' ? issue.message : 'confira os campos'), section: -1, component: -1, settings: true }, { status: 400 }); }
+      nextSettings = merged.data;
+    }
     const rows = await db.siteSection.findMany(), existing = new Map(rows.map((r: any) => [r.id, r]));
     let published = 0, removed = 0;
     for (const id of w.removed) { const r: any = existing.get(id); if (!r) continue; await addVersion('section', id, 'delete', JSON.parse(r.draft), actor); await db.siteSection.delete({ where: { id } }); existing.delete(id); removed++; }
@@ -71,6 +86,7 @@ async function editorRoute(path: string, method: string, req: Request, actor: st
     }
     // espaços fora da cópia de trabalho (criados por outra via) vão para o fim, sem mudar o conteúdo
     let pos = parsed.length; for (const r of rows as any[]) if (!ids.includes(r.id) && existing.has(r.id)) await db.siteSection.update({ where: { id: r.id }, data: { position: pos++ } });
+    if (nextSettings) { const value = JSON.stringify(nextSettings); await db.siteSetting.upsert({ where: { key: SETTINGS_KEY }, create: { key: SETTINGS_KEY, value }, update: { value } }); published++; }
     await db.siteSetting.deleteMany({ where: { key: EDITOR_KEY } });
     await audit('site.publish', `${published} publicados, ${removed} removidos`);
     return ok({ ok: true, published, removed, ids });

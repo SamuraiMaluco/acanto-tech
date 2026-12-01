@@ -5,8 +5,9 @@
 window.STORE = {
   name: 'Acanto Tech',
   logo: ['acanto', 'tech'],         // logo em texto: [parte clara, parte amarela]
-  // Ao mudar name/headline/region, atualize também o <h1 id="hero-title"> de index.html (primeira pintura).
-  headline: 'iPhones lacrados e seminovos, a pronta entrega para',
+  // Título e descrição do topo agora são editados no painel (Meu site › Topo da loja). Este é só o texto de reserva
+  // usado antes do catálogo carregar; mantenha igual ao <h1 id="hero-title"> de index.html (primeira pintura).
+  headline: 'Seu próximo nível de tecnologia começa aqui.',
   region: 'todo o Rio',
   city: 'Rio de Janeiro - RJ',
   address: '',                      // ex.: 'Rua Exemplo, 123 — Bairro, Rio de Janeiro/RJ'

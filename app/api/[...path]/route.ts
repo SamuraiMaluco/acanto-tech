@@ -1,11 +1,13 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {auth} from '../../../lib/auth';
 import {db} from '../../../lib/db';
-import {categorySchema,productSchema,decode,publicProduct} from '../../../lib/catalog';
+import {categorySchema,productSchema,decode,publicProduct,parseExtra} from '../../../lib/catalog';
+import {loadCommerce,publicOffers,publicSettings,resolveShelf,buildPurchase,loadSettings} from '../../../lib/commerce';
+import {appOrigin} from '../../../lib/origin';
+import {commerceAdmin} from '../../../lib/commerce-admin';
 import {upload,uploadVideo,readMedia,VIDEO_MAX} from '../../../lib/storage';
-import {publicSections,activePromotions,pricingPromos,publicPromotions} from '../../../lib/site';
+import {publicPromotions} from '../../../lib/site';
 import {siteRoute} from '../../../lib/site-routes';
-import {finalPrice} from '../../../lib/pricing';
 import {activeBlocks,blockSchema,offerPrice} from '../../../lib/content';
 import {authenticator} from 'otplib';
 import {createHash} from 'node:crypto';
@@ -27,10 +29,14 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
    if(Number(req.headers.get('content-length')||0)>(p==='admin/upload-video'?VIDEO_MAX+1024*1024:9*1024*1024))return fail(413,'Arquivo muito grande');
   }
   if(p==='catalog'&&method==='GET'){
-   const [categories,products]=await Promise.all([db.category.findMany(),db.product.findMany({where:{published:true},orderBy:[{position:'asc'},{id:'asc'}]})]);
-   const [blocks,sections,promos]=await Promise.all([activeBlocks(),publicSections(),activePromotions()]);const show=process.env.SHOW_PRICES==='true';
-   // price = preço base com desconto de blocos antigos; basePrice = preço normal; promoções ativas seguem à parte e o navegador aplica as mesmas regras do servidor.
-   return json({categories,serverTime:Date.now(),blocks:blocks.map(b=>({...b,discounts:{}})),sections,promotions:publicPromotions(promos,show),products:products.map(x=>({...publicProduct({...x,priceCents:offerPrice(x.priceCents,x.id,blocks)},show),originalPrice:show?x.priceCents/100:0,basePrice:show?x.priceCents/100:0})),showPrices:show});
+   const c=await loadCommerce(),blocks=await activeBlocks(),show=c.show;
+   // price = preço base com desconto de blocos antigos; basePrice = preço normal. Produto com preço privado (geral ou dele) sai sem nenhum valor.
+   const products=c.products.map(x=>{const pub=publicProduct({...x,priceCents:offerPrice(x.priceCents,x.id,blocks)},show);return {...pub,originalPrice:pub.priceHidden?0:x.priceCents/100,basePrice:pub.priceHidden?0:x.priceCents/100};});
+   const priced=new Set(products.filter(x=>!x.priceHidden).map(x=>x.id)),pubList=products.map(x=>({id:x.id,cat:x.cat,brand:x.brand,cond:x.cond,available:x.available,publishedAt:x.publishedAt}));
+   // Prateleiras chegam com a lista final de produtos; a configuração do desconto não sai (as ofertas já trazem o resultado).
+   const sections=(c.sections as any[]).map(s=>({...s,components:s.components.map((k:any)=>k.type!=='products'?k:{id:k.id,type:k.type,span:k.span,align:k.align,animation:k.animation,visibility:k.visibility,startsAt:k.startsAt,endsAt:k.endsAt,title:k.title,subtitle:k.subtitle,layout:k.layout,priceDisplay:k.priceDisplay,productIds:resolveShelf(k,pubList,c.cats).filter(id=>!k.hidden.includes(id)),offerId:k.discount?.enabled?'prateleira-'+s.id+'-'+k.id:''})}));
+   const promotions=publicPromotions(c.promos as any,show).map((pr:any)=>({...pr,items:pr.items.map((i:any)=>priced.has(i.productId)||i.mode==='percent'?i:{...i,value:0})}));
+   return json({categories:c.cats,serverTime:Date.now(),blocks:blocks.map(b=>({...b,discounts:{}})),sections,promotions,offers:publicOffers(c.offers,priced),products,showPrices:show,settings:publicSettings(c.settings,show)});
   }
   if(p.startsWith('media/')&&method==='GET'){
    const id=p.split('/')[1];if(!uuid.test(id))return fail(404,'Mídia não encontrada');
@@ -44,17 +50,24 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
   if(!s)return fail(401,'Entre para continuar');
   if(!await rate('user:'+s.user.id,100))return fail(429,'Muitas solicitações');
   if(p==='purchase'&&method==='POST'){
-   const b=await req.json();const product=typeof b.id==='string'?await db.product.findUnique({where:{id:b.id}}):null;
-   if(!product?.published||!product.available)return fail(404,'Produto indisponível');
-   const v=decode(product);if(!Number.isInteger(b.color)||!v.colors[b.color]||!Array.isArray(b.opts)||b.opts.length>v.options.length)return fail(400,'Seleção inválida');
-   const choices=v.options.map((o:any,i:number)=>{const n=b.opts[i]??0;if(!Number.isInteger(n)||!o.values[n])throw new Error('Seleção inválida');return o.values[n]});
-   const lines=[`Olá! Vim pelo site da Acanto Tech. Tenho interesse em ${v.name} (${v.cond}).`,`Cor: ${v.colors[b.color][0]}`,...v.options.map((o:any,i:number)=>`${o.label}: ${choices[i][0]}`)];
-   // Preço e promoção revalidados agora, no servidor (a oferta pode ter mudado enquanto o cliente entrava).
-   const [blocksNow,promosNow]=await Promise.all([activeBlocks(),activePromotions()]);const legacy=offerPrice(v.priceCents,v.id,blocksNow);
-   const price=finalPrice(v,b.opts.map((n:number)=>n??0),pricingPromos(promosNow),legacy<v.priceCents?legacy:undefined);
-   if(process.env.SHOW_PRICES==='true'){lines.push(`Preço Pix: R$ ${(price.total/100).toFixed(2).replace('.',',')}`);if(price.promo)lines.push(`Promoção: ${price.promo.name}`);}
-   else if(price.promo)lines.push(`Vi a promoção: ${price.promo.name}`);
-   lines.push('Ainda está disponível?');const phone=(process.env.STORE_WHATSAPP||'5521991685763').replace(/\D/g,'');return json({url:`https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`});
+   const b=await req.json();if(typeof b.id!=='string'||!/^[a-z0-9-]{1,80}$/.test(b.id))return fail(400,'Seleção inválida');
+   const [c,blocksNow,product]=await Promise.all([loadCommerce(),activeBlocks(),db.product.findUnique({where:{id:b.id}})]);
+   const legacy=product?offerPrice(product.priceCents,product.id,blocksNow):undefined;
+   const seen=b.seen&&typeof b.seen==='object'?{total:typeof b.seen.total==='number'?b.seen.total:null,offer:typeof b.seen.offer==='string'?b.seen.offer:null}:undefined;
+   // Preço, oferta, variante e disponibilidade revalidados agora, no servidor (podem ter mudado enquanto o cliente entrava).
+   const r=buildPurchase({id:b.id,color:b.color,opts:b.opts,qty:b.qty===undefined?1:b.qty,payment:typeof b.payment==='string'?b.payment:'',seen},{product,others:c.products,settings:c.settings,show:c.show,offers:c.offers,legacy:product&&legacy!==undefined&&legacy<product.priceCents?legacy:undefined,catName:c.cats.find(x=>x.id===product?.cat)?.name||'',userName:s.user.name,origin:appOrigin()});
+   if(!r.ok){const {ok:_o,status,...rest}=r;return json(rest,status);}
+   const phone=(process.env.STORE_WHATSAPP||'5521991685763').replace(/\D/g,'');const text=r.lines.join('\n');
+   return json({url:`https://wa.me/${phone}?text=${encodeURIComponent(text)}`,message:text,total:r.total,offer:r.offer});
+  }
+  if(p==='favorites'){
+   // Favoritos da conta: só ids públicos de produto, para sincronizar entre aparelhos.
+   if(method==='GET')return json({ids:(await db.favorite.findMany({where:{userId:s.user.id},orderBy:{createdAt:'desc'},take:200})).map((f:any)=>f.productId)});
+   if(method==='POST'){const b=await req.json(),ok=(a:unknown)=>Array.isArray(a)&&a.length<=200&&a.every(x=>typeof x==='string'&&/^[a-z0-9-]{1,80}$/.test(x));const add=b.add??[],remove=b.remove??[];if(!ok(add)||!ok(remove))return fail(400,'Lista inválida');
+    if(remove.length)await db.favorite.deleteMany({where:{userId:s.user.id,productId:{in:remove}}});
+    const have=new Set((await db.favorite.findMany({where:{userId:s.user.id}})).map((f:any)=>f.productId));const exist=new Set((await db.product.findMany({where:{id:{in:add}},select:{id:true}})).map((x:any)=>x.id));
+    for(const id of add){if(have.size>=200)break;if(!have.has(id)&&exist.has(id)){await db.favorite.create({data:{userId:s.user.id,productId:id}});have.add(id);}}
+    return json({ids:[...have]});}
   }
   if(p==='admin/unlock'&&method==='POST'){
    if(!allowed(s))return fail(403,'Acesso negado');if(!await rate('otp:'+s.user.id,5,300))return fail(429,'Aguarde cinco minutos');
@@ -66,15 +79,25 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
   if(p==='admin/content'&&method==='POST'){const b=blockSchema.parse(await req.json());if(b.image&&!await db.media.findUnique({where:{id:b.image.split('/').pop()!}}))return fail(400,'Imagem inexistente');const products=await db.product.findMany({where:{id:{in:b.productIds}}});if(products.length!==new Set(b.productIds).size||Object.keys(b.discounts).some(id=>!products.some(p=>p.id===id&&b.discounts[id]<=p.priceCents)))return fail(400,'Produtos ou descontos inválidos');const data={payload:JSON.stringify(b),published:b.published};await db.contentBlock.upsert({where:{id:b.id},create:{id:b.id,...data},update:data});await audit(s.user.id,b.published?'content.publish':'content.draft',b.id);return json({ok:true});}
   if(p==='admin/content/delete'&&method==='POST'){const {id}=await req.json();if(typeof id!=='string'||!/^[a-z0-9-]{1,80}$/.test(id))return fail(400,'ID inválido');const old=await db.contentBlock.findUnique({where:{id}});if(!old)return fail(404,'Conteúdo não encontrado');await db.contentBlock.delete({where:{id}});await audit(s.user.id,'content.delete',id);return json({ok:true,deleted:JSON.parse(old.payload)});}
   {const r=await siteRoute(p,method,req,s.user.id,json,fail,(a,res)=>audit(s.user.id,a,res));if(r)return r as any;}
+  {const r=await commerceAdmin(p,method,req,json,fail,(a,res)=>audit(s.user.id,a,res),s.user.id);if(r)return r as any;}
   if(p==='admin/media'&&method==='GET')return json((await db.media.findMany({orderBy:{createdAt:'desc'},take:500})).map((m:any)=>({url:`/api/media/${m.id}`,kind:m.kind,size:m.size,createdAt:m.createdAt})));
   if(p==='admin/upload-video'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos envios seguidos. Aguarde um minuto.');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>VIDEO_MAX)return fail(400,'Vídeo MP4 ou WebM de até 60 MB');const url=await uploadVideo(Buffer.from(await file.arrayBuffer()));await audit(s.user.id,'media.upload-video',url);return json({url,kind:'video'});}
   if(p==='admin/audit'&&method==='GET')return json((await db.audit.findMany({orderBy:{createdAt:'desc'},take:100})).map((a:any)=>({action:a.action,resource:a.resource,createdAt:a.createdAt})));
   if(p==='admin/catalog' &&method==='GET')return json({categories:await db.category.findMany(),products:(await db.product.findMany({orderBy:{position:'asc'}})).map(decode)});
-  if(p==='admin/categories'&&method==='POST'){const b=categorySchema.parse(await req.json());await db.category.upsert({where:{id:b.id},create:b,update:{name:b.name,type:b.type,short:b.short}});await audit(s.user.id,'category.save',b.id);return json({ok:true});}
+  if(p==='admin/categories'&&method==='POST'){const b=categorySchema.parse(await req.json());if(b.parentId){const parent=await db.category.findUnique({where:{id:b.parentId}});if(!parent||parent.parentId)return fail(400,'Escolha uma categoria principal como "dentro de"');}await db.category.upsert({where:{id:b.id},create:b,update:{name:b.name,type:b.type,short:b.short,parentId:b.parentId,position:b.position}});await audit(s.user.id,'category.save',b.id);return json({ok:true});}
   if(p==='admin/products'&&method==='POST'){
    const b=productSchema.parse(await req.json());for(const color of b.colors){if(color[2]&&!await db.media.findUnique({where:{id:color[2].split('/').pop()!}}))return fail(400,'Foto inexistente')}
    for(const m of b.gallery){if(!await db.media.findUnique({where:{id:m.split('/').pop()!}}))return fail(400,'Foto inexistente')}
-   const {id,colors,options,specs,gallery,...rest}=b;const data={...rest,colors:JSON.stringify(colors),options:JSON.stringify(options),specs:JSON.stringify(specs),gallery:JSON.stringify(gallery)};await db.product.upsert({where:{id},create:{id,...data},update:data});await audit(s.user.id,b.published?'product.publish':'product.draft',id);return json({ok:true});
+   if(!await db.category.findUnique({where:{id:b.cat}}))return fail(400,'Categoria inexistente');
+   const st=await loadSettings(),d=b.extra.discount;
+   if(d?.enabled&&d.condition&&d.condition!=='custom'&&!st.payments.some(x=>x.id===d.condition))return fail(400,'A condição do desconto usa uma forma de pagamento que a loja não oferece');
+   if(b.extra.terms.some(t=>!st.terms.some(x=>x.id===t)))return fail(400,'Condição comercial desconhecida');
+   if(b.sku){const dup=await db.product.findFirst({where:{sku:b.sku}});if(dup&&dup.id!==b.id)return fail(400,'Este código (SKU) já é usado por outro produto');}
+   const old=await db.product.findUnique({where:{id:b.id}});
+   const {id,colors,options,specs,gallery,extra,...rest}=b;const data={...rest,colors:JSON.stringify(colors),options:JSON.stringify(options),specs:JSON.stringify(specs),gallery:JSON.stringify(gallery),extra:JSON.stringify(extra),publishedAt:b.published?(old?.publishedAt??new Date()):(old?.publishedAt??null)};
+   await db.product.upsert({where:{id},create:{id,...data},update:data});
+   const prevD=old?parseExtra(old.extra).discount:null;if(JSON.stringify(prevD)!==JSON.stringify(d))await audit(s.user.id,d?.enabled?'product.discount':'product.discount-off',id);
+   await audit(s.user.id,b.published?'product.publish':'product.draft',id);return json({ok:true});
   }
   if(p==='admin/products/quick'&&method==='POST'){
    // Atualização rápida de preço e disponibilidade (tela "Preços e estoque").
@@ -84,7 +107,7 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
    await db.$transaction(b.items.map((it:any)=>db.product.update({where:{id:it.id},data:{...(it.priceCents!==undefined?{priceCents:it.priceCents}:{}),...(it.available!==undefined?{available:it.available}:{})}})));
    await audit(s.user.id,'product.quick',String(b.items.length));return json({ok:true,count:b.items.length});
   }
-  if(p==='admin/archive'&&method==='POST'){const {id}=await req.json();if(typeof id!=='string')return fail(400,'ID inválido');await db.product.update({where:{id},data:{published:false}});await audit(s.user.id,'product.archive',id);return json({ok:true});}
+  if(p==='admin/archive'&&method==='POST'){const {id}=await req.json();if(typeof id!=='string')return fail(400,'ID inválido');if(!/^[a-z0-9-]{1,80}$/.test(id))return fail(400,'ID inválido');await db.product.update({where:{id},data:{published:false}});await audit(s.user.id,'product.archive',id);return json({ok:true});}
   if(p==='admin/upload'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos uploads');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>8*1024*1024)return fail(400,'Imagem de até 8 MB');const url=await upload(Buffer.from(await file.arrayBuffer()));await audit(s.user.id,'media.upload',url);return json({url});}
   return fail(404,'Rota não encontrada');
  }catch(e:any){if(e instanceof Error&&e.name==='ZodError'){const i=(e as any).issues?.[0];const custom=i&&i.code==='custom'&&i.message;return json({error:custom||'Dados inválidos; confira os campos',field:i?.path?.join('.')||''},400);}

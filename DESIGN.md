@@ -65,17 +65,21 @@ Regra de ouro: a ousadia fica concentrada na animação 3D. Fora dela, o design 
 | Aviso (toast) | `AcantoToast` | Substitui `alert()`; `role=status` |
 | Estados vazios | `.empty` | Catálogo vazio ou erro: explicam o que houve e oferecem WhatsApp ou “Tentar novamente” |
 
-## 6. Animação 3D
+## 6. Abertura cinematográfica (antiga animação 3D)
 
-- Tecnologia: **CSS 3D** (`perspective` + `preserve-3d`) e um único `requestAnimationFrame` por evento de rolagem. Sem GSAP, Three.js ou WebGL. O original já era CSS 3D e isso continua suficiente.
-- Aparelho com volume real: face traseira (lentes e flash originais), **tela frontal** com o logo, quatro laterais com espessura e reflexo especular que atravessa a superfície conforme o ângulo.
-- Roteiro, com `p` = progresso da rolagem dentro da seção (0–1):
-  - **Ato 1 (0–0,62):** o giro original, de −42° para frente, com rotateX/Z zerando e escala de 0,86 a 1,04. Texto 1 (“Vai de…”) entre 0,08 e 0,5.
-  - **Ato 2 (0,62–0,88):** o aparelho vira 164° e revela a tela; o halo da cor do produto se acende.
-  - **Ato 3 (0,88–1):** assentamento de +8°. Texto 2 (preço/CTA) a partir de 0,74.
-- Mapeamento **direto** da rolagem, sem atraso nem inércia: inverter a rolagem inverte o movimento exatamente. Não há scroll hijacking. A rolagem nativa é intocada (seção `sticky`).
-- Desempenho: as medidas ficam em cache (`measure()` no resize/ResizeObserver) e cada quadro só lê `scrollY` e escreve `transform`/`opacity` em elementos específicos. As partículas ficam em canvas a 1×, só com a seção visível e a aba ativa, e em menor número em aparelhos modestos (`hardwareConcurrency ≤ 4` ou `saveData`).
-- Movimento reduzido: cena estática (aparelho a −24°), textos visíveis, sem partículas.
+A animação 3D presa à rolagem (uma seção de 340vh entre o topo e o catálogo) virou uma **abertura curta e automática** (`public/js/intro.js` + `public/css/intro.css`). O aparelho, a luz, o brilho, a sombra no chão, o halo e as partículas são os mesmos; o roteiro é o mesmo, agora no tempo (~1,8 s) em vez da rolagem:
+
+- **Ato 1 (0–0,62):** giro de −42° para frente, rotateX/Z zerando, escala de 0,86 a 1,04.
+- **Ato 2 (0,62–0,88):** vira 164° e revela a tela com o logo; o halo se acende e o nome da loja aparece embaixo.
+- **Ato 3 (0,88–1):** assentamento de +8°; a camada some em 450 ms revelando a loja já carregada.
+
+Regras:
+- Só toca **no primeiro acesso**. `js/intro-gate.js` (no `<head>`) decide antes da primeira pintura e só então carrega o CSS e o JS da abertura; nas visitas seguintes nenhum dos dois é baixado.
+- Registro em `localStorage` (`acanto:abertura:v1` = `vista` ou `pulada` + data). Não volta ao atualizar, ao reabrir o navegador, em navegação interna, nem depois de login/logout. Apagar os dados de navegação mostra de novo.
+- Não toca com `prefers-reduced-motion`, sem `localStorage` (modo restrito: evitaria repetir a cada página) e quando a pessoa chega direto num produto, numa busca ou nos favoritos.
+- Qualquer toque, tecla, rolagem ou “Pular abertura” encerra na hora (o toque que pula não atravessa para o que está embaixo). Aba em segundo plano: pula direto.
+- O dono liga ou desliga em **Meu site › Topo da loja** e pode assistir de novo na pré-visualização (“Ver abertura”), sem gravar nada.
+- A abertura não fala de produto, marca ou categoria: é a assinatura da loja.
 
 ## 7. Motion system
 
@@ -97,10 +101,12 @@ Regra de ouro: a ousadia fica concentrada na animação 3D. Fora dela, o design 
 Regras:
 
 1. Só `transform` e `opacity` em animações contínuas. Cor e borda apenas em transições curtas de estado.
-2. O único movimento não provocado pela pessoa é a animação 3D, mais o carrossel com progresso visível e botão de pausa. Não há fade-in de seção ao rolar.
-3. Movimento que responde à pessoa mostra o que mudou: amostra de cor troca a imagem com `swap`, filtro faz os cartões entrarem, diálogo sobe.
-4. Nada anima fora da tela: o carrossel pausa via IntersectionObserver e as partículas param.
-5. `prefers-reduced-motion`: durações em 1ms, sem autoplay, sem shimmer e cena 3D estática.
+2. **Rolagem sempre nativa.** Sem scroll hijacking, snap obrigatório, seções presas ou trava de rolagem. A pessoa rola rápido, para, inverte e clica na hora (medido: rolagem de 4.000 px responde no mesmo quadro).
+3. **Predefinições de movimento** (Meu site › Topo da loja): Desativado, Discreto (entradas de 10 px), Fluido (padrão: 18 px + paralaxe leve das imagens com `animation-timeline: view()` onde o navegador suporta) e Cinematográfico (34 px e paralaxe maior). Só imagens, cartões-foto, banners e galerias se movem; **textos, preços e botões ficam parados**.
+4. Nada fica escondido à espera de animação: o que já está na tela ao chegar aparece na hora, e o restante é revelado antes de entrar (IntersectionObserver). Sem JavaScript, tudo aparece.
+5. Movimento que responde à pessoa mostra o que mudou: amostra de cor troca a imagem com `swap`, filtro faz os cartões entrarem, diálogo sobe.
+6. Nada anima fora da tela: o carrossel pausa via IntersectionObserver.
+7. `prefers-reduced-motion`: sem abertura, sem revelação, sem paralaxe, sem autoplay.
 
 ## 8. Painel administrativo (modo Operate)
 
@@ -162,6 +168,15 @@ Público: um dono de loja sem formação técnica, usando o painel entre um aten
 - **Modelos de campanha:** Black Friday, Natal, Queima de estoque, Lançamento, Evento personalizado e Promoção simples já trazem nome, selo, cor, datas sugeridas, temporizador e pop-up adequados.
 - **Preços e estoque numa tela:** tabela com todos os produtos, preço e disponível; as linhas alteradas ficam destacadas e um único "Salvar N alterações" grava tudo de uma vez.
 - **Mensagens:** confirmações dizem o que aconteceu e o que não aconteceu ("Rascunho salvo. A loja ainda não mudou."); erros dizem o que falta ("Falta: escreva o título."); estados vazios convidam a agir ("Cadastre o primeiro").
+
+## 10c. Loja multimarcas e pré-venda
+
+- **Topo compacto:** “Acanto Tech.” + título editável, descrição de até duas linhas, busca e a barra de **navegação rápida** (uma só, horizontal, com ícones ou fotos; automática a partir das categorias, ofertas e condições, ou escolhida pelo dono). Logo abaixo, o carrossel de destaques e as prateleiras. No celular, produtos aparecem já na primeira tela.
+- **Cartão de produto:** marca, condição, selo da oferta (com a condição, ex.: “10% OFF no Pix”), preço com o anterior riscado, linha “nas demais formas” quando o desconto depende do pagamento, parcelamento só quando o dono configurou, coração de favoritos. Sem preço público: “Consultar preço” (nunca R$ 0,00).
+- **Prateleiras:** título com linha de apoio; seleção manual ou automática (categoria, marca, condição, disponíveis, novidades); exibição de preço por prateleira; desconto coletivo com faixa visível da condição e contagem regressiva opcional.
+- **Vitrine filtrada** (`#explorar`): título, contagem, filtros como menus compactos (categoria, marca, condição, faixa de preço só com preços públicos, ordenação), interruptores (Em oferta, Disponíveis, Novidades) e **filtros aplicados** removíveis, como recomenda o Baymard.
+- **Página do produto:** marca, condição e oferta no topo; opções esgotadas riscadas e anunciadas; **preferência de pagamento** (as formas que a loja aceita + “A definir”) muda o preço exibido; quantidade; condições comerciais do produto; “Sobre esta unidade” para seminovos (conservação, bateria, acessórios). Barra fixa no celular com um único chamado: “Tenho interesse”.
+- **Pré-venda:** “Tenho interesse” → (login, se preciso, mantendo a escolha) → o servidor revalida e devolve a mensagem → a pessoa **revisa a mensagem** antes de abrir o WhatsApp. Preço mudado, oferta encerrada ou opção esgotada aparecem antes, com confirmação.
 
 ## 11. O que evitar (anti-padrões verificados)
 

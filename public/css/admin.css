@@ -564,3 +564,79 @@ button.back-link { background: none; border: 0; padding: 4px 0; font: inherit; f
   .adm-side { min-width: 0; }
   .tasks { grid-template-columns: 1fr; }
 }
+
+/* ======================================================================
+   Evolução comercial: cadastro multimarcas, descontos, prateleiras, editor em três áreas
+   ====================================================================== */
+.cat-line { grid-template-columns: 1.3fr 1fr 1fr 1fr auto auto; }
+.cat-line.sub { padding-left: 34px; } .cat-line.sub input:first-child { border-left: 2px solid var(--line-2); }
+.wiz-sec { display: grid; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+.wiz-sec > h3 { font-size: 16px; letter-spacing: -.01em; }
+.wiz-sec > .hint { margin-top: -8px; }
+.chip-a.add { border-style: dashed; color: var(--accent); }
+.chip-a.add:hover { border-color: var(--accent); color: var(--accent); }
+.inline-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inline-new.col { display: grid; }
+.inline-new input, .inline-new select { min-height: 40px; }
+.inline-new input.money { width: 120px; }
+.chips-row input { min-height: 36px; width: 150px; border-radius: 99px; padding: 0 14px; }
+.terms-box { display: grid; gap: 4px; }
+.check-line.term { align-items: flex-start; padding: 8px 10px; border-radius: 10px; }
+.check-line.term:hover { background: var(--bg); }
+.check-line.term input { margin-top: 2px; }
+.check-line.term span { display: grid; gap: 1px; }
+.check-line.term small { font-size: 13px; }
+.check-line.small { font-size: 13px; }
+.disc-preview { font-size: 15px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+.size-line { grid-template-columns: minmax(80px, auto) auto minmax(0, 140px) auto; }
+.disc-table { display: grid; gap: 2px; border-radius: 12px; overflow: hidden; }
+.dt-row { display: grid; grid-template-columns: minmax(0, 1.4fr) auto auto auto; gap: 10px; align-items: center; padding: 9px 12px; background: var(--bg); font-size: 13px; font-variant-numeric: tabular-nums; }
+.dt-row.dt-head { background: none; color: var(--muted); font-size: 12px; font-weight: 600; padding-block: 2px; }
+.dt-row.off { color: var(--muted); }
+.dt-name { display: grid; min-width: 0; } .dt-name b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); } .dt-name small { color: var(--muted); }
+.dt-after { color: var(--accent); font-weight: 700; }
+.dt-row.off .dt-after { color: var(--muted); font-weight: 400; }
+.dt-variants { background: var(--bg); padding: 0 12px 8px 24px; font-size: 13px; }
+.dt-variants summary { cursor: pointer; color: var(--text-2); padding: 4px 0; }
+.icon-pick { display: flex; flex-wrap: wrap; gap: 4px; }
+.icon-pick button { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text-2); display: grid; place-items: center; cursor: pointer; }
+.icon-pick button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.icon-pick .ico { width: 18px; height: 18px; }
+.nav-items { display: grid; gap: 10px; }
+.nav-item { border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; margin: 0; }
+.nav-item legend { padding: 0 6px; font-size: 12px; color: var(--muted); }
+.scope-global, .scope-local { padding: 14px; border-radius: 14px; border: 1px solid var(--line); }
+.scope-global > h3::after { content: " · global"; color: var(--muted); font-weight: 500; }
+.scope-local > h3::after { content: " · local"; color: var(--muted); font-weight: 500; }
+
+/* Editor em três áreas: estrutura à esquerda, a loja no centro, configurações à direita. */
+.ve-left { display: none; }
+.ve-empty { display: grid; gap: 10px; align-content: start; padding-top: 8px; }
+.ve-empty h2 { font-size: 18px; }
+.ve-empty .btn { justify-self: start; display: inline-flex; gap: 8px; align-items: center; }
+.ve-empty .ico { width: 16px; height: 16px; }
+button.ve-fixed-edit { width: 100%; border: 1px dashed var(--line-2); color: var(--text-2); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+button.ve-fixed-edit:hover, button.ve-fixed-edit.on { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
+@media (min-width: 1280px) {
+  .ve-main { grid-template-columns: 290px minmax(0, 1fr) 380px; }
+  .ve-left { display: block; overflow-y: auto; padding: 18px 14px 40px; border-right: 1px solid var(--line); background: var(--bg-2); }
+  .ve-left .ve-head h2 { font-size: 16px; }
+}
+/* Ações em vários produtos */
+.bulk-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 14px; margin-bottom: 10px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--accent); }
+.bulk-bar[hidden] { display: none; }
+.bulk-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.prod-row { grid-template-columns: auto 48px minmax(0, 1fr) auto auto auto; }
+.prod-row .row-pick { position: relative; z-index: 2; width: 20px; height: 20px; accent-color: var(--accent); }
+.prod-row.picked { background: var(--accent-soft); }
+.prod-row .lprice { display: grid; justify-items: end; gap: 2px; }
+.disc-tag { color: var(--accent); font-weight: 700; }
+.pick-all { padding: 6px 14px; color: var(--text-2); }
+.acanto-dialog.wide { width: min(94vw, 680px); }
+.acanto-dialog .disc-table { margin: 12px 0; max-height: 46vh; overflow: auto; }
+.price-settings { margin-bottom: 22px; }
+.price-settings > summary { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; cursor: pointer; list-style-position: inside; }
+.price-settings[open] > summary { margin-bottom: 16px; }
+@media (max-width: 860px) { .prod-row { grid-template-columns: auto 48px minmax(0, 1fr) auto; } .prod-row > .btn { display: none; } .dt-row { grid-template-columns: minmax(0, 1fr) auto auto; } .dt-row > :last-child:not(.dt-name) { grid-column: 1 / -1; justify-self: start; } }
+.wiz-body > .btn, .wiz-sec > .btn, .wiz-sec > button.btn { justify-self: start; }
+.ve-panel .inline-new input.money { width: 110px; flex: none; }

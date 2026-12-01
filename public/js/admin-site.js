@@ -7,8 +7,8 @@
   var A = window.AcantoAdmin, h = A.h, svg = A.svg, iconBtn = A.iconBtn, toast = A.toast, api = A.api, data = A.data;
   var uid = function () { return 'c' + Math.random().toString(36).slice(2, 10); };
   var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
-  var SLOTS = [['topo', 'Depois do topo', 'Logo abaixo da manchete e do carrossel de destaques'], ['meio', 'Depois da animação 3D', 'Entre o celular 3D e o catálogo'], ['catalogo', 'Depois do catálogo', 'Abaixo de todas as prateleiras de produtos'], ['final', 'Antes das dúvidas', 'Depois de "Sobre a loja", antes das perguntas frequentes']];
-  var FIXED = ['Manchete e carrossel de destaques', 'Animação 3D do celular', 'Catálogo completo com filtros', 'Como comprar e Sobre a loja', 'Dúvidas frequentes e rodapé'];
+  var SLOTS = [['topo', 'Depois do topo', 'Logo abaixo do título, da busca, da navegação rápida e do carrossel'], ['meio', 'Antes do catálogo', 'Entre os espaços do topo e o catálogo completo'], ['catalogo', 'Depois do catálogo', 'Abaixo de todas as categorias de produtos'], ['final', 'Antes das dúvidas', 'Depois de "Sobre a loja", antes das perguntas frequentes']];
+  var FIXED = ['Topo da loja (título, busca, navegação rápida, destaques)', '', 'Catálogo completo com filtros', 'Como comprar e Sobre a loja', 'Dúvidas frequentes e rodapé'];
   var PALETTE = [['#f7d046', 'Amarelo da marca'], ['#ff5a36', 'Vermelho de urgência'], ['#2fbf71', 'Verde'], ['#5b8def', 'Azul'], ['#f5f5f7', 'Branco']];
   var ACTIONS = { draft: 'Rascunho salvo', publish: 'Publicado', unpublish: 'Despublicado', delete: 'Excluído', restore: 'Versão restaurada', duplicate: 'Criado como cópia' };
 
@@ -23,9 +23,11 @@
     compare: { label: 'Comparativo', group: 'Texto', hint: 'Compare até 4 modelos lado a lado.', make: function () { return { title: '', columns: ['', ''], rows: [{ label: '', values: ['', ''] }] }; } },
     testimonials: { label: 'Depoimentos', group: 'Texto', hint: 'Depoimentos reais de clientes.', make: function () { return { title: '', items: [{ quote: '', author: '', detail: '' }] }; } },
     faq: { label: 'Perguntas frequentes', group: 'Texto', hint: 'Perguntas que abrem e fecham.', make: function () { return { title: '', items: [{ q: '', a: '' }] }; } },
-    shelf: { type: 'products', label: 'Prateleira de produtos', group: 'Produtos', hint: 'Cartões em rolagem lateral.', make: function () { return { title: '', productIds: [], layout: 'shelf' }; } },
-    carousel: { type: 'products', label: 'Carrossel de produtos', group: 'Produtos', hint: 'Um produto grande por vez.', make: function () { return { title: '', productIds: [], layout: 'carousel' }; } },
-    grid: { type: 'products', label: 'Grade de produtos', group: 'Produtos', hint: 'Cartões em linhas e colunas.', make: function () { return { title: '', productIds: [], layout: 'grid' }; } },
+    shelf: { type: 'products', label: 'Prateleira de produtos', group: 'Produtos', hint: 'Cartões em rolagem lateral.', make: function () { return shelfDefaults('shelf'); } },
+    carousel: { type: 'products', label: 'Carrossel de produtos', group: 'Produtos', hint: 'Um produto grande por vez.', make: function () { return shelfDefaults('carousel'); } },
+    grid: { type: 'products', label: 'Grade de produtos', group: 'Produtos', hint: 'Cartões em linhas e colunas.', make: function () { return shelfDefaults('grid'); } },
+    recent: { label: 'Vistos recentemente', group: 'Produtos', hint: 'Os produtos que o próprio cliente abriu. Some quando não há nenhum.', make: function () { return { title: 'Vistos recentemente' }; } },
+    quicknav: { label: 'Navegação rápida', group: 'Ação', hint: 'Atalhos horizontais para categorias, marcas, ofertas.', make: function () { return { title: '', items: [navItem('Ofertas', 'tag', { kind: 'explore', offers: true })], style: 'icons' }; } },
     featured: { label: 'Produto em destaque', group: 'Produtos', hint: 'Um produto com foto grande e texto.', make: function () { return { productId: '', title: '', text: '', side: 'left' }; } },
     image: { label: 'Fotografia', group: 'Mídia', hint: 'Uma foto com legenda e link opcionais.', make: function () { return { src: '', alt: '', ratio: 'auto', caption: '', link: null }; } },
     gallery: { label: 'Galeria de fotos', group: 'Mídia', hint: 'Várias fotos em grade ou rolagem.', make: function () { return { images: [], layout: 'grid' }; } },
@@ -38,6 +40,16 @@
     announcement: { label: 'Barra de anúncio', group: 'Página inteira', hint: 'Faixa no topo de todas as páginas.', make: function () { return { text: '', link: null }; } },
     popup: { label: 'Pop-up', group: 'Página inteira', hint: 'Janela com imagem ou vídeo.', make: function () { return { title: '', text: '', image: '', videoSource: 'none', src: '', videoId: '', button: null, frequency: 'session' }; } }
   };
+  function shelfDefaults(layout) {
+    return { title: '', subtitle: '', productIds: [], layout: layout, feed: { mode: 'manual', cat: '', brand: '', cond: '', onlyAvailable: false, recentDays: 0, limit: 12 }, exclude: [], hidden: [], priceDisplay: 'auto',
+      discount: { enabled: false, mode: 'percent', value: 10, condition: '', conditionLabel: '', name: '', applyTo: 'listed', listed: [], excludeProducts: [], excludeVariants: [], startsAt: null, endsAt: null, show: { badge: true, strike: true, saved: false, countdown: false } } };
+  }
+  function navItem(label, icon, link) { return { id: uid(), label: label, icon: icon || 'grid', image: '', link: link || { kind: 'explore' }, startsAt: null, endsAt: null }; }
+  function shelfFill(c) {
+    // Prateleiras antigas (antes desta versão) ganham os campos novos com valores que não mudam nada.
+    var d = shelfDefaults(c.layout); ['subtitle', 'feed', 'exclude', 'hidden', 'priceDisplay', 'discount'].forEach(function (k) { if (c[k] === undefined) c[k] = d[k]; });
+    c.discount.show = Object.assign({}, d.discount.show, c.discount.show || {}); return c;
+  }
   function typeKey(c) { return c.type === 'products' ? ({ shelf: 'shelf', carousel: 'carousel', grid: 'grid' }[c.layout] || 'shelf') : c.type; }
   function newComponent(key) { var t = T[key]; return Object.assign({ type: t.type || key, id: uid(), span: 'full', align: 'start', animation: 'none', visibility: 'all', startsAt: null, endsAt: null }, t.make()); }
   function productName(id) { var p = data.products.filter(function (x) { return x.id === id; })[0]; return p ? p.name : id; }
@@ -49,7 +61,9 @@
       case 'specs': return c.rows.length + ' linhas' + (c.title ? ' · ' + c.title : '');
       case 'benefits': case 'testimonials': case 'faq': return c.items.length + ' itens' + (c.title ? ' · ' + c.title : '');
       case 'compare': return c.columns.filter(Boolean).join(' × ') || 'Comparativo';
-      case 'products': return c.productIds.length + (c.productIds.length === 1 ? ' produto' : ' produtos') + (c.title ? ' · ' + c.title : '');
+      case 'products': return (c.feed && c.feed.mode === 'auto' ? 'Automática' : c.productIds.length + (c.productIds.length === 1 ? ' produto' : ' produtos')) + (c.discount && c.discount.enabled ? ' · com desconto' : '') + (c.title ? ' · ' + c.title : '');
+      case 'quicknav': return c.items.length + (c.items.length === 1 ? ' atalho' : ' atalhos');
+      case 'recent': return c.title || 'Vistos recentemente';
       case 'featured': return c.productId ? productName(c.productId) : 'Escolha o produto';
       case 'image': return c.alt || (c.src ? 'Foto escolhida' : 'Escolha a foto');
       case 'gallery': return c.images.length + ' fotos';
@@ -77,7 +91,13 @@
       case 'compare': if (c.columns.some(function (x) { return !need(x); })) m = 'dê nome a todas as colunas'; else if (c.rows.some(function (r) { return !need(r.label); })) m = 'dê nome a todas as linhas'; break;
       case 'testimonials': if (c.items.some(function (x) { return !need(x.quote) || !need(x.author); })) m = 'todo depoimento precisa de texto e autor'; break;
       case 'faq': if (c.items.some(function (x) { return !need(x.q) || !need(x.a); })) m = 'preencha pergunta e resposta'; break;
-      case 'products': if (!c.productIds.length) m = 'escolha pelo menos um produto'; break;
+      case 'products': if ((!c.feed || c.feed.mode === 'manual') && !c.productIds.length) m = 'escolha pelo menos um produto ou use a seleção automática';
+        else if (c.discount && c.discount.enabled && !(c.discount.value >= 1)) m = 'informe o valor do desconto da prateleira';
+        else if (c.discount && c.discount.enabled && c.discount.mode === 'percent' && c.discount.value > 90) m = 'o desconto vai até 90%';
+        else if (c.discount && c.discount.enabled && c.discount.condition === 'custom' && !c.discount.conditionLabel.trim()) m = 'descreva a condição do desconto';
+        else if (c.discount && c.discount.enabled && c.discount.show.countdown && !c.discount.endsAt) m = 'escolha quando o desconto termina (para a contagem)';
+        break;
+      case 'quicknav': if (!c.items.length || c.items.some(function (i) { return !i.label.trim(); })) m = 'dê um nome a cada atalho'; break;
       case 'featured': if (!c.productId) m = 'escolha o produto'; break;
       case 'image': if (!c.src) m = 'escolha a foto'; else if (!need(c.alt)) m = 'descreva a foto (texto alternativo)'; else if (!linkOk(c.link)) m = 'complete o destino do link'; break;
       case 'gallery': if (c.images.length < 2) m = 'escolha pelo menos 2 fotos'; else if (c.images.some(function (i) { return !need(i.alt); })) m = 'descreva todas as fotos'; break;
@@ -256,6 +276,163 @@
     draw(); return box;
   }
 
+  /* ---------- prateleira: seleção manual ou automática, exibição de preço e desconto coletivo ---------- */
+  function publicList() {
+    return data.products.filter(function (p) { return p.published; }).map(function (p) { return { id: p.id, cat: p.cat, brand: p.brand || '', cond: p.cond || '', available: p.available, publishedAt: p.publishedAt ? new Date(p.publishedAt).toISOString() : null, priceCents: p.priceCents, options: p.options }; });
+  }
+  function resolved(c) { return window.AcantoPricing ? window.AcantoPricing.resolveShelf(c, publicList(), data.categories, Date.now()) : c.productIds.slice(); }
+  function payOpts() { return ((data.settings && data.settings.payments) || []); }
+  function condText(d) { var p = payOpts().filter(function (x) { return x.id === d.condition; })[0]; return p ? 'no ' + p.label : d.condition === 'custom' ? d.conditionLabel : ''; }
+  function shelfForm(c, ch) {
+    var out = [fText(c, 'title', 'Título (opcional)', { max: 160, placeholder: 'Ex.: Ofertas da semana' }, ch), fText(c, 'subtitle', 'Linha de apoio (opcional)', { max: 240, placeholder: 'Ex.: Preços especiais até domingo' }, ch),
+      fSegment(c, 'layout', 'Formato', [['shelf', 'Prateleira'], ['carousel', 'Carrossel'], ['grid', 'Grade']], ch)];
+    var feedBox = h('div', { class: 'stack' }), fm = { m: c.feed.mode };
+    function drawFeed() {
+      feedBox.replaceChildren();
+      if (c.feed.mode === 'manual') { feedBox.append(fProducts(c, 'productIds', ch)); return; }
+      var brands = data.products.map(function (p) { return p.brand; }).filter(function (b, i, a) { return b && a.indexOf(b) === i; }).sort();
+      var conds = data.products.map(function (p) { return p.cond; }).filter(function (b, i, a) { return b && a.indexOf(b) === i; });
+      var upd = function () { ch(); drawCount(); };
+      var count = h('p', { class: 'hint', role: 'status' });
+      function drawCount() { var ids = resolved(c); count.textContent = ids.length ? ids.length + (ids.length === 1 ? ' produto entra agora: ' : ' produtos entram agora: ') + ids.slice(0, 6).map(productName).join(', ') + (ids.length > 6 ? '…' : '') : 'Nenhum produto publicado combina com essa seleção agora.'; }
+      feedBox.append(h('div', { class: 'grid2' }, [fSelect(c.feed, 'cat', 'Categoria', [['', 'Todas']].concat(data.categories.map(function (x) { return [x.id, x.name]; })), upd), fSelect(c.feed, 'brand', 'Marca', [['', 'Todas']].concat(brands.map(function (b) { return [b, b]; })), upd)]),
+        h('div', { class: 'grid2' }, [fSelect(c.feed, 'cond', 'Condição', [['', 'Qualquer']].concat(conds.map(function (b) { return [b, b]; })), upd), fSelect(c.feed, 'recentDays', 'Publicados', [[0, 'Qualquer data'], [7, 'Nos últimos 7 dias'], [15, 'Nos últimos 15 dias'], [30, 'Nos últimos 30 dias'], [60, 'Nos últimos 60 dias']].map(function (x) { return [String(x[0]), x[1]]; }), function () { c.feed.recentDays = +c.feed.recentDays || 0; upd(); })]),
+        fToggle(c.feed, 'onlyAvailable', 'Só produtos disponíveis', upd), fSelect(c.feed, 'limit', 'Quantos no máximo', [4, 6, 8, 12, 16, 24, 40].map(function (n) { return [String(n), String(n)]; }), function () { c.feed.limit = +c.feed.limit || 12; upd(); }), count);
+      if (c.exclude.length) feedBox.append(h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Tirados desta prateleira' }), h('div', { class: 'chips-row' }, c.exclude.map(function (id) {
+        return h('button', { type: 'button', class: 'chip-a', text: productName(id) + ' · trazer de volta', onclick: function () { c.exclude = c.exclude.filter(function (x) { return x !== id; }); ch(); drawFeed(); } });
+      }))]));
+      feedBox.append(h('details', { class: 'opt-more' }, [h('summary', { text: 'Fixar produtos no começo (opcional)' }), fProducts(c, 'productIds', ch)]));
+      drawCount();
+      if (c.feed.recentDays) c.feed.recentDays = +c.feed.recentDays;
+    }
+    out.push(h('div', { class: 'afield' }, [fSegment(fm, 'm', 'Quais produtos', [['manual', 'Escolher um a um'], ['auto', 'Seleção automática']], function () { c.feed.mode = fm.m; ch(); drawFeed(); }),
+      h('p', { class: 'hint', text: 'Automática: a prateleira se atualiza sozinha com os produtos publicados que combinam (ex.: todos os consoles, todos os seminovos, novidades).' })]), feedBox);
+    drawFeed();
+    out.push(fSelect(c, 'priceDisplay', 'Preço nos cartões', [['auto', 'Preço e oferta (padrão)'], ['current', 'Só o preço atual'], ['from', '“A partir de”'], ['consult', '“Consultar preço”'], ['hide', 'Sem preço']], ch, 'Só muda a apresentação aqui. Preço que é privado continua privado.'));
+    // Desconto coletivo
+    var d = c.discount, dBox = h('div', { class: 'stack' }), table = h('div', { class: 'disc-table' });
+    function drawTable() {
+      var ids = resolved(c).filter(function (id) { return c.hidden.indexOf(id) < 0; });
+      if (!ids.length) { table.replaceChildren(h('p', { class: 'hint', text: 'Adicione produtos à prateleira para ver os preços com desconto.' })); return; }
+      table.replaceChildren(h('div', { class: 'dt-row dt-head', 'aria-hidden': 'true' }, [h('span', { text: 'Produto' }), h('span', { text: 'Hoje' }), h('span', { text: 'Com desconto' }), h('span')]));
+      ids.forEach(function (id) {
+        var p = data.products.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+        var out = d.excludeProducts.indexOf(id) > -1, notListed = d.applyTo === 'listed' && d.listed.indexOf(id) < 0, noPrice = !(p.priceCents > 0), tooBig = d.mode === 'amount' && d.value >= p.priceCents;
+        var after = noPrice ? 0 : d.mode === 'percent' ? Math.round(p.priceCents * (100 - d.value) / 100) : p.priceCents - d.value;
+        var state = noPrice ? 'Sem preço cadastrado' : tooBig ? 'Desconto maior que o preço' : out ? 'Fora do desconto' : notListed ? 'Entrou depois · sem desconto' : '';
+        var btn = noPrice ? h('span') : out ? h('button', { type: 'button', class: 'link-btn', text: 'Incluir', onclick: function () { d.excludeProducts = d.excludeProducts.filter(function (x) { return x !== id; }); if (d.applyTo === 'listed' && d.listed.indexOf(id) < 0) d.listed.push(id); ch(); drawTable(); } })
+          : notListed ? h('button', { type: 'button', class: 'link-btn', text: 'Dar o desconto', onclick: function () { d.listed.push(id); ch(); drawTable(); } })
+          : h('button', { type: 'button', class: 'link-btn', text: 'Tirar do desconto', onclick: function () { d.excludeProducts.push(id); ch(); drawTable(); } });
+        var row = h('div', { class: 'dt-row' + (state ? ' off' : '') }, [h('span', { class: 'dt-name' }, [h('b', { text: p.name }), state ? h('small', { text: state }) : null]), h('span', { text: noPrice ? '—' : A.money(p.priceCents) }), h('span', { class: 'dt-after', text: state ? '—' : A.money(after) + ' ' + condText(d) }), btn]);
+        table.append(row);
+        // Variantes fora do desconto (ex.: só a versão de 1 TB fica de fora)
+        if (!state && p.options.some(function (o) { return o.values.length > 1; })) {
+          var vd = h('details', { class: 'dt-variants' }, [h('summary', { text: d.excludeVariants.some(function (x) { return x.indexOf(id + '|') === 0; }) ? 'Algumas opções fora do desconto' : 'Todas as opções com desconto' })]);
+          p.options.forEach(function (o, g) {
+            if (o.values.length < 2) return;
+            o.values.forEach(function (v, k) {
+              var key = id + '|' + g + ':' + k, cb = h('input', { type: 'checkbox', checked: d.excludeVariants.indexOf(key) < 0 });
+              cb.addEventListener('change', function () { if (cb.checked) d.excludeVariants = d.excludeVariants.filter(function (x) { return x !== key; }); else d.excludeVariants.push(key); ch(); });
+              vd.append(h('label', { class: 'check-line small' }, [cb, h('span', { text: o.label + ': ' + v[0] })]));
+            });
+          });
+          table.append(vd);
+        }
+      });
+    }
+    function drawDisc() {
+      dBox.replaceChildren();
+      var tog = A.toggle('Aplicar desconto na prateleira', d.enabled);
+      tog.input.addEventListener('change', function () {
+        d.enabled = tog.input.checked;
+        if (d.enabled && d.applyTo === 'listed' && !d.listed.length) d.listed = resolved(c);
+        ch(); drawDisc();
+      });
+      dBox.append(tog.el, h('p', { class: 'hint', text: 'Desconto para todos os produtos desta prateleira, sem editar um por um. Não soma com outros descontos: vale o melhor preço.' }));
+      if (!d.enabled) return;
+      var val = h('input', { class: 'money', inputmode: 'decimal', value: d.mode === 'percent' ? String(d.value) : A.reais(d.value), 'aria-label': 'Valor do desconto' });
+      val.addEventListener('input', function () { var v = d.mode === 'percent' ? Math.round(+val.value.replace(',', '.')) : A.centsFrom(val.value); d.value = isNaN(v) ? 0 : v; ch(); drawTable(); });
+      var mode = { m: d.mode };
+      var condSel = h('select', { 'aria-label': 'Condição' }, [h('option', { value: '', text: 'Vale para qualquer forma de pagamento' })].concat(payOpts().map(function (x) { return h('option', { value: x.id, text: 'Só no ' + x.label }); })).concat([h('option', { value: 'custom', text: 'Outra condição (o vendedor confirma)' })]));
+      condSel.value = d.condition; condSel.addEventListener('change', function () { d.condition = condSel.value; ch(); drawDisc(); });
+      var apply = { v: d.applyTo };
+      var per = { v: !d.startsAt && !d.endsAt ? 'sempre' : d.startsAt ? 'agendar' : 'ate' };
+      var dates = h('div', { class: 'grid2' });
+      if (per.v === 'agendar') dates.append(fDate(d, 'startsAt', 'Começa em', ch));
+      if (per.v !== 'sempre') dates.append(fDate(d, 'endsAt', 'Termina em', ch));
+      var shows = h('div', { class: 'chips-row' }, [['badge', 'Selo com %'], ['strike', 'Preço antigo riscado'], ['saved', 'Valor economizado'], ['countdown', 'Contagem regressiva']].map(function (x) {
+        var on = d.show[x[0]]; return h('button', { type: 'button', class: 'chip-a' + (on ? ' on' : ''), 'aria-pressed': String(on), text: x[1], onclick: function () { d.show[x[0]] = !on; ch(); drawDisc(); } });
+      }));
+      dBox.append.apply(dBox, [h('div', { class: 'disc-row' }, [fSegment(mode, 'm', 'Tipo', [['percent', 'Porcentagem'], ['amount', 'Valor em R$']], function () { d.mode = mode.m; d.value = d.mode === 'percent' ? 10 : 10000; ch(); drawDisc(); }),
+        h('div', { class: 'disc-val' }, [val, h('span', { class: 'unit', text: d.mode === 'percent' ? '%' : 'reais a menos' })])]),
+        h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Condição' }), condSel]),
+        d.condition === 'custom' ? fText(d, 'conditionLabel', 'Qual condição?', { max: 60, placeholder: 'Ex.: na troca do seu usado', hint: 'Aparece junto da oferta. Não entra no preço calculado.' }, ch) : null,
+        fSegment(apply, 'v', 'Produtos que entrarem depois', [['listed', 'Não recebem sozinhos'], ['all', 'Recebem o desconto']], function () { d.applyTo = apply.v; if (d.applyTo === 'listed') d.listed = resolved(c); ch(); drawTable(); }),
+        fSegment(per, 'v', 'Por quanto tempo', [['sempre', 'Sem prazo'], ['ate', 'Até uma data'], ['agendar', 'Agendar']], function () { if (per.v === 'sempre') { d.startsAt = null; d.endsAt = null; d.show.countdown = false; } if (per.v === 'ate') d.startsAt = null; ch(); drawDisc(); }), dates,
+        h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Como aparece' }), shows]), fText(d, 'name', 'Nome da oferta (opcional)', { max: 60, placeholder: 'Ex.: Semana do Pix' }, ch),
+        h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Preços que vão aparecer' }), table])].filter(Boolean));
+      drawTable();
+    }
+    drawDisc();
+    out.push(h('details', { class: 'opt-more', open: d.enabled ? true : undefined }, [h('summary', { text: 'Desconto na prateleira' + (d.enabled ? ' · ligado' : '') }), dBox]));
+    return out;
+  }
+  /* ---------- atalhos da navegação rápida ---------- */
+  var NAV_ICON_LABEL = { grid: 'Tudo', phone: 'Celular', laptop: 'Notebook', tablet: 'Tablet', console: 'Console', watch: 'Relógio', audio: 'Áudio', monitor: 'Monitor', tv: 'TV', accessory: 'Acessório', tag: 'Etiqueta', bolt: 'Raio', star: 'Estrela', box: 'Caixa', refresh: 'Seminovo', clock: 'Relógio de tempo', moto: 'Moto' };
+  function navTargetEditor(it, ch) {
+    var l = it.link, kindOf = function () { return l.kind !== 'explore' ? l.kind : l.offers ? 'offers' : l.recent ? 'recent' : l.cat ? 'cat' : l.brand ? 'brand' : l.cond ? 'cond' : l.max ? 'max' : l.q ? 'q' : 'all'; };
+    var k = { v: kindOf() }, box = h('div', { class: 'stack' });
+    var opts = [['all', 'Todos os produtos'], ['cat', 'Uma categoria'], ['brand', 'Uma marca'], ['cond', 'Uma condição'], ['offers', 'Produtos em oferta'], ['recent', 'Novidades'], ['q', 'Uma busca'], ['section', 'Um espaço da página'], ['promotion', 'Uma promoção'], ['product', 'Um produto'], ['whatsapp', 'WhatsApp']];
+    if (data.pricesPublic) opts.splice(7, 0, ['max', 'Faixa de preço (até)']);
+    function setKind() {
+      var v = k.v;
+      if (v === 'section') it.link = { kind: 'section', id: (data.sections[0] || {}).id || 'secao' };
+      else if (v === 'promotion') it.link = { kind: 'promotion', id: (data.promotions[0] || {}).id || 'promo' };
+      else if (v === 'product') it.link = { kind: 'product', id: (data.products[0] || {}).id || '' };
+      else if (v === 'whatsapp') it.link = { kind: 'whatsapp', text: 'Olá! Vim pelo site e gostaria de atendimento.' };
+      else { it.link = { kind: 'explore', cat: '', brand: '', cond: '', offers: v === 'offers', recent: v === 'recent', max: 0, q: '' }; if (v === 'cat') it.link.cat = (data.categories[0] || {}).id || ''; if (v === 'max') it.link.max = 3000; }
+      l = it.link; ch(); draw();
+    }
+    function draw() {
+      box.replaceChildren(fSelect(k, 'v', 'Leva para', opts, setKind));
+      if (k.v === 'cat') box.append(fSelect(l, 'cat', 'Categoria', data.categories.map(function (x) { return [x.id, x.name]; }), ch));
+      if (k.v === 'brand') box.append(fText(l, 'brand', 'Marca', { max: 60, placeholder: 'Ex.: Samsung' }, ch));
+      if (k.v === 'cond') box.append(fText(l, 'cond', 'Condição', { max: 60, placeholder: 'Ex.: Seminovo' }, ch));
+      if (k.v === 'q') box.append(fText(l, 'q', 'Termo da busca', { max: 80, placeholder: 'Ex.: 144 Hz' }, ch));
+      if (k.v === 'max') { var mx = h('input', { class: 'money', inputmode: 'decimal', value: String(l.max || ''), 'aria-label': 'Valor máximo em reais' }); mx.addEventListener('input', function () { l.max = Math.max(0, parseInt(mx.value.replace(/\D/g, ''), 10) || 0); ch(); }); box.append(A.field('Até (R$, sem centavos)', mx)); }
+      if (k.v === 'section') box.append(fSelect(l, 'id', 'Espaço', data.sections.map(function (r) { return [r.id, (r.live || r.draft).name]; }), ch));
+      if (k.v === 'promotion') box.append(fSelect(l, 'id', 'Promoção', data.promotions.map(function (r) { return [r.id, r.draft.name]; }), ch));
+      if (k.v === 'product') box.append(fProduct(l, 'id', ch));
+      if (k.v === 'whatsapp') box.append(fText(l, 'text', 'Mensagem inicial', { max: 300 }, ch));
+    }
+    draw(); return box;
+  }
+  function navItemsEditor(items, ch) {
+    var box = h('div', { class: 'nav-items' });
+    function draw() {
+      box.replaceChildren();
+      items.forEach(function (it, i) {
+        var icons = h('div', { class: 'icon-pick', role: 'radiogroup', 'aria-label': 'Ícone' }, Object.keys(NAV_ICON_LABEL).map(function (name) {
+          var on = it.icon === name;
+          return h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), class: on ? 'on' : '', title: NAV_ICON_LABEL[name], 'aria-label': NAV_ICON_LABEL[name], onclick: function () { it.icon = name; ch(); draw(); } }, [navSvg(name)]);
+        }));
+        box.append(h('fieldset', { class: 'nav-item' }, [h('legend', { text: it.label || 'Atalho ' + (i + 1) }), fText(it, 'label', 'Nome do atalho', { max: 40, placeholder: 'Ex.: Consoles' }, ch), h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Ícone' }), icons]),
+          fMedia(it, 'image', 'Foto no lugar do ícone (opcional)', 'image', ch), navTargetEditor(it, ch),
+          h('details', { class: 'opt-more' }, [h('summary', { text: 'Atalho temporário' }), h('div', { class: 'grid2' }, [fDate(it, 'startsAt', 'Aparece a partir de', ch), fDate(it, 'endsAt', 'Some em', ch)])]),
+          h('div', { class: 'ce-actions' }, [i ? iconBtn('up', 'Subir', function () { items.splice(i - 1, 0, items.splice(i, 1)[0]); ch(); draw(); }) : null, i < items.length - 1 ? iconBtn('down', 'Descer', function () { items.splice(i + 1, 0, items.splice(i, 1)[0]); ch(); draw(); }) : null,
+            h('button', { type: 'button', class: 'link-btn danger-link', text: 'Excluir atalho', onclick: function () { items.splice(i, 1); ch(); draw(); } })])]));
+      });
+      if (items.length < 16) box.append(h('button', { type: 'button', class: 'btn ghost small', text: '+ Atalho', onclick: function () { items.push(navItem('', 'grid', { kind: 'explore' })); ch(); draw(); } }));
+    }
+    draw(); return box;
+  }
+  var NAV_SVG = { grid: 'M3.5 3.5h5v5h-5zM11.5 3.5h5v5h-5zM3.5 11.5h5v5h-5zM11.5 11.5h5v5h-5z', phone: 'M6.5 2.5h7a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1zM9 15h2', laptop: 'M4.5 5h11v8h-11zM2.5 15.5h15', tablet: 'M4.5 2.5h11a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1zM9.5 15h1',
+    console: 'M6 7h8a4 4 0 0 1 4 4v1a3 3 0 0 1-5.2 2L12 13H8l-.8 1A3 3 0 0 1 2 12v-1a4 4 0 0 1 4-4zM6 9.5v2.5M4.8 10.8h2.5', watch: 'M7 2.5h6l.5 3M7 17.5h6l.5-3M6.5 5.5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z', audio: 'M4 13v-3a6 6 0 0 1 12 0v3M4 13a2 2 0 0 0 2 2h1v-5H6a2 2 0 0 0-2 2zM16 13a2 2 0 0 1-2 2h-1v-5h1a2 2 0 0 1 2 2z',
+    monitor: 'M3 3.5h14v10H3zM10 13.5v3M6.5 16.5h7', tv: 'M2.5 5h15v10h-15zM7 2.5l3 2.5 3-2.5M6 17.5h8', accessory: 'M10 3v4M7 7h6v4a3 3 0 0 1-6 0zM10 14v3', tag: 'M10.5 3H17v6.5l-8 8L3 11.5zM13.5 6.5h.01', bolt: 'M11 2.5L4.5 11H10l-1 6.5L15.5 9H10z',
+    star: 'M10 3l2.2 4.5 4.8.7-3.5 3.4.8 4.8L10 14.1 5.7 16.4l.8-4.8L3 8.2l4.8-.7z', box: 'M3.5 6.5L10 3l6.5 3.5v7L10 17l-6.5-3.5zM3.5 6.5L10 10l6.5-3.5M10 10v7', refresh: 'M15.5 8A6 6 0 0 0 4.6 6.5M4.5 3v3.5H8M4.5 12a6 6 0 0 0 10.9 1.5M15.5 17v-3.5H12',
+    clock: 'M10 3.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM10 6.5V10l2.5 2', moto: 'M5 15a2.5 2.5 0 1 0 0-.01zM15 15a2.5 2.5 0 1 0 0-.01zM7.5 14.5h5l2-5h-4l-2 3M13 6.5h2.5l1 3' };
+  function navSvg(name) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', 'ico'); var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', NAV_SVG[name] || NAV_SVG.grid); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '1.6'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); s.append(p); return s; }
+
   function componentForm(c, ch) {
     var f = [];
     switch (c.type) {
@@ -298,7 +475,9 @@
             c.rows.length < 30 ? h('button', { type: 'button', class: 'btn ghost small', text: '+ Linha', onclick: function () { c.rows.push({ label: '', values: c.columns.map(function () { return ''; }) }); ch(); drawTbl(); } }) : null]));
         };
         drawTbl(); f.push(tbl); break;
-      case 'products': f.push(fText(c, 'title', 'Título (opcional)', { max: 160 }, ch), fSegment(c, 'layout', 'Formato', [['shelf', 'Prateleira'], ['carousel', 'Carrossel'], ['grid', 'Grade']], ch), fProducts(c, 'productIds', ch)); break;
+      case 'products': shelfFill(c); f.push.apply(f, shelfForm(c, ch)); break;
+      case 'quicknav': f.push(fText(c, 'title', 'Título (opcional)', { max: 80 }, ch), fSegment(c, 'style', 'Aparência', [['icons', 'Ícones'], ['photos', 'Fotos grandes'], ['chips', 'Só texto']], ch), navItemsEditor(c.items, ch)); break;
+      case 'recent': f.push(fText(c, 'title', 'Título', { max: 120 }, ch), h('p', { class: 'hint', text: 'Mostra os últimos produtos que o próprio cliente abriu, guardados só no aparelho dele. Para quem chega pela primeira vez, a prateleira não aparece.' })); break;
       case 'featured': f.push(fProduct(c, 'productId', ch), fText(c, 'title', 'Título (opcional; padrão: nome do produto)', { max: 160 }, ch), fText(c, 'text', 'Texto (opcional)', { max: 600, multiline: true }, ch), fSegment(c, 'side', 'Foto', [['left', 'À esquerda'], ['right', 'À direita']], ch)); break;
       case 'image': f.push(fMedia(c, 'src', 'Foto', 'image', ch), fText(c, 'alt', 'Descrição da foto', { max: 160, hint: 'Lida por leitores de tela. Ex.: "iPhone 17 Pro laranja visto de trás".' }, ch), fSegment(c, 'ratio', 'Proporção', [['auto', 'Original'], ['16:9', '16:9'], ['4:3', '4:3'], ['1:1', 'Quadrada'], ['3:4', 'Retrato'], ['21:9', 'Panorâmica']], ch), fText(c, 'caption', 'Legenda (opcional)', { max: 200 }, ch), fLink(c, 'link', 'Link da foto', ch, true)); break;
       case 'gallery': f.push(fSegment(c, 'layout', 'Formato', [['grid', 'Grade'], ['carousel', 'Rolagem lateral']], ch), fPhotos(c.images, false, 24, ch)); break;
@@ -353,6 +532,7 @@
       update: function (msg) { clearTimeout(timer); timer = setTimeout(function () { post(msg); }, edit ? 120 : 250); },
       onEdit: function (cb) { editCb = cb; },
       focus: function (id) { if (ready) send({ type: 'acanto-focus', id: id }); else pendingFocus = id; },
+      send: function (msg) { send(msg); },
       destroy: function () { window.removeEventListener('message', onMsg); } };
   }
   function liveSections(currentId, current) {
@@ -446,13 +626,15 @@
     countdown: '<rect x="14" y="22" width="20" height="26" rx="3"/><rect x="38" y="22" width="20" height="26" rx="3"/><rect x="62" y="22" width="20" height="26" rx="3"/><rect x="86" y="22" width="20" height="26" rx="3"/>',
     divider: '<path d="M14 36h92" class="st"/>',
     announcement: '<rect x="8" y="10" width="104" height="10" rx="2" class="ac"/><rect x="8" y="26" width="104" height="36" rx="3" opacity=".25"/>',
+    recent: '<rect x="10" y="18" width="22" height="22" rx="3" opacity=".5"/><rect x="36" y="18" width="22" height="22" rx="3"/><rect x="62" y="18" width="22" height="22" rx="3" opacity=".5"/><path d="M98 22a8 8 0 1 0 .01 0M98 25v5l3 2" class="acs"/><rect x="10" y="46" width="48" height="3" rx="1.5" opacity=".5"/>',
+    quicknav: '<rect x="6" y="28" width="30" height="16" rx="8"/><rect x="40" y="28" width="30" height="16" rx="8" class="ac"/><rect x="74" y="28" width="30" height="16" rx="8"/><rect x="108" y="28" width="10" height="16" rx="5" opacity=".4"/>',
     popup: '<rect x="8" y="10" width="104" height="52" rx="3" opacity=".25"/><rect x="30" y="18" width="60" height="38" rx="4"/><rect x="40" y="44" width="22" height="7" rx="3.5" class="ac"/>'
   };
   var EXAMPLES = {
     heading: 'Ex.: “O iPhone 18 chegou.”', text: 'Ex.: um parágrafo sobre a loja.', description: 'Ex.: texto ao lado de um vídeo.', list: 'Ex.: o que vem na caixa.', specs: 'Ex.: tela, câmera, bateria.',
     benefits: 'Ex.: nota fiscal, garantia, entrega.', compare: 'Ex.: iPhone 17 × iPhone 18.', testimonials: 'Ex.: o que clientes disseram.', faq: 'Ex.: dúvidas sobre entrega.', shelf: 'Ex.: “Seminovos revisados”.',
     carousel: 'Ex.: três lançamentos em destaque.', grid: 'Ex.: todos os AirPods.', featured: 'Ex.: o produto do mês.', image: 'Ex.: foto da loja.', gallery: 'Ex.: fotos do aparelho.', mosaic: 'Ex.: cores do novo modelo.',
-    video: 'Ex.: vídeo de lançamento.', banner: 'Ex.: “Semana do consumidor”.', button: 'Ex.: “Falar no WhatsApp”.', countdown: 'Ex.: “A oferta acaba em”.', divider: 'Separa um assunto do outro.', announcement: 'Ex.: “Frete grátis no Rio”.', popup: 'Ex.: aviso de lançamento.'
+    recent: 'Ex.: “Você viu recentemente”.', quicknav: 'Ex.: Consoles · Notebooks · Ofertas.', video: 'Ex.: vídeo de lançamento.', banner: 'Ex.: “Semana do consumidor”.', button: 'Ex.: “Falar no WhatsApp”.', countdown: 'Ex.: “A oferta acaba em”.', divider: 'Separa um assunto do outro.', announcement: 'Ex.: “Frete grátis no Rio”.', popup: 'Ex.: aviso de lançamento.'
   };
   function thumb(key) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 120 72'); s.setAttribute('class', 'lib-thumb'); s.setAttribute('aria-hidden', 'true'); var doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">' + (THUMB[key] || '') + '</svg>', 'image/svg+xml'); Array.prototype.forEach.call(doc.documentElement.childNodes, function (n) { s.append(document.importNode(n, true)); }); return s; } // desenho fixo do próprio código, nunca conteúdo digitado
   var TEMPLATES = [
@@ -465,15 +647,35 @@
     ['Comparativo de modelos', 'Título e tabela comparando aparelhos.', ['heading', 'compare']],
     ['Perguntas frequentes', 'Dúvidas com respostas que abrem e fecham.', ['faq']]
   ];
+  // Modelos de prateleira: pontos de partida. Tudo pode ser mudado depois; desconto nunca vem ligado sozinho.
+  var SHELF_TEMPLATES = [
+    ['Vitrine tradicional', 'Prateleira simples, escolha os produtos.', function () { return [newComponent('shelf')]; }],
+    ['Ofertas da semana', 'Prateleira com desconto da prateleira (você define o valor e liga).', function () { var c = newComponent('shelf'); c.title = 'Ofertas da semana'; c.subtitle = 'Preços especiais por tempo limitado.'; c.feed.mode = 'auto'; c.discount.name = 'Ofertas da semana'; c.discount.show.saved = true; return [c]; }],
+    ['Oferta relâmpago', 'Grade com contagem regressiva.', function () { var c = newComponent('grid'); c.title = 'Oferta relâmpago'; c.discount.name = 'Oferta relâmpago'; c.discount.endsAt = new Date(Date.now() + 864e5).toISOString(); c.discount.show.countdown = true; return [c]; }],
+    ['Lançamento premium', 'Produto grande, texto e prateleira das novidades.', function () { var f = newComponent('featured'), c = newComponent('shelf'); c.title = 'Novidades'; c.feed.mode = 'auto'; c.feed.recentDays = 30; return [f, c]; }],
+    ['Seleção de seminovos', 'Automática: só produtos seminovos.', function () { var c = newComponent('shelf'); c.title = 'Seminovos revisados'; c.feed.mode = 'auto'; c.feed.cond = 'Seminovo'; c.feed.onlyAvailable = true; return [c]; }],
+    ['Produtos em destaque', 'Carrossel com um produto grande por vez.', function () { return [newComponent('carousel')]; }],
+    ['Composição editorial', 'Texto ao lado de uma foto, com a prateleira embaixo.', function () { var d = newComponent('description'), i = newComponent('image'), c = newComponent('shelf'); d.span = 'half'; i.span = 'half'; return [d, i, c]; }],
+    ['Composição livre', 'Comece vazio e monte do seu jeito.', function () { return []; }]
+  ];
   function fromTemplate(parts) { return parts.map(function (x) { var k = Array.isArray(x) ? x[0] : x, c = newComponent(k); if (Array.isArray(x)) c.span = x[1]; if (k === 'button') c.button.style = 'whatsapp'; return c; }); }
 
   function sectionsView(main) {
     var w = data.editor && data.editor.working ? clone(data.editor.working) : { sections: data.sections.slice().sort(function (a, b) { return a.position - b.position; }).map(function (r) { return { id: r.id, payload: clone(r.draft || r.live), hidden: !!r.hidden || !r.live }; }), removed: [] };
     var liveById = {}; data.sections.forEach(function (r) { liveById[r.id] = r; });
+    // Itens que esta versão do painel não reconhece (rascunho corrompido) ficam de fora em vez de travar o editor.
+    w.sections.forEach(function (x) { x.payload.components = (x.payload.components || []).filter(function (c) { return c && c.type && T[typeKey(c)]; }); });
+    // Topo da loja (título, descrição, abertura, movimento, navegação rápida): vai junto com o rascunho e só vale ao publicar.
+    var PAGE_KEYS = ['headline', 'description', 'intro', 'motion', 'quickNav'];
+    function pick(src) { var o = {}; PAGE_KEYS.forEach(function (k) { if (src && src[k] !== undefined) o[k] = clone(src[k]); }); return o; }
+    var liveSettings = pick(data.settings || {});
+    function pageSettings() { return Object.assign({}, liveSettings, w.settings || {}); }
+    function setPage(k, v) { w.settings = w.settings || {}; w.settings[k] = v; if (JSON.stringify(v) === JSON.stringify(liveSettings[k])) delete w.settings[k]; changed(); }
+    var ctxProd = null; // produto clicado dentro de uma prateleira
     var sel = -1, openComp = -1, tab = 'conteudo', panelMode = 'page', undo = [], redo = [], lastSnap = JSON.stringify(w), snapTimer = 0, saveTimer = 0, saving = false, unsaved = false, dead = false;
     var app = document.getElementById('app'); app.classList.add('editing');
     main.classList.add('ve-host');
-    var pv = previewPane(true), panel = h('div', { class: 've-panel' }), status = h('span', { class: 've-status', role: 'status' });
+    var pv = previewPane(true), panel = h('div', { class: 've-panel', 'aria-label': 'Configurações do item selecionado' }), tree = h('aside', { class: 've-left', 'aria-label': 'Estrutura da página' }), status = h('span', { class: 've-status', role: 'status' });
     var undoBtn = iconBtn('undo', 'Desfazer (Ctrl+Z)', function () { history(-1); }), redoBtn = iconBtn('redo', 'Refazer (Ctrl+Shift+Z)', function () { history(1); });
     var publishBtn = h('button', { type: 'button', class: 'btn', onclick: publish });
 
@@ -503,6 +705,7 @@
       n += w.removed.filter(function (id) { return liveById[id]; }).length;
       var liveOrder = data.sections.filter(function (r) { return r.live; }).sort(function (a, b) { return a.position - b.position; }).map(function (r) { return r.id; }).join();
       if (n === 0 && w.sections.filter(function (x) { return liveById[x.id] && liveById[x.id].live; }).map(function (x) { return x.id; }).join() !== liveOrder) n = 1;
+      if (w.settings && Object.keys(w.settings).length) n++;
       return n;
     }
     function syncButtons() {
@@ -510,12 +713,18 @@
       var n = pending(); publishBtn.disabled = n === 0; publishBtn.textContent = n ? 'Publicar alterações (' + n + ')' : 'Tudo publicado';
     }
     function previewList() { return w.sections.map(function (x) { return Object.assign({ id: x.id, __hidden: x.hidden }, x.payload); }); }
-    function refreshPreview() { pv.update({ sections: previewList(), promotions: livePromos('', null), edit: { selected: sel >= 0 && w.sections[sel] ? w.sections[sel].id : null, component: sel >= 0 && w.sections[sel] && openComp >= 0 && w.sections[sel].payload.components[openComp] ? w.sections[sel].payload.components[openComp].id : null } }); }
+    function refreshPreview() { pv.update({ sections: previewList(), promotions: livePromos('', null), settings: pageSettings(), edit: { selected: sel >= 0 && w.sections[sel] ? w.sections[sel].id : null, component: sel >= 0 && w.sections[sel] && openComp >= 0 && w.sections[sel].payload.components[openComp] ? w.sections[sel].payload.components[openComp].id : null } }); }
 
     /* ----- ações vindas da página (clique na prévia) ----- */
     pv.onEdit(function (m) {
       var i = w.sections.findIndex(function (x) { return x.id === m.id; });
-      if (m.action === 'select' && i > -1) { select(i, typeof m.component === 'string' ? w.sections[i].payload.components.findIndex(function (c) { return c.id === m.component; }) : -1); }
+      if (m.action === 'select' && i > -1) {
+        var ci = typeof m.component === 'string' ? w.sections[i].payload.components.findIndex(function (c) { return c.id === m.component; }) : -1;
+        if (typeof m.product === 'string' && ci > -1 && w.sections[i].payload.components[ci].type === 'products') { sel = i; openComp = ci; ctxProd = m.product; panelMode = 'product'; drawPanel(); refreshPreview(); return; }
+        select(i, ci);
+      }
+      else if (m.action === 'hero') { sel = -1; panelMode = 'hero'; drawPanel(); refreshPreview(); }
+      else if (m.action === 'intro-done') { /* nada */ }
       else if (m.action === 'add') addSection(m.slot);
       else if (m.action === 'move' && i > -1) moveSection(i, m.dir);
       else if (m.action === 'duplicate' && i > -1) duplicate(i);
@@ -552,16 +761,24 @@
     }
 
     /* ----- painel lateral ----- */
+    var wide = window.matchMedia('(min-width: 1280px)');
     function drawPanel() {
-      panel.replaceChildren();
+      panel.replaceChildren(); tree.replaceChildren(); drawPage(tree);
       if (panelMode === 'add') return drawLibrary(true);
+      if (panelMode === 'hero') return drawHero();
+      if (panelMode === 'product' && w.sections[sel]) return drawProduct();
       if (panelMode === 'section' && w.sections[sel]) return drawSection();
-      panelMode = 'page'; drawPage();
+      panelMode = 'page';
+      if (wide.matches) panel.append(h('div', { class: 've-empty' }, [h('h2', { text: 'Escolha o que editar' }), h('p', { class: 'muted', text: 'Clique em qualquer parte da página no centro, ou escolha na estrutura à esquerda. Para incluir algo novo, use “Adicionar conteúdo aqui”.' }),
+        h('button', { type: 'button', class: 'btn ghost', onclick: function () { panelMode = 'hero'; drawPanel(); } }, [svg('pencil'), 'Editar o topo da loja'])]));
+      else drawPage(panel);
     }
-    function drawPage() {
+    wide.addEventListener('change', function () { if (document.body.contains(panel)) drawPanel(); });
+    function drawPage(target) {
       var list = h('div', { class: 've-tree' });
       FIXED.forEach(function (label, i) {
-        list.append(h('div', { class: 've-fixed' }, [svg('lock'), h('span', { text: label })]));
+        if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'hero' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'hero'; drawPanel(); refreshPreview(); pv.focus('inicio'); } }, [svg('pencil'), h('span', { text: label })]));
+        else if (label) list.append(h('div', { class: 've-fixed' }, [svg('lock'), h('span', { text: label })]));
         var slot = SLOTS[i]; if (!slot) return;
         var rows = w.sections.map(function (x, k) { return [x, k]; }).filter(function (p) { return p[0].payload.slot === slot[0]; });
         var box = h('div', { class: 've-slot', 'data-slot': slot[0] });
@@ -581,13 +798,15 @@
         });
         box.addEventListener('dragover', function (e) { if (dragK >= 0) e.preventDefault(); });
         box.addEventListener('drop', function (e) { e.preventDefault(); if (dragK >= 0) dropAt(-1, slot[0]); });
-        box.append(h('button', { type: 'button', class: 've-add', onclick: function () { addSection(slot[0]); } }, [svg('plus'), 'Adicionar conteúdo aqui']));
+        // "Depois do topo" e "Antes do catálogo" ficam lado a lado: sem espaços em nenhum dos dois, um botão só basta.
+        var twin = slot[0] === 'meio' && !w.sections.some(function (x) { return x.payload.slot === 'topo' || x.payload.slot === 'meio'; });
+        if (!twin) box.append(h('button', { type: 'button', class: 've-add', title: slot[2], onclick: function () { addSection(slot[0]); } }, [svg('plus'), 'Adicionar ' + slot[1].toLowerCase()]));
         list.append(box);
       });
       var tools = [h('button', { type: 'button', class: 'link-btn', text: 'Restaurar conteúdo excluído', onclick: restoreDeleted })];
       if (data.editor && data.editor.working) tools.push(h('button', { type: 'button', class: 'link-btn danger-link', text: 'Descartar alterações não publicadas', onclick: discard }));
-      panel.append(h('div', { class: 've-head' }, [h('h2', { text: 'Sua página inicial' }), h('p', { class: 'muted', text: 'Clique em qualquer parte da página para editar, ou escolha abaixo. As partes com cadeado são fixas.' })]), list, h('div', { class: 've-tools' }, tools));
-      if (!seen('ve-tip')) { var tip = h('div', { class: 'coach' }, [h('b', { text: 'Dica' }), h('span', { text: 'Tudo o que você fizer aqui fica salvo como rascunho. A loja só muda quando você tocar em “Publicar alterações”.' }), h('button', { type: 'button', class: 'link-btn', text: 'Entendi', onclick: function () { markSeen('ve-tip'); tip.remove(); } })]); panel.prepend(tip); }
+      target.append(h('div', { class: 've-head' }, [h('h2', { text: 'Sua página inicial' }), h('p', { class: 'muted', text: 'Clique em qualquer parte da página para editar, ou escolha abaixo. As partes com cadeado são fixas.' })]), list, h('div', { class: 've-tools' }, tools));
+      if (!seen('ve-tip')) { var tip = h('div', { class: 'coach' }, [h('b', { text: 'Dica' }), h('span', { text: 'Tudo o que você fizer aqui fica salvo como rascunho. A loja só muda quando você tocar em “Publicar alterações”.' }), h('button', { type: 'button', class: 'link-btn', text: 'Entendi', onclick: function () { markSeen('ve-tip'); tip.remove(); } })]); target.prepend(tip); }
     }
     var dragK = -1;
     function dropAt(k, slot) {
@@ -600,7 +819,10 @@
       var head = h('div', { class: 've-head' }, [back, h('h2', { text: newSection ? 'O que você quer adicionar?' : 'Adicionar ao espaço' }), newSection ? h('p', { class: 'muted', text: 'Entra em “' + SLOTS.filter(function (s) { return s[0] === addSlot; })[0][1].toLowerCase() + '”. Depois você muda de lugar se quiser.' }) : null]);
       panel.append(head);
       if (newSection) {
-        panel.append(h('h3', { class: 'lib-group', text: 'Modelos prontos' }), h('div', { class: 'lib-grid templates' }, TEMPLATES.map(function (t) {
+        panel.append(h('h3', { class: 'lib-group', text: 'Modelos de prateleira' }), h('div', { class: 'lib-grid templates' }, SHELF_TEMPLATES.map(function (t) {
+          return h('button', { type: 'button', class: 'lib-card', onclick: function () { createSection(t[0], t[2]()); } }, [thumb(t[0] === 'Produtos em destaque' ? 'carousel' : t[0] === 'Oferta relâmpago' ? 'grid' : t[0] === 'Composição livre' ? 'divider' : t[0] === 'Composição editorial' ? 'description' : t[0] === 'Lançamento premium' ? 'featured' : 'shelf'), h('b', { text: t[0] }), h('small', { text: t[1] })]);
+        })));
+        panel.append(h('h3', { class: 'lib-group', text: 'Outros modelos prontos' }), h('div', { class: 'lib-grid templates' }, TEMPLATES.map(function (t) {
           var parts = t[2], key = Array.isArray(parts[0]) ? parts[0][0] : parts[0];
           return h('button', { type: 'button', class: 'lib-card', onclick: function () { createSection(t[0], fromTemplate(parts)); } }, [thumb(key === 'heading' && parts[1] ? (Array.isArray(parts[1]) ? parts[1][0] : parts[1]) : key), h('b', { text: t[0] }), h('small', { text: t[1] })]);
         })), h('h3', { class: 'lib-group', text: 'Ou comece com um item' }));
@@ -614,6 +836,73 @@
           } }, [thumb(k), h('b', { text: T[k].label }), h('small', { text: T[k].hint }), h('small', { class: 'lib-ex', text: EXAMPLES[k] })]);
         })));
       });
+    }
+    /* ----- Topo da loja: título, descrição, abertura, movimento e navegação rápida ----- */
+    function drawHero() {
+      var st = pageSettings(), ch = function () {};
+      var head = h('div', { class: 've-head' }, [h('button', { type: 'button', class: 'back-link', onclick: function () { panelMode = 'page'; drawPanel(); } }, [svg('left'), 'Página']), h('h2', { text: 'Topo da loja' }),
+        h('p', { class: 'muted', text: 'O que o cliente vê primeiro. Vale para a loja toda quando você publicar.' })]);
+      var title = h('input', { value: st.headline || '', maxlength: '140', placeholder: 'Seu próximo nível de tecnologia começa aqui.' });
+      title.addEventListener('input', function () { setPage('headline', title.value); });
+      var desc = h('textarea', { rows: '3', maxlength: '280', placeholder: 'Ex.: Tecnologia de várias marcas, lacrada e seminova, com nota fiscal e atendimento pelo WhatsApp.' }); desc.value = st.description || '';
+      desc.addEventListener('input', function () { setPage('description', desc.value); });
+      var intro = A.toggle('Abertura no primeiro acesso', !(st.intro && st.intro.enabled === false), 'O aparelho 3D gira por menos de 2 segundos na primeira visita e não volta mais. O cliente pode pular.');
+      intro.input.addEventListener('change', function () { setPage('intro', { enabled: intro.input.checked }); });
+      var play = h('button', { type: 'button', class: 'btn ghost small', onclick: function () { pv.send({ type: 'acanto-intro' }); } }, [svg('eye'), 'Ver abertura']);
+      var mot = { v: st.motion || 'fluid' };
+      var motion = fSegment(mot, 'v', 'Movimento ao rolar', [['off', 'Desativado'], ['subtle', 'Discreto'], ['fluid', 'Fluido'], ['cinematic', 'Cinematográfico']], function () { setPage('motion', mot.v); });
+      var qn = clone(st.quickNav || { enabled: true, items: [] }), qm = { v: qn.items.length ? 'custom' : 'auto' };
+      var qnBox = h('div', { class: 'stack' });
+      function saveQn() { setPage('quickNav', clone(qn)); }
+      function drawQn() {
+        qnBox.replaceChildren();
+        var on = A.toggle('Mostrar a barra de navegação rápida', qn.enabled !== false, 'Uma barra horizontal de atalhos logo abaixo do título. O cliente pode ignorar e seguir para as prateleiras.');
+        on.input.addEventListener('change', function () { qn.enabled = on.input.checked; saveQn(); drawQn(); });
+        qnBox.append(on.el);
+        if (qn.enabled === false) return;
+        qnBox.append(fSegment(qm, 'v', 'Atalhos', [['auto', 'Automáticos'], ['custom', 'Escolher os atalhos']], function () { if (qm.v === 'auto') qn.items = []; else if (!qn.items.length) qn.items = data.categories.filter(function (c) { return !c.parentId; }).slice(0, 6).map(function (c) { return navItem(c.short || c.name, 'grid', { kind: 'category', id: c.id }); }).concat([navItem('Ofertas', 'tag', { kind: 'explore', offers: true })]); saveQn(); drawQn(); }));
+        if (qm.v === 'auto') qnBox.append(h('p', { class: 'hint', text: 'Automático: “Todos”, cada categoria com produto publicado, “Ofertas” quando houver desconto e as condições (ex.: Lacrado, Seminovo).' }));
+        else qnBox.append(navItemsEditor(qn.items, saveQn));
+      }
+      drawQn();
+      panel.append(head, A.field('Título', title, 'Aparece depois de “Acanto Tech.”, em destaque.'), A.field('Descrição curta', desc, 'Uma ou duas frases. No celular, mostra até duas linhas.'),
+        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Abertura' }), intro.el, play]), h('section', { class: 'wiz-sec' }, [motion, h('p', { class: 'hint', text: 'Só fotos e imagens se movem ao rolar. Textos, preços e botões ficam parados. Quem pede menos movimento no aparelho não vê animação.' })]),
+        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Navegação rápida' }), qnBox]));
+    }
+    /* ----- produto clicado numa prateleira: ações rápidas, com o alcance de cada uma ----- */
+    function drawProduct() {
+      var s = w.sections[sel].payload, c = shelfFill(s.components[openComp]), p = data.products.filter(function (x) { return x.id === ctxProd; })[0];
+      var back = h('button', { type: 'button', class: 'back-link', onclick: function () { panelMode = 'section'; drawPanel(); } }, [svg('left'), 'Prateleira ' + (c.title || s.name)]);
+      if (!p) { panel.append(h('div', { class: 've-head' }, [back, h('p', { class: 'muted', text: 'Produto não encontrado.' })])); return; }
+      var price = h('input', { class: 'money', inputmode: 'decimal', value: A.reais(p.priceCents), 'aria-label': 'Preço de ' + p.name });
+      var savePrice = h('button', { type: 'button', class: 'btn small', text: 'Salvar preço' });
+      savePrice.addEventListener('click', function () {
+        var v = A.centsFrom(price.value); if (isNaN(v) || v < 0) return toast('Confira o preço.', 'warn');
+        A.run(savePrice, 'Salvando…', async function () { await api('/api/admin/products/quick', { items: [{ id: p.id, priceCents: v }] }); p.priceCents = v; toast('Preço atualizado em toda a loja. As ofertas continuam valendo sobre o novo preço.'); refreshPreview(); }).catch(function () {});
+      });
+      var avail = A.toggle('Disponível para venda', p.available);
+      avail.input.addEventListener('change', function () { var v = avail.input.checked; api('/api/admin/products/quick', { items: [{ id: p.id, available: v }] }).then(function () { p.available = v; toast(v ? 'Disponível de novo em toda a loja.' : 'Marcado como indisponível em toda a loja.'); refreshPreview(); }).catch(function (e) { toast(e.message, 'error'); avail.input.checked = !v; }); });
+      var pct = h('input', { class: 'money', inputmode: 'numeric', value: '10', 'aria-label': 'Desconto em %' });
+      var condSel = h('select', { 'aria-label': 'Condição do desconto' }, [h('option', { value: '', text: 'Qualquer pagamento' })].concat(payOpts().map(function (x) { return h('option', { value: x.id, text: 'Só no ' + x.label }); })));
+      var applyD = h('button', { type: 'button', class: 'btn ghost small', text: 'Aplicar desconto' });
+      applyD.addEventListener('click', function () {
+        var v = Math.round(+pct.value.replace(',', '.')); if (!(v >= 1 && v <= 90)) return toast('Use de 1% a 90%.', 'warn');
+        A.run(applyD, 'Aplicando…', async function () { await api('/api/admin/products/bulk', { ids: [p.id], action: 'discount', value: { mode: 'percent', value: v, condition: condSel.value } }); await A.loadAll(); toast('Desconto de ' + v + '% aplicado ao produto em toda a loja.'); refreshPreview(); drawPanel(); }).catch(function () {});
+      });
+      var removeLocal = h('button', { type: 'button', class: 'btn ghost small', onclick: function () {
+        if (c.feed.mode === 'auto') { if (c.exclude.indexOf(p.id) < 0) c.exclude.push(p.id); } else c.productIds = c.productIds.filter(function (x) { return x !== p.id; });
+        c.discount.listed = c.discount.listed.filter(function (x) { return x !== p.id; });
+        changed(true); panelMode = 'section'; drawPanel(); toast('Tirado só desta prateleira. O produto continua na loja.', null, { label: 'Desfazer', run: function () { history(-1); } });
+      } }, [svg('close'), 'Remover desta prateleira']);
+      var hideLocal = h('button', { type: 'button', class: 'btn ghost small', onclick: function () {
+        var on = c.hidden.indexOf(p.id) > -1; c.hidden = on ? c.hidden.filter(function (x) { return x !== p.id; }) : c.hidden.concat([p.id]); changed(true); drawPanel();
+        toast(on ? 'Visível de novo nesta prateleira.' : 'Oculto só nesta prateleira (continua no catálogo).');
+      } }, [svg(c.hidden.indexOf(p.id) > -1 ? 'eye' : 'eyeOff'), c.hidden.indexOf(p.id) > -1 ? 'Mostrar nesta prateleira' : 'Ocultar só aqui']);
+      panel.append(h('div', { class: 've-head' }, [back, h('h2', { text: p.name }), h('p', { class: 'muted', text: [p.brand, p.cond, p.published ? 'Na loja' : 'Rascunho'].filter(Boolean).join(' · ') })]),
+        h('section', { class: 'wiz-sec scope-global' }, [h('h3', { text: 'Em toda a loja' }), h('p', { class: 'hint', text: 'Muda o produto em todas as prateleiras, na busca e na página dele.' }),
+          h('div', { class: 'inline-new' }, [price, savePrice]), avail.el, h('div', { class: 'inline-new' }, [pct, h('span', { class: 'unit', text: '%' }), condSel, applyD]),
+          h('div', { class: 'chips-row' }, [h('a', { class: 'btn ghost small', href: '#/produtos/' + p.id, target: '_blank', rel: 'noopener', text: 'Editar produto' }), h('a', { class: 'btn ghost small', href: '#/produtos/novo?copia=' + p.id, target: '_blank', rel: 'noopener', text: 'Duplicar' })])]),
+        h('section', { class: 'wiz-sec scope-local' }, [h('h3', { text: 'Só nesta prateleira' }), h('p', { class: 'hint', text: 'Vale quando você publicar o site. O produto continua no catálogo.' }), h('div', { class: 'chips-row' }, [hideLocal, removeLocal])]));
     }
     function drawSection() {
       var x = w.sections[sel], s = x.payload;
@@ -708,7 +997,7 @@
           var r = await apiField('/api/admin/site/publish', { working: w });
           await A.loadAll(); toast('Site publicado. ' + (r.published ? r.published + (r.published === 1 ? ' espaço atualizado' : ' espaços atualizados') : 'Ordem atualizada') + (r.removed ? ', ' + r.removed + ' removido(s).' : '.'), null, { label: 'Ver na loja', run: function () { window.open('/', '_blank', 'noopener'); } });
           A.route();
-        } catch (e) { dead = false; if (wasUnsaved) scheduleSave(); if (typeof e.section === 'number') select(e.section, typeof e.component === 'number' ? e.component : -1); throw e; }
+        } catch (e) { dead = false; if (wasUnsaved) scheduleSave(); if (e.section === -1) { panelMode = 'hero'; drawPanel(); } else if (typeof e.section === 'number') select(e.section, typeof e.component === 'number' ? e.component : -1); throw e; }
       }).catch(function () {});
     }
 
@@ -721,8 +1010,9 @@
     }
     var top = h('header', { class: 've-top' }, [h('div', { class: 've-title' }, [h('a', { class: 'back-link', href: '#/painel' }, [svg('left'), 'Início']), h('b', { text: 'Meu site' })]),
       h('div', { class: 've-mid' }, [undoBtn, redoBtn, pv.devices]), h('div', { class: 've-right' }, [status, h('a', { class: 'btn ghost', href: '/', target: '_blank', rel: 'noopener', text: 'Ver loja atual' }), publishBtn])]);
-    main.append(h('div', { class: 've' }, [top, h('div', { class: 've-main' }, [pv.el, panel])]));
+    main.append(h('div', { class: 've' }, [top, h('div', { class: 've-main' }, [tree, pv.el, panel])]));
     window.addEventListener('hashchange', function once() { pv.destroy(); app.classList.remove('editing'); main.classList.remove('ve-host'); clearTimeout(saveTimer); if (!dead && unsaved) saveNow(); dead = true; window.removeEventListener('hashchange', once); });
+    if (/\?topo/.test(location.hash)) panelMode = 'hero';
     drawPanel(); refreshPreview(); syncButtons();
     status.textContent = data.editor && data.editor.working ? 'Rascunho salvo. A loja ainda não mudou.' : 'Igual à loja publicada.';
   }
@@ -961,5 +1251,6 @@
     window.addEventListener('hashchange', function once() { if (pv) pv.destroy(); window.removeEventListener('hashchange', once); });
   }
 
+  A.previewPane = previewPane;
   window.AcantoAdminSite = { sections: sectionsView, promotions: promotionsView };
 })();

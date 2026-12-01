@@ -50,10 +50,11 @@ window.AcantoSections = (function () {
     if (!link) return null;
     switch (link.kind) {
       case 'product': return { href: '#p-' + link.id };
-      case 'category': return { href: '#c-' + link.id };
+      case 'category': return { href: '#explorar?cat=' + encodeURIComponent(link.id) };
+      case 'explore': return { href: ctx.linkHref ? ctx.linkHref(link) : '#explorar' };
       case 'section': return { href: '#s-sec-' + link.id };
       case 'promotion': return { href: '#s-promo-' + link.id };
-      case 'page': return { href: { catalogo: '#s-catalogo', sobre: '#s-sobre', duvidas: '#s-duvidas', privacidade: '/privacidade.html', trocas: '/trocas.html' }[link.page] || '#inicio' };
+      case 'page': return { href: { catalogo: '#s-catalogo', sobre: '#s-sobre', duvidas: '#s-duvidas', privacidade: '/privacidade.html', trocas: '/trocas.html', favoritos: '#favoritos' }[link.page] || '#inicio' };
       case 'whatsapp': return { href: ctx.wa(link.text), external: true };
     }
     return null;
@@ -102,7 +103,12 @@ window.AcantoSections = (function () {
     return wrap;
   }
   function productsHTML(ids, ctx) { return ids.map(ctx.byId).filter(Boolean); }
-  function cardsInto(container, list, ctx) { container.innerHTML = list.map(ctx.card).join(''); } // card() escapa todo o conteúdo
+  function cardsInto(container, list, ctx, mode) { container.innerHTML = list.map(function (p) { return ctx.card(p, mode); }).join(''); } // card() escapa todo o conteúdo
+  /** Produtos de uma prateleira. Na loja o servidor já manda a lista pronta; na prévia (rascunho) a seleção automática é feita aqui. */
+  function shelfList(c, ctx) {
+    var ids = c.feed && window.AcantoPricing && window.AcantoPricing.resolveShelf ? window.AcantoPricing.resolveShelf(c, ctx.products || [], ctx.cats || [], ctx.now) : c.productIds || [];
+    return ids.filter(function (id) { return (c.hidden || []).indexOf(id) < 0; }).map(ctx.byId).filter(Boolean);
+  }
 
   function videoBlock(source, src, videoId, title, poster, autoplay) {
     var box = el('div', 'video-poster');
@@ -166,11 +172,39 @@ window.AcantoSections = (function () {
       g.append(grid); return g;
     },
     products: function (c, ctx) {
-      var list = productsHTML(c.productIds, ctx); if (!list.length) return null;
-      var g = el('div', 'bc-products'), h = heading(c.title, 'h3', 'bc-title row-title'); if (h) g.append(h);
-      if (c.layout === 'grid') { var grid = el('div', 'custom-grid'); cardsInto(grid, list, ctx); g.append(grid); }
-      else if (c.layout === 'carousel') { g.append(scroller(list.map(function (p) { return spotlight(p, ctx, 'left', '', ''); }), c.title || 'Produtos', 'spot-track')); }
-      else { var w = scroller([], c.title || 'Produtos'); cardsInto(w.querySelector('.track'), list, ctx); g.append(w); }
+      var list = shelfList(c, ctx); if (!list.length) return null;
+      var mode = c.priceDisplay || 'auto';
+      var g = el('div', 'bc-products'), head = el('div', 'shelf-head'), h = heading(c.title, 'h3', 'bc-title row-title'); if (h) head.append(h);
+      if (c.subtitle) head.append(el('p', 'shelf-sub', c.subtitle));
+      // Desconto coletivo da prateleira: selo e (se o dono quiser) contagem regressiva, com a condição sempre visível.
+      var offer = ctx.offerById ? ctx.offerById(c.offerId || ('prateleira-' + (ctx.section ? ctx.section.id : '') + '-' + c.id)) : null;
+      if (offer && mode !== 'hide') {
+        var strip = el('p', 'shelf-offer'), it = offer.items[0];
+        strip.append(el('span', 'badge promo-badge', offer.badge || (it && it.mode === 'percent' && it.value ? it.value + '% OFF' : 'Oferta')));
+        strip.append(el('span', '', [offer.conditionLabel ? 'Desconto ' + offer.conditionLabel : 'Desconto aplicado nos preços abaixo'].join('')));
+        if (offer.show && offer.show.countdown && offer.endsAt) strip.append(countdown(offer.endsAt, ctx.offset, function (w) { w.remove(); }));
+        head.append(strip);
+      }
+      if (head.children.length) g.append(head);
+      if (c.layout === 'grid') { var grid = el('div', 'custom-grid'); cardsInto(grid, list, ctx, mode); g.append(grid); }
+      else if (c.layout === 'carousel') { g.append(scroller(list.map(function (p) { return spotlight(p, ctx, 'left', '', '', mode); }), c.title || 'Produtos', 'spot-track')); }
+      else { var w = scroller([], c.title || 'Produtos'); cardsInto(w.querySelector('.track'), list, ctx, mode); g.append(w); }
+      return g;
+    },
+    quicknav: function (c, ctx) {
+      var now = ctx.now, items = c.items.filter(function (i) { return inWindow(i, now); });
+      if (!items.length || !ctx.navHTML) return null;
+      var nav = el('nav', 'bc-quicknav quicknav style-' + c.style); nav.setAttribute('aria-label', c.title || 'Navegação rápida');
+      if (c.title) nav.append(el('h3', 'bc-title row-title', c.title));
+      var wrap = scroller([], c.title || 'Navegação rápida', 'qn-track');
+      wrap.classList.add('qn-wrap'); wrap.querySelector('.track').innerHTML = ctx.navHTML(items); // navHTML escapa todo o conteúdo
+      nav.append(wrap); return nav;
+    },
+    recent: function (c, ctx) {
+      var ids = ctx.recentIds ? ctx.recentIds() : [], list = ids.map(ctx.byId).filter(Boolean);
+      if (!list.length) return ctx.edit ? placeholder('Aparece aqui para quem já viu produtos. Fica vazio (e escondido) para quem chega pela primeira vez.') : null;
+      var g = el('div', 'bc-products bc-recent'), h = heading(c.title || 'Vistos recentemente', 'h3', 'bc-title row-title'); if (h) g.append(h);
+      var w = scroller([], c.title || 'Vistos recentemente'); cardsInto(w.querySelector('.track'), list, ctx); g.append(w);
       return g;
     },
     featured: function (c, ctx) { var p = ctx.byId(c.productId); return p ? spotlight(p, ctx, c.side, c.title, c.text) : null; },
@@ -232,15 +266,16 @@ window.AcantoSections = (function () {
     divider: function (c) { return el(c.style === 'line' ? 'hr' : 'div', 'bc-divider ' + c.style); }
   };
 
-  function spotlight(p, ctx, side, title, text) {
-    var s = el('article', 'spotlight side-' + (side || 'left'));
+  function spotlight(p, ctx, side, title, text, mode) {
+    var s = el('article', 'spotlight side-' + (side || 'left')); s.dataset.id = p.id;
     var stage = el('a', 'spot-stage'); stage.href = '#p-' + p.id; stage.innerHTML = ctx.art(p, 0); stage.setAttribute('aria-label', p.name); // art() escapa todo o conteúdo
     var body = el('div', 'spot-body');
     var price = ctx.priceInfo(p);
-    var tags = el('p', 'tags'); tags.append(el('span', 'cond', p.cond)); if (price.badge) { var pb = el('span', 'badge', price.badge); if (price.accent) { pb.style.background = price.accent; pb.style.color = '#111'; } tags.append(pb); } if (p.badge) tags.append(el('span', 'badge', p.badge));
+    var tags = el('p', 'tags'); if (p.brand) tags.append(el('span', 'brand', p.brand)); if (p.cond) tags.append(el('span', 'cond', p.cond)); if (price.badge) { var pb = el('span', 'badge', price.badge); if (price.accent) { pb.style.background = price.accent; pb.style.color = '#111'; } tags.append(pb); } if (p.badge) tags.append(el('span', 'badge', p.badge));
     body.append(tags, el('h3', '', title || p.name));
     if (text) body.append(el('p', 'spot-text', text));
-    body.append(el('p', 'spot-price', price.label));
+    if (ctx.priceLine) { var pl = el('div', 'spot-price'); pl.innerHTML = ctx.priceLine(p, price, mode); body.append(pl); } // priceLine escapa todo o conteúdo
+    else body.append(el('p', 'spot-price', price.label));
     var cta = el('p', 'cta'), a = el('a', 'btn', 'Ver opções'); a.href = '#p-' + p.id; cta.append(a); body.append(cta);
     s.append(stage, body); return s;
   }
@@ -262,7 +297,7 @@ window.AcantoSections = (function () {
       if (!ctx.preview && !inWindow(c, ctx.now)) return;
       if (c.type === 'announcement' || c.type === 'popup') { ctx.extras.push({ c: c, section: s }); return; }
       var fn = R[c.type]; if (!fn) return;
-      var node; try { node = fn(c, ctx); } catch (e) { node = null; }
+      var node; ctx.section = s; try { node = fn(c, ctx); } catch (e) { node = null; }
       if (ctx.edit && node && c.type !== 'divider' && !node.textContent.trim() && !node.querySelector('img, video, iframe, hr, .track > *')) node = null;
       if (!node && ctx.edit) node = placeholder('Item ainda incompleto. Clique para preencher.');
       if (!node) return;

@@ -87,3 +87,21 @@ Inventário feito a partir do commit `4b56080` (estrutura inicial). Marque cada 
 | 58 | Promoção em assistente; modelos Black Friday, Natal, Queima de estoque, Lançamento, Evento personalizado | Novo | Auto (Playwright) |
 | 59 | Rotas antigas de espaços (salvar, publicar, ocultar, reordenar, versões, restaurar) | Preservadas | Auto (`tests/site.test.mts`) |
 | 60 | Vitrine pública, animação 3D, catálogo, WhatsApp e login | Sem alteração visual; marcações de edição só existem em `preview.html?edit=1` | Auto (estático + Playwright) |
+
+## Entrega 5: evolução comercial multimarcas
+
+| # | Funcionalidade | Situação | Verificação |
+|---|---|---|---|
+| 61 | Abertura 3D curta só no primeiro acesso; pular; não volta (atualizar, reabrir, navegação interna); sem abertura com movimento reduzido, sem localStorage ou em link direto | Novo | Auto (Playwright `tests/browser/intro.py`) |
+| 62 | Rolagem nativa sem sequestro; página 340vh mais curta | Alterado | Auto (Playwright) |
+| 63 | Topo compacto multimarcas, busca no topo, navegação rápida editável | Novo | Auto (Playwright) |
+| 64 | Categorias livres, subcategorias, marca, modelo e código (SKU) | Novo | Auto (`tests/commerce-admin.test.mts`, Playwright) |
+| 65 | Desconto do produto, desconto da prateleira, promoções: sem acúmulo, condição de pagamento, agendamento e fim automático | Novo | Auto (`tests/commerce.test.mts`) |
+| 66 | Preço privado (loja ou produto) nunca sai do servidor | Novo | Auto (`tests/commerce.test.mts`) |
+| 67 | Pré-venda: mensagem dinâmica, revalidação, aviso de mudança, revisão antes do WhatsApp | Novo | Auto (unitário + Playwright) / Manual (WhatsApp real) |
+| 68 | Busca com acentos, marcas, categorias, capacidades e “até R$” (só com preço público); vitrine filtrada | Novo | Auto (Playwright) |
+| 69 | Favoritos (aparelho + conta) e vistos recentemente | Novo | Auto (Playwright; rota protegida em `tests/api.test.mts`) |
+| 70 | Cadastro rápido adaptado à categoria, condições pré-marcadas, prateleiras desejadas, prévia da página | Novo | Auto (Playwright `tests/browser/admin1.py`) |
+| 71 | Editor em três áreas, topo da loja no rascunho, ações rápidas no produto da prateleira, modelos de prateleira | Novo | Auto (Playwright `tests/browser/admin2.py`, `tests/commerce-admin.test.mts`) |
+| 72 | Ações em massa com prévia | Novo | Auto (`tests/commerce-admin.test.mts`, Playwright) |
+| 73 | Login obrigatório só na intenção de compra; Google OAuth; TOTP do painel | Preservados | Auto (`tests/auth.test.mts`) / Manual (Google real) |

@@ -13,6 +13,7 @@
   window.addEventListener('message', function (e) {
     if (e.origin !== location.origin || e.source !== window.parent || !e.data) return;
     if (e.data.type === 'acanto-focus' && typeof e.data.id === 'string') { var t = document.getElementById(e.data.id); if (t) t.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    if (e.data.type === 'acanto-intro') { playIntro(); return; }
     if (e.data.type !== 'acanto-preview') return;
     remember(e.data);
     if (!first) { first = e.data; gotFirst(e.data); return; }
@@ -21,11 +22,24 @@
   var ready = window.AcantoCatalog.ready;
   window.AcantoCatalog.ready = Promise.all([ready, waitFirst]).then(function (r) {
     var d = r[0], m = r[1];
-    if (m) { if (Array.isArray(m.sections)) d.sections = m.sections; if (Array.isArray(m.promotions)) d.promotions = m.promotions; }
+    if (m) {
+      if (Array.isArray(m.sections)) d.sections = m.sections; if (Array.isArray(m.promotions)) d.promotions = m.promotions;
+      if (m.settings && typeof m.settings === 'object') d.settings = Object.assign({}, d.settings || {}, m.settings);
+      // Produto em edição (cadastro): entra no catálogo só desta prévia e abre a página dele.
+      if (m.product && typeof m.product === 'object' && /^[a-z0-9-]{1,80}$/.test(m.product.id)) { d.products = d.products.filter(function (x) { return x.id !== m.product.id; }).concat([m.product]); history.replaceState(null, '', location.pathname + location.search + '#p-' + m.product.id); }
+      if (Array.isArray(m.offers)) d.offers = (d.offers || []).filter(function (o) { return !m.offers.some(function (x) { return x.id === o.id; }); }).concat(m.offers);
+    }
     if (m && m.focus) setTimeout(function () { var t = document.getElementById(m.focus); if (t) t.scrollIntoView({ block: 'start' }); }, 300);
     return d;
   });
   if (EDIT) editMode();
+  // "Ver abertura" no painel: toca a abertura aqui dentro, sem registrar nada no navegador do cliente.
+  function playIntro() {
+    function go() { window.AcantoIntro.play({ preview: true, onEnd: function () { window.parent.postMessage({ type: 'acanto-edit', action: 'intro-done' }, location.origin); } }); }
+    if (window.AcantoIntro) return go();
+    var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/css/intro.css'; document.head.appendChild(css);
+    var js = document.createElement('script'); js.src = '/js/intro.js'; js.onload = function () { setTimeout(go, 60); }; document.head.appendChild(js);
+  }
   // Links externos e compra não saem da pré-visualização.
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[target="_blank"], [data-purchase]');
@@ -36,7 +50,7 @@
   /* Modo edição ("Meu site"): a página real com contornos clicáveis. Cada clique vira uma mensagem
      para o painel; nada é salvo daqui. Links e botões da vitrine ficam inertes. */
   function editMode() {
-    var FIXED = ['Manchete e carrossel de destaques', 'Animação 3D do celular', 'Catálogo completo com filtros', 'Como comprar e Sobre a loja', 'Dúvidas frequentes e rodapé'];
+    var FIXED = ['Topo da loja · clique para editar', '', 'Catálogo completo com filtros · parte fixa', 'Como comprar e Sobre a loja · parte fixa', 'Dúvidas frequentes e rodapé · parte fixa'];
     var SLOT_ORDER = ['topo', 'meio', 'catalogo', 'final'];
     function send(msg) { window.parent.postMessage(Object.assign({ type: 'acanto-edit' }, msg), location.origin); }
     function btn(label, action, id, text) {
@@ -50,9 +64,10 @@
       Array.prototype.forEach.call(home.children, function (n) {
         if (n.classList.contains('slot')) { group = SLOT_ORDER.indexOf(n.id.replace('slot-', '')) + 1; decorateSlot(n); return; }
         if (n.id === 'custom-content') return;
-        n.classList.add('ve-fixed'); n.dataset.fixedLabel = FIXED[Math.min(group, 4)] + ' · parte fixa';
+        if (n.id === 'inicio') { n.classList.add('ve-fixed', 've-hero'); n.dataset.fixedLabel = FIXED[0]; return; }
+        n.classList.add('ve-fixed'); n.dataset.fixedLabel = FIXED[Math.min(group, 4)] || 'Parte fixa';
       });
-      var foot = document.getElementById('footer'); if (foot) { foot.classList.add('ve-fixed'); foot.dataset.fixedLabel = FIXED[4] + ' · parte fixa'; }
+      var foot = document.getElementById('footer'); if (foot) { foot.classList.add('ve-fixed'); foot.dataset.fixedLabel = FIXED[4]; }
       document.querySelectorAll('section.promo').forEach(function (n) { n.classList.add('ve-promo'); n.dataset.fixedLabel = 'Promoção · edite em Promoções'; });
       document.querySelectorAll('section[data-section]').forEach(function (sec) {
         var id = sec.dataset.section;
@@ -67,6 +82,7 @@
     function decorateSlot(slot) {
       slot.querySelectorAll(':scope > .ve-add-here').forEach(function (n) { n.remove(); });
       var key = slot.id.replace('slot-', ''), wrap = document.createElement('div'); wrap.className = 've-add-here wrap';
+      if (key === 'meio' && !document.querySelector('#slot-topo section, #slot-meio section')) return;
       var b = document.createElement('button'); b.type = 'button'; b.textContent = '+ Adicionar conteúdo aqui';
       b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); send({ action: 'add', slot: key }); });
       wrap.append(b); slot.append(wrap);
@@ -77,8 +93,9 @@
       if (t.closest('.ve-toolbar, .ve-add-here')) return;
       e.preventDefault(); e.stopPropagation();
       var sec = t.closest('section[data-section]');
-      if (sec) { var c = t.closest('[data-component]'); send({ action: 'select', id: sec.dataset.section, component: c ? c.dataset.component : null }); return; }
+      if (sec) { var c = t.closest('[data-component]'), card = t.closest('.card[data-id], .spotlight[data-id]'); send({ action: 'select', id: sec.dataset.section, component: c ? c.dataset.component : null, product: card ? card.dataset.id : null }); return; }
       if (t.closest('.ve-promo')) return send({ action: 'promo' });
+      if (t.closest('.ve-hero')) return send({ action: 'hero' });
       if (t.closest('.ve-fixed')) send({ action: 'fixed' });
     }, true);
     document.addEventListener('submit', function (e) { e.preventDefault(); }, true);

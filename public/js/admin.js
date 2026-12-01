@@ -78,7 +78,7 @@
     s.append(r); return s;
   }
   function thumbOf(p) { var src = (p.colors[0] && p.colors[0][2]) || (p.gallery && p.gallery[0]); return src ? h('img', { src: src, alt: '', loading: 'lazy' }) : art(p.colors[0] && p.colors[0][1]); }
-  var TYPE_LABEL = { phone: 'Celular', tablet: 'Tablet', laptop: 'Notebook', buds: 'Fones', watch: 'Relógio', moto: 'Moto elétrica' };
+  var TYPE_LABEL = { phone: 'Celular', tablet: 'Tablet', laptop: 'Notebook', computer: 'Computador', monitor: 'Monitor', tv: 'Televisor', console: 'Console', buds: 'Fones sem fio', audio: 'Áudio', watch: 'Relógio', accessory: 'Acessório', moto: 'Moto elétrica', other: 'Outro' };
   var KIND = {
     shelf: ['Prateleira', 'Uma seleção de produtos em carrossel ou grade.'],
     promotion: ['Promoção', 'Produtos com preço promocional e nome próprio.'],
@@ -87,7 +87,9 @@
     video: ['Vídeo', 'Vídeo do YouTube, carregado só quando o cliente clicar.'],
     popup: ['Pop-up', 'Imagem ou vídeo em janela, uma vez por visita.']
   };
-  var ACTION = { 'product.quick': 'Preços e estoque atualizados', 'site.publish': 'Site publicado', 'category.save': 'Categoria salva', 'section.publish': 'Espaço publicado', 'section.draft': 'Espaço salvo como rascunho', 'section.unpublish': 'Espaço despublicado', 'section.hide': 'Espaço ocultado', 'section.show': 'Espaço exibido', 'section.reorder': 'Ordem dos espaços alterada', 'section.duplicate': 'Espaço duplicado', 'section.delete': 'Espaço excluído', 'section.restore': 'Versão de espaço restaurada', 'promotion.publish': 'Promoção publicada', 'promotion.draft': 'Promoção salva como rascunho', 'promotion.unpublish': 'Promoção encerrada', 'promotion.duplicate': 'Promoção duplicada', 'promotion.delete': 'Promoção excluída', 'promotion.restore': 'Versão de promoção restaurada', 'media.upload-video': 'Vídeo enviado', 'product.publish': 'Produto publicado/salvo', 'product.draft': 'Produto salvo como rascunho', 'product.save': 'Produto salvo', 'product.archive': 'Produto despublicado', 'category.save': 'Categoria salva', 'content.publish': 'Conteúdo publicado', 'content.draft': 'Conteúdo salvo como rascunho', 'content.save': 'Conteúdo salvo', 'content.delete': 'Conteúdo excluído', 'media.upload': 'Imagem enviada', 'admin.unlock': 'Painel desbloqueado' };
+  var ACTION = { 'product.quick': 'Preços e estoque atualizados', 'product.discount': 'Desconto de produto alterado', 'product.discount-off': 'Desconto de produto desligado', 'settings.save': 'Configurações da loja salvas',
+    'shelf.add': 'Produto colocado em prateleira', 'shelf.remove': 'Produto tirado de prateleira', 'product.bulk.discount': 'Desconto aplicado em vários produtos', 'product.bulk.discountOff': 'Descontos desligados em vários produtos',
+    'product.bulk.available': 'Disponibilidade alterada em vários produtos', 'product.bulk.publish': 'Visibilidade alterada em vários produtos', 'product.bulk.category': 'Categoria alterada em vários produtos', 'product.bulk.priceVisibility': 'Exibição de preço alterada em vários produtos', 'site.publish': 'Site publicado', 'category.save': 'Categoria salva', 'section.publish': 'Espaço publicado', 'section.draft': 'Espaço salvo como rascunho', 'section.unpublish': 'Espaço despublicado', 'section.hide': 'Espaço ocultado', 'section.show': 'Espaço exibido', 'section.reorder': 'Ordem dos espaços alterada', 'section.duplicate': 'Espaço duplicado', 'section.delete': 'Espaço excluído', 'section.restore': 'Versão de espaço restaurada', 'promotion.publish': 'Promoção publicada', 'promotion.draft': 'Promoção salva como rascunho', 'promotion.unpublish': 'Promoção encerrada', 'promotion.duplicate': 'Promoção duplicada', 'promotion.delete': 'Promoção excluída', 'promotion.restore': 'Versão de promoção restaurada', 'media.upload-video': 'Vídeo enviado', 'product.publish': 'Produto publicado/salvo', 'product.draft': 'Produto salvo como rascunho', 'product.save': 'Produto salvo', 'product.archive': 'Produto despublicado', 'category.save': 'Categoria salva', 'content.publish': 'Conteúdo publicado', 'content.draft': 'Conteúdo salvo como rascunho', 'content.save': 'Conteúdo salvo', 'content.delete': 'Conteúdo excluído', 'media.upload': 'Imagem enviada', 'admin.unlock': 'Painel desbloqueado' };
   function blockStatus(b) {
     var now = Date.now();
     if (!b.published) return ['Rascunho', 'draft'];
@@ -95,7 +97,7 @@
     if (b.startsAt && Date.parse(b.startsAt) > now) return ['Agendado', 'scheduled'];
     return ['No ar', 'live'];
   }
-  var PATHS = { close: 'M5 5l10 10M15 5L5 15', left: 'M12.5 4.5L7 10l5.5 5.5', up: 'M4.5 12.5L10 7l5.5 5.5', down: 'M4.5 7.5L10 13l5.5-5.5', grip: 'M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01', lock: 'M6 9V6.5a4 4 0 0 1 8 0V9M5 9h10v7H5z', copy: 'M7 7h9v9H7zM4 13V4h9', eye: 'M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10zM10 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z', eyeOff: 'M3 3l14 14M8.3 5.1A8 8 0 0 1 10 4.5c5 0 8 5.5 8 5.5a14 14 0 0 1-2.3 2.9M5.2 6.6A14 14 0 0 0 2 10s3 5.5 8 5.5c1.2 0 2.3-.3 3.3-.8', plus: 'M10 4v12M4 10h12', history: 'M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3h3M10 6.5V10l2.5 1.5', desktop: 'M3 4.5h14v9H3zM7.5 16.5h5M10 13.5v3', mobile: 'M6.5 2.5h7v15h-7zM9.5 14.5h1', undo: 'M7.5 5.5L4 9l3.5 3.5M4 9h8a4 4 0 0 1 0 8h-2', redo: 'M12.5 5.5L16 9l-3.5 3.5M16 9H8a4 4 0 0 0 0 8h2', check: 'M4.5 10.5l3.5 3.5 7.5-8' };
+  var PATHS = { close: 'M5 5l10 10M15 5L5 15', left: 'M12.5 4.5L7 10l5.5 5.5', up: 'M4.5 12.5L10 7l5.5 5.5', down: 'M4.5 7.5L10 13l5.5-5.5', grip: 'M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01', lock: 'M6 9V6.5a4 4 0 0 1 8 0V9M5 9h10v7H5z', copy: 'M7 7h9v9H7zM4 13V4h9', eye: 'M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10zM10 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z', eyeOff: 'M3 3l14 14M8.3 5.1A8 8 0 0 1 10 4.5c5 0 8 5.5 8 5.5a14 14 0 0 1-2.3 2.9M5.2 6.6A14 14 0 0 0 2 10s3 5.5 8 5.5c1.2 0 2.3-.3 3.3-.8', plus: 'M10 4v12M4 10h12', history: 'M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3h3M10 6.5V10l2.5 1.5', desktop: 'M3 4.5h14v9H3zM7.5 16.5h5M10 13.5v3', mobile: 'M6.5 2.5h7v15h-7zM9.5 14.5h1', undo: 'M7.5 5.5L4 9l3.5 3.5M4 9h8a4 4 0 0 1 0 8h-2', redo: 'M12.5 5.5L16 9l-3.5 3.5M16 9H8a4 4 0 0 0 0 8h2', check: 'M4.5 10.5l3.5 3.5 7.5-8', pencil: 'M13.5 3.5l3 3L7 16H4v-3zM11.5 5.5l3 3', tag: 'M10.5 3H17v6.5l-8 8L3 11.5zM13.5 6.5h.01' };
   function svg(name, label) {
     var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('class', 'ico');
     if (label) { s.setAttribute('role', 'img'); s.setAttribute('aria-label', label); } else s.setAttribute('aria-hidden', 'true');
@@ -185,6 +187,9 @@
       api('/api/admin/sections').catch(function () { return []; }), api('/api/admin/promotions').catch(function () { return []; })]);
     data.categories = r[0].categories; data.products = r[0].products; data.blocks = r[1]; data.media = r[2]; data.audit = r[3]; data.sections = r[4]; data.promotions = r[5];
     data.editor = await api('/api/admin/site/editor').catch(function () { return { working: null }; });
+    var st = await api('/api/admin/settings').catch(function () { return null; });
+    data.settings = st ? st.settings : null; data.envShowPrices = st ? st.envShowPrices : false; data.pricesPublic = st ? st.pricesPublic : false;
+    data.shelves = await api('/api/admin/shelves').catch(function () { return []; });
     data.siteChanged = !!data.editor.working;
   }
 
@@ -243,25 +248,30 @@
   /* ---------- categorias ---------- */
   function viewCategories() {
     var list = h('div', { class: 'list' });
+    var roots = function (exceptId) { return data.categories.filter(function (x) { return !x.parentId && x.id !== exceptId; }); };
     function line(c, isNew) {
-      var n = h('input', { value: c.name, maxlength: '160', 'aria-label': 'Nome', placeholder: 'Ex.: Patinetes' });
+      var n = h('input', { value: c.name, maxlength: '160', 'aria-label': 'Nome', placeholder: 'Ex.: Consoles, Monitores, Fones' });
       var s = h('input', { value: c.short || '', maxlength: '40', 'aria-label': 'Nome curto no menu', placeholder: 'Curto (opcional)' });
-      var t = h('select', { 'aria-label': 'Tipo de ilustração' }, Object.keys(TYPE_LABEL).map(function (k) { return h('option', { value: k, text: TYPE_LABEL[k] }); })); t.value = c.type;
+      var t = h('select', { 'aria-label': 'Ilustração quando não houver foto' }, Object.keys(TYPE_LABEL).map(function (k) { return h('option', { value: k, text: TYPE_LABEL[k] }); })); t.value = TYPE_LABEL[c.type] ? c.type : 'other';
+      var par = h('select', { 'aria-label': 'Dentro de' }, [h('option', { value: '', text: 'Categoria principal' })].concat(roots(c.id).map(function (x) { return h('option', { value: x.id, text: 'Dentro de ' + x.name }); }))); par.value = c.parentId || '';
       var save = h('button', { type: 'button', class: 'btn small', text: isNew ? 'Criar' : 'Salvar' });
       save.addEventListener('click', function () {
         if (!n.value.trim()) { toast('Dê um nome à categoria.', 'warn'); n.focus(); return; }
         var id = isNew ? slug(n.value) : c.id;
         if (isNew && data.categories.some(function (x) { return x.id === id; })) { toast('Já existe uma categoria com esse nome.', 'warn'); return; }
-        var body = { id: id, name: n.value.trim(), type: t.value }; if (s.value.trim()) body.short = s.value.trim();
+        var body = { id: id, name: n.value.trim(), type: t.value, parentId: par.value || null, position: c.position || 0 }; if (s.value.trim()) body.short = s.value.trim();
         run(save, 'Salvando…', async function () { await api('/api/admin/categories', body); await loadAll(); toast(isNew ? 'Categoria criada.' : 'Categoria salva.'); route(); });
       });
       var count = data.products.filter(function (p) { return p.cat === c.id; }).length;
-      return h('div', { class: 'cat-line' }, [n, s, t, h('span', { class: 'muted small', text: isNew ? '' : count + (count === 1 ? ' produto' : ' produtos') }), save]);
+      return h('div', { class: 'cat-line' }, [n, s, par, t, h('span', { class: 'muted small', text: isNew ? '' : count + (count === 1 ? ' produto' : ' produtos') }), save]);
     }
-    data.categories.forEach(function (c) { list.append(line(c)); });
-    main.append(head('Categorias', 'Aparecem no menu e nas prateleiras da loja, na ordem de criação. Categorias sem produto publicado ficam ocultas na loja.'),
-      h('div', { class: 'cat-line cat-head', 'aria-hidden': 'true' }, [h('span', { text: 'Nome' }), h('span', { text: 'Nome curto' }), h('span', { text: 'Ilustração' }), h('span'), h('span')]), list,
-      h('section', { class: 'adm-card' }, [h('h2', { text: 'Nova categoria' }), line({ name: '', short: '', type: 'phone' }, true)]));
+    var ordered = [];
+    roots().forEach(function (r) { ordered.push(r); data.categories.filter(function (x) { return x.parentId === r.id; }).forEach(function (x) { ordered.push(x); }); });
+    data.categories.filter(function (x) { return ordered.indexOf(x) < 0; }).forEach(function (x) { ordered.push(x); });
+    ordered.forEach(function (c) { var l = line(c); if (c.parentId) l.classList.add('sub'); list.append(l); });
+    main.append(head('Categorias', 'Crie as categorias que a loja vende, de qualquer marca: smartphones, notebooks, consoles, monitores, acessórios… Subcategorias ficam "dentro de" uma principal. Categorias sem produto publicado ficam ocultas na loja.'),
+      h('div', { class: 'cat-line cat-head', 'aria-hidden': 'true' }, [h('span', { text: 'Nome' }), h('span', { text: 'Nome curto' }), h('span', { text: 'Onde fica' }), h('span', { text: 'Ilustração sem foto' }), h('span'), h('span')]), list,
+      h('section', { class: 'adm-card' }, [h('h2', { text: 'Nova categoria' }), line({ name: '', short: '', type: 'other', parentId: null }, true)]));
   }
 
   /* ---------- página inicial (blocos) ---------- */

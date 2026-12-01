@@ -30,7 +30,7 @@
       r = await fetch(url, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     } catch (e) { throw new Error('Sem conexão. Verifique a internet e tente de novo.'); }
     var data = null; try { data = await r.json(); } catch (e) { /* resposta vazia */ }
-    if (!r.ok) throw new Error(message(data, r.status));
+    if (!r.ok) { var err = new Error(message(data, r.status)); err.data = data; err.status = r.status; throw err; }
     return data || {};
   }
   // Destinos pós-login sempre internos e relativos (o Better Auth valida contra open redirect).
@@ -85,7 +85,7 @@
     var purchase = ctx.reason === 'purchase';
     dialog.append(h('h2', { id: 'auth-title', text: purchase ? 'Entre para enviar sua escolha' : 'Entrar na Acanto Tech' }));
     if (purchase && ctx.summary) {
-      dialog.append(h('div', { class: 'auth-summary' }, [h('b', { text: ctx.summary.title }), h('span', { text: ctx.summary.detail })]));
+      dialog.append(h('div', { class: 'auth-summary' }, [h('b', { text: ctx.summary.title }), h('span', { text: ctx.summary.detail }), ctx.summary.price ? h('span', { text: ctx.summary.price }) : null]));
     }
     dialog.append(h('p', { class: 'muted auth-lead', text: purchase ? 'Depois de entrar, você segue direto para o WhatsApp com esta configuração.' : 'Entre ou crie sua conta. Navegar e consultar produtos continua livre, sem cadastro.' }));
 
@@ -190,7 +190,7 @@
   function waDirect(summary) {
     var S = window.STORE || {};
     if (!S.whatsapp || !summary) return '';
-    return 'https://wa.me/' + String(S.whatsapp).replace(/\D/g, '') + '?text=' + encodeURIComponent('Olá! Vim pelo site da ' + (S.name || 'loja') + ' e tenho interesse em: ' + summary.title + ' (' + summary.detail + '). Qual o valor e a disponibilidade?');
+    return 'https://wa.me/' + String(S.whatsapp).replace(/\D/g, '') + '?text=' + encodeURIComponent('Olá! Vim pelo site da ' + (S.name || 'loja') + ' e tenho interesse em: ' + summary.title + ' (' + summary.detail + '). Gostaria de confirmar valor e disponibilidade.');
   }
 
   async function purchase(selection, summary) {
@@ -200,15 +200,28 @@
       var me = await api('/api/me');
       if (!me.user) { await open({ reason: 'purchase', summary: summary, waUrl: waDirect(summary) }); return; }
       if (!selection) return;
-      toast('Abrindo o WhatsApp…');
+      // O servidor revalida produto, variante, disponibilidade, oferta e preço e devolve a mensagem pronta.
       var d = await api('/api/purchase', selection);
       try { sessionStorage.removeItem(PENDING); } catch (e) { /* ignore */ }
-      location.assign(d.url);
+      review(d, summary);
     } catch (e) {
-      // Disponibilidade ou oferta pode ter mudado enquanto a pessoa entrava: o servidor é a fonte da verdade.
       try { sessionStorage.removeItem(PENDING); } catch (x) { /* ignore */ }
+      // Preço mudou, oferta terminou ou opção esgotou: a página do produto mostra e pede confirmação.
+      if (e.data && /^(changed|unavailable|missing)$/.test(e.data.code || '')) { window.dispatchEvent(new CustomEvent('acanto:purchase-issue', { detail: e.data })); return; }
       toast(e.message, 'error');
     }
+  }
+  // Revisão compacta antes de sair do site: a pessoa vê exatamente o que vai para o WhatsApp e ainda pode editar lá.
+  function review(d, summary) {
+    var dlg = h('dialog', { class: 'acanto-dialog review', 'aria-labelledby': 'rv-title' });
+    var msg = h('pre', { class: 'rv-msg', text: d.message || '' });
+    var go = h('a', { class: 'btn wa full', href: d.url, target: '_blank', rel: 'noopener' }); go.textContent = 'Abrir o WhatsApp';
+    var back = h('button', { type: 'button', class: 'btn ghost full', text: 'Voltar e mudar a escolha' });
+    dlg.append(h('h2', { id: 'rv-title', text: 'Confira sua mensagem' }), h('p', { class: 'muted', text: 'É isto que vai para o vendedor. No WhatsApp você ainda pode editar antes de enviar.' }), msg, h('div', { class: 'rv-actions' }, [go, back]));
+    go.addEventListener('click', function () { setTimeout(function () { dlg.close(); }, 300); });
+    back.addEventListener('click', function () { dlg.close(); });
+    dlg.addEventListener('close', function () { dlg.remove(); });
+    document.body.append(dlg); dlg.showModal(); go.focus();
   }
   async function resume() {
     var raw = null; try { raw = JSON.parse(sessionStorage.getItem(PENDING) || 'null'); } catch (e) { raw = null; }

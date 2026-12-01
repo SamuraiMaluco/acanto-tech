@@ -17,11 +17,13 @@
           blocks: Array.isArray(data.blocks) ? data.blocks : [],
           sections: Array.isArray(data.sections) ? data.sections : [],
           promotions: Array.isArray(data.promotions) ? data.promotions : [],
+          offers: Array.isArray(data.offers) ? data.offers : [],
+          settings: data.settings && typeof data.settings === 'object' ? data.settings : null,
           serverTime: data.serverTime || Date.now(),
           showPrices: data.showPrices === true
         };
       })
-      .catch(function () { return { ok: false, categories: [], products: [], blocks: [], sections: [], promotions: [], serverTime: Date.now(), showPrices: false }; })
+      .catch(function () { return { ok: false, categories: [], products: [], blocks: [], sections: [], promotions: [], offers: [], settings: null, serverTime: Date.now(), showPrices: false }; })
       .finally(function () { clearTimeout(timer); });
   }
   window.AcantoCatalog = { load: load, ready: load() };

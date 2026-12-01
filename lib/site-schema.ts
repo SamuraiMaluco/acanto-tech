@@ -25,8 +25,11 @@ export const linkSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('section'), id: slug }).strict(),
   z.object({ kind: z.literal('promotion'), id: slug }).strict(),
   z.object({ kind: z.literal('whatsapp'), text: req(300) }).strict(),
-  z.object({ kind: z.literal('page'), page: z.enum(['catalogo', 'sobre', 'duvidas', 'privacidade', 'trocas']) }).strict()
+  z.object({ kind: z.literal('page'), page: z.enum(['catalogo', 'sobre', 'duvidas', 'privacidade', 'trocas', 'favoritos']) }).strict(),
+  // Vitrine filtrada (navegação rápida, botões): só filtros sobre dados públicos.
+  z.object({ kind: z.literal('explore'), cat: slug.or(z.literal('')).default(''), brand: text(60).default(''), cond: text(60).default(''), offers: z.boolean().default(false), recent: z.boolean().default(false), max: z.number().int().min(0).max(100000000).default(0), q: text(80).default('') }).strict()
 ]);
+export type Link = z.infer<typeof linkSchema>;
 const button = z.object({ label: req(40), link: linkSchema, style: z.enum(['primary', 'ghost', 'whatsapp']).default('primary') }).strict();
 
 const base = {
@@ -38,6 +41,45 @@ const base = {
   startsAt: iso,
   endsAt: iso
 };
+// Ícones da navegação rápida: desenhos fixos do próprio código (nunca SVG enviado pelo painel).
+export const NAV_ICONS = ['grid', 'phone', 'laptop', 'tablet', 'console', 'watch', 'audio', 'monitor', 'tv', 'accessory', 'tag', 'bolt', 'star', 'box', 'refresh', 'clock', 'moto'] as const;
+export const navItemSchema = z.object({ id: uid, label: req(40), icon: z.enum(NAV_ICONS).default('grid'), image: optMedia, link: linkSchema, startsAt: iso, endsAt: iso }).strict();
+
+/** Desconto coletivo da prateleira ("Aplicar desconto na prateleira"). */
+export const shelfDiscountSchema = z.object({
+  enabled: z.boolean().default(false),
+  mode: z.enum(['percent', 'amount']).default('percent'),
+  value: z.number().int().min(0).max(100000000).default(0),
+  condition: z.string().regex(/^(|custom|[a-z0-9-]{1,30})$/).default(''),
+  conditionLabel: text(60).default(''),
+  name: text(60).default(''),
+  // 'all': vale para todo produto que estiver na prateleira, inclusive os que entrarem depois.
+  // 'listed': só para os produtos que estavam na lista ao ligar o desconto (novos não recebem sozinhos).
+  applyTo: z.enum(['all', 'listed']).default('listed'),
+  listed: z.array(slug).max(200).default([]),
+  excludeProducts: z.array(slug).max(200).default([]),
+  excludeVariants: z.array(z.string().regex(/^[a-z0-9-]{1,80}\|\d{1,2}:\d{1,2}$/)).max(400).default([]),
+  startsAt: iso,
+  endsAt: iso,
+  show: z.object({ badge: z.boolean().default(true), strike: z.boolean().default(true), saved: z.boolean().default(false), countdown: z.boolean().default(false) }).strict().default({ badge: true, strike: true, saved: false, countdown: false })
+}).strict().superRefine((d, ctx) => {
+  if (!d.enabled) return;
+  if (d.value < 1) ctx.addIssue({ code: 'custom', message: 'Informe o valor do desconto da prateleira' });
+  if (d.mode === 'percent' && d.value > 90) ctx.addIssue({ code: 'custom', message: 'O desconto percentual vai até 90%' });
+  if (d.startsAt && d.endsAt && d.startsAt >= d.endsAt) ctx.addIssue({ code: 'custom', message: 'Período do desconto inválido' });
+  if (d.show.countdown && !d.endsAt) ctx.addIssue({ code: 'custom', message: 'Para a contagem regressiva, escolha quando o desconto termina' });
+  if (d.condition === 'custom' && !d.conditionLabel) ctx.addIssue({ code: 'custom', message: 'Descreva a condição do desconto' });
+});
+export const feedSchema = z.object({
+  mode: z.enum(['manual', 'auto']).default('manual'),
+  cat: slug.or(z.literal('')).default(''),
+  brand: text(60).default(''),
+  cond: text(60).default(''),
+  onlyAvailable: z.boolean().default(false),
+  recentDays: z.number().int().min(0).max(365).default(0),
+  limit: z.number().int().min(1).max(40).default(12)
+}).strict();
+
 const c = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z.object({ type: z.literal(type), ...base, ...shape }).strict();
 
 export const componentSchema = z.discriminatedUnion('type', [
@@ -47,7 +89,16 @@ export const componentSchema = z.discriminatedUnion('type', [
   c('list', { title: text(160).default(''), items: z.array(req(200)).min(1).max(30), style: z.enum(['bullets', 'numbered', 'checks']).default('bullets') }),
   c('specs', { title: text(160).default(''), rows: z.array(z.tuple([req(80), req(300)])).min(1).max(40) }),
   c('benefits', { title: text(160).default(''), items: z.array(z.object({ title: req(80), text: text(240).default('') }).strict()).min(1).max(8) }),
-  c('products', { title: text(160).default(''), productIds: z.array(slug).min(1).max(40), layout: z.enum(['shelf', 'grid', 'carousel']).default('shelf') }),
+  c('products', {
+    title: text(160).default(''), subtitle: text(240).default(''), productIds: z.array(slug).max(40), layout: z.enum(['shelf', 'grid', 'carousel']).default('shelf'),
+    feed: feedSchema.default({ mode: 'manual', cat: '', brand: '', cond: '', onlyAvailable: false, recentDays: 0, limit: 12 }),
+    exclude: z.array(slug).max(200).default([]),
+    hidden: z.array(slug).max(200).default([]),
+    priceDisplay: z.enum(['auto', 'current', 'from', 'consult', 'hide']).default('auto'),
+    discount: shelfDiscountSchema.default({ enabled: false, mode: 'percent', value: 0, condition: '', conditionLabel: '', name: '', applyTo: 'listed', listed: [], excludeProducts: [], excludeVariants: [], startsAt: null, endsAt: null, show: { badge: true, strike: true, saved: false, countdown: false } })
+  }),
+  c('quicknav', { title: text(80).default(''), items: z.array(navItemSchema).min(1).max(16), style: z.enum(['icons', 'photos', 'chips']).default('icons') }),
+  c('recent', { title: text(120).default('Vistos recentemente') }),
   c('featured', { productId: slug, title: text(160).default(''), text: text(600).default(''), side: z.enum(['left', 'right']).default('left') }),
   c('image', { src: mediaRef, alt: req(160), ratio: z.enum(['auto', '16:9', '4:3', '1:1', '21:9', '3:4']).default('auto'), caption: text(200).default(''), link: linkSchema.nullable().default(null) }),
   c('gallery', { images: z.array(z.object({ src: mediaRef, alt: req(160) }).strict()).min(2).max(24), layout: z.enum(['grid', 'carousel']).default('grid') }),
@@ -73,6 +124,7 @@ export const componentSchema = z.discriminatedUnion('type', [
     if (v.videoSource === 'youtube' && !youtube.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do YouTube inválido' });
     if (v.videoSource === 'upload' && !v.src) ctx.addIssue({ code: 'custom', message: 'Envie o vídeo' });
   }
+  if (v.type === 'products' && v.feed.mode === 'manual' && !v.productIds.length) ctx.addIssue({ code: 'custom', message: 'Escolha os produtos da prateleira ou use a seleção automática' });
   if (v.type === 'compare' && v.rows.some((r: any) => r.values.length > v.columns.length)) ctx.addIssue({ code: 'custom', message: 'Comparativo com valores além das colunas' });
 });
 

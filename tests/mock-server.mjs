@@ -22,6 +22,9 @@ process.env.BETTER_AUTH_SECRET ||= 'mock-'.repeat(10);
 const { GET } = await import('../app/api/[...path]/route.ts');
 const { siteRoute } = await import('../lib/site-routes.ts');
 const { sniffVideo } = await import('../lib/storage.ts');
+const { commerceAdmin } = await import('../lib/commerce-admin.ts');
+const { loadCommerce, buildPurchase } = await import('../lib/commerce.ts');
+const { productSchema, decode } = await import('../lib/catalog.ts');
 const { db } = await import('../lib/db.ts');
 const store = db.__store;
 
@@ -33,7 +36,7 @@ store.category = win.CATEGORIES.map(c => ({ ...c, short: c.short || null }));
 store.product = process.env.MOCK_CATALOG === 'empty' ? [] : win.PRODUCTS.map((p, i) => ({
   id: p.id, cat: p.cat, name: p.name, cond: p.cond, priceCents: Math.round(p.price * 100), colors: JSON.stringify(p.colors),
   options: JSON.stringify(p.options.map(o => ({ ...o, values: o.values.map(([n, c]) => [n, Math.round(c * 100)]) }))), specs: JSON.stringify(p.specs),
-  lenses: p.lenses || 2, published: i % 9 !== 4, available: i !== 3, featured: heroIds.includes(p.id), position: i, badge: i === 0 ? 'Lançamento' : '', gallery: '[]', videoId: '', updatedAt: new Date()
+  lenses: p.lenses || 2, published: i % 9 !== 4, available: i !== 3, featured: heroIds.includes(p.id), position: i, badge: i === 0 ? 'Lançamento' : '', gallery: '[]', videoId: '', brand: /moto/.test(p.cat) ? 'Acanto Motors' : 'Apple', model: '', sku: '', priceVisibility: 'inherit', publishedAt: new Date(Date.now() - i * 3 * 864e5), extra: JSON.stringify({ terms: ['nota-fiscal', 'garantia'], discount: i === 1 ? { enabled: true, mode: 'percent', value: 10, condition: 'pix', name: '', startsAt: null, endsAt: null } : null, colorsOut: [] }), updatedAt: new Date()
 }));
 store.media ||= []; store.audit ||= []; store.contentBlock ||= [];
 
@@ -42,7 +45,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 
 const send = (res, status, body, type = 'application/json') => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
 const readBody = req => new Promise(r => { const c = []; req.on('data', d => c.push(d)); req.on('end', () => r(Buffer.concat(c))); });
 const toRes = async (res, response) => { res.writeHead(response.status, Object.fromEntries(response.headers)); res.end(Buffer.from(await response.arrayBuffer())); };
-const decode = p => ({ ...p, colors: JSON.parse(p.colors), options: JSON.parse(p.options), specs: JSON.parse(p.specs), gallery: JSON.parse(p.gallery || '[]') });
+
 const audit = (action, resource) => store.audit.unshift({ id: randomUUID(), actor: 'mock', action, resource, createdAt: new Date() });
 
 function multipartFile(buf, ctype) {
@@ -70,6 +73,13 @@ http.createServer(async (req, res) => {
       try {
         const r = await siteRoute(p, req.method, request, 'mock-admin', (d, s = 200) => Response.json(d, { status: s }), (s, e) => Response.json({ error: e }, { status: s }), async (a, r) => audit(a, r));
         if (r) return toRes(res, r);
+        const r2 = await commerceAdmin(p, req.method, new Request('http://x' + req.url, { method: req.method, body: body && body.length ? body : undefined }), (d, s = 200) => Response.json(d, { status: s }), (s, e) => Response.json({ error: e }, { status: s }), async (a, r) => audit(a, r), 'mock-admin');
+        if (r2) return toRes(res, r2);
+        if (p === 'admin/products' && req.method === 'POST') {
+          const b = productSchema.parse(JSON.parse(body)); const i = store.product.findIndex(x => x.id === b.id); const old = store.product[i];
+          const row = { ...b, colors: JSON.stringify(b.colors), options: JSON.stringify(b.options), specs: JSON.stringify(b.specs), gallery: JSON.stringify(b.gallery), extra: JSON.stringify(b.extra), publishedAt: old?.publishedAt || (b.published ? new Date() : null), updatedAt: new Date() };
+          if (i > -1) store.product[i] = row; else store.product.push(row); audit(b.published ? 'product.publish' : 'product.draft', b.id); return send(res, 200, { ok: true });
+        }
       } catch (e) { return send(res, 400, { error: e.name === 'ZodError' ? (e.issues[0].code === 'custom' ? e.issues[0].message : 'Dados inválidos; confira os campos') : 'Não foi possível concluir', field: e.issues?.[0]?.path?.join('.') || '' }); }
       if (p === 'admin/catalog') return send(res, 200, { categories: store.category, products: [...store.product].sort((a, b) => a.position - b.position).map(decode) });
       if (p === 'admin/content') return send(res, 200, req.method === 'GET' ? store.contentBlock.map(r => JSON.parse(r.payload)) : { ok: true });
@@ -86,8 +96,17 @@ http.createServer(async (req, res) => {
       if (p === 'admin/products/quick') { const b = JSON.parse(body); for (const it of b.items) { const r = store.product.find(x => x.id === it.id); if (!r) return send(res, 400, { error: 'Produto não encontrado.' }); if (typeof it.priceCents === 'number') r.priceCents = it.priceCents; if (typeof it.available === 'boolean') r.available = it.available; } audit('product.quick', String(b.items.length)); return send(res, 200, { ok: true, count: b.items.length }); }
       if (p === 'admin/archive') { const b = JSON.parse(body); const r = store.product.find(x => x.id === b.id); if (r) r.published = false; return send(res, 200, { ok: true }); }
       if (p === 'admin/categories') { const b = JSON.parse(body); const i = store.category.findIndex(x => x.id === b.id); if (i > -1) store.category[i] = { ...store.category[i], ...b }; else store.category.push({ position: store.category.length, ...b }); audit('category.save', b.id); return send(res, 200, { ok: true }); }
-      if (p === 'admin/products') { const b = JSON.parse(body); const i = store.product.findIndex(x => x.id === b.id); const row = { ...b, colors: JSON.stringify(b.colors), options: JSON.stringify(b.options), specs: JSON.stringify(b.specs), gallery: JSON.stringify(b.gallery || []), updatedAt: new Date() }; if (i > -1) store.product[i] = row; else store.product.push(row); audit(b.published ? 'product.publish' : 'product.draft', b.id); return send(res, 200, { ok: true }); }
       return send(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/purchase' && admin) {
+      const b = JSON.parse(await readBody(req)); const c = await loadCommerce(); const product = store.product.find(x => x.id === b.id) || null;
+      const r = buildPurchase({ id: b.id, color: b.color, opts: b.opts, qty: b.qty ?? 1, payment: b.payment || '', seen: b.seen }, { product, others: c.products, settings: c.settings, show: c.show, offers: c.offers, catName: c.cats.find(x => x.id === product?.cat)?.name || '', userName: 'Dono', origin: 'http://localhost:' + (process.env.PORT || 4310) });
+      if (!r.ok) { const { ok, status, ...rest } = r; return send(res, status, rest); }
+      return send(res, 200, { url: 'https://wa.me/5521991685763?text=' + encodeURIComponent(r.lines.join('\n')), message: r.lines.join('\n'), total: r.total, offer: r.offer });
+    }
+    if (url.pathname === '/api/favorites' && admin) {
+      store.favorite ||= []; if (req.method === 'POST') { const b = JSON.parse(await readBody(req)); store.favorite = store.favorite.filter(f => !(b.remove || []).includes(f)); for (const id of b.add || []) if (!store.favorite.includes(id)) store.favorite.push(id); }
+      return send(res, 200, { ids: store.favorite });
     }
     if (url.pathname.startsWith('/api/')) return send(res, 401, { error: 'Entre para continuar' });
     const file = path.join(root, path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, ''));
