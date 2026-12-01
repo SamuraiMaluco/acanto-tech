@@ -25,3 +25,8 @@ test('cabeçalhos: o painel emoldura só a própria pré-visualização; ningué
   for(const c of [admin,store,pv])assert.doesNotMatch(c,/\s\*(\s|;|$)|https?:\/\/\*/);
 });
 test('galeria do produto deduplica pela mídia, não pela posição',()=>{const s=read('public/js/app.js');assert.match(s,/function mediaKey\(/);assert.match(s,/function galleryItems\(/);assert.doesNotMatch(s,/p\.gallery\[state\.view\]/)});
+test('rotas do App Router sem conflito: cada caminho tem só um page.tsx ou route.ts',()=>{
+  const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(d,e.name)):[path.join(d,e.name)]);
+  const seen={};for(const f of walk('app')){const m=f.match(/^(.*)[\/\\](page|route)\.(tsx?|jsx?)$/);if(!m)continue;const dir=m[1].replace(/[\/\\]\([^)]+\)/g,'');assert.ok(!seen[dir],`${seen[dir]} e ${f} respondem pelo mesmo caminho`);seen[dir]=f;}
+  assert.ok(fs.existsSync('app/route.ts'),'a página inicial rastreável (app/route.ts) existe');
+});
