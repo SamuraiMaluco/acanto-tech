@@ -105,3 +105,12 @@ Inventário feito a partir do commit `4b56080` (estrutura inicial). Marque cada 
 | 71 | Editor em três áreas, topo da loja no rascunho, ações rápidas no produto da prateleira, modelos de prateleira | Novo | Auto (Playwright `tests/browser/admin2.py`, `tests/commerce-admin.test.mts`) |
 | 72 | Ações em massa com prévia | Novo | Auto (`tests/commerce-admin.test.mts`, Playwright) |
 | 73 | Login obrigatório só na intenção de compra; Google OAuth; TOTP do painel | Preservados | Auto (`tests/auth.test.mts`) / Manual (Google real) |
+| 74 | Galeria do produto sem fotos repetidas, sincronizada com a cor | Corrigido | Auto (Playwright `tests/browser/gallery.py`) |
+| 75 | Pré-visualização do "Meu site" carrega com a CSP real; aviso de falha, sessão expirada e nova tentativa | Corrigido | Auto (Playwright `tests/browser/editor.py`, `tests/static.test.cjs`) |
+| 76 | Nenhuma página da loja pode ser emoldurada por outro site (painel, loja, pré-visualização) | Preservado | Auto (`tests/static.test.cjs`) / Manual (`curl -I` no Railway) |
+| 77 | Páginas de produto, categoria e marca com HTML do servidor, canônica, Open Graph e JSON-LD | Novo | Auto (`tests/seo.test.mts`, `tests/browser/seo.py`) |
+| 78 | Preço privado, “consultar preço” e preço rotulado por forma de pagamento fora dos dados estruturados | Novo | Auto (`tests/seo.test.mts`) |
+| 79 | sitemap.xml e robots.txt dinâmicos; indexação só com SITE_URL; domínio Railway → domínio comercial | Novo | Auto (`tests/seo.test.mts`) / Manual (Railway + Search Console) |
+| 80 | Links antigos (`/index.html`, `#p-…`) continuam funcionando; navegação por endereço real sem recarregar | Alterado | Auto (Playwright `tests/browser/seo.py`) |
+| 81 | “Visibilidade no Google” no cadastro: automático, personalização opcional, voltar ao automático | Novo | Auto (Playwright `tests/browser/seo_admin.py`, `tests/seo.test.mts`) |
+| 82 | Topo da página inicial sem salto ao carregar (texto e navegação rápida) | Corrigido | Auto (Playwright, medição de CLS) |

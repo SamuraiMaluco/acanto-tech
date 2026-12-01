@@ -20,6 +20,13 @@
   function brl(n) { return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
   function brl0(n) { return 'R$ ' + Math.round(n).toLocaleString('pt-BR'); }
   function byId(id) { return PRODUCTS.filter(function (p) { return p.id === id; })[0]; }
+  /* Endereços públicos rastreáveis (/produtos, /categorias, /marcas). Na pré-visualização do painel continuam com # (não muda o endereço do quadro). */
+  var PREVIEW = !!window.ACANTO_PREVIEW;
+  function slugify(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80); }
+  function productHref(id) { return PREVIEW ? '#p-' + id : '/produtos/' + id; }
+  function categoryHref(id) { return PREVIEW ? '#explorar?cat=' + encodeURIComponent(id) : '/categorias/' + id; }
+  function brandHref(b) { var s = slugify(b); return PREVIEW || !s ? '#explorar?marca=' + encodeURIComponent(b) : '/marcas/' + s; }
+  window.AcantoProductHref = productHref;
   function inCat(c) { return PRODUCTS.filter(function (p) { return p.cat === c; }); }
   function catOf(p) { return CATS.filter(function (c) { return c.id === p.cat; })[0] || { id: p.cat, name: '', type: 'phone' }; }
   function liveCats() { return CATS.filter(function (c) { return inCat(c.id).length; }); }
@@ -73,9 +80,9 @@
     if (i === 0 && p.gallery && p.gallery[0]) return p.gallery[0];
     return '';
   }
-  function photoTag(src, p, i, eager) {
+  function photoTag(src, p, i, eager, alt) {
     var col = p.colors[i] || p.colors[0] || [''];
-    return '<img src="' + esc(src) + '" alt="' + esc(p.name + (col[0] ? ' ' + col[0] : '')) + '" decoding="async"' +
+    return '<img src="' + esc(src) + '" alt="' + esc(alt || p.name + (col[0] ? ' na cor ' + col[0] : '')) + '" decoding="async"' +
       (eager ? ' fetchpriority="high"' : ' loading="lazy"') + ' data-fallback="' + esc(p.id) + ':' + i + '">';
   }
   // Imagem indisponível: troca pela ilustração original do produto, sem quebrar o layout.
@@ -284,7 +291,7 @@
       if (!c || window.innerWidth < 900 || !inCat(c.id).length) return closeMega();
       mega.innerHTML = '<div class="wrap mega-in"><div><p class="mega-h">' + esc(c.name) + '</p>' +
         inCat(c.id).map(function (p) {
-          return '<a class="mega-item" href="#p-' + esc(p.id) + '">' + esc(p.name) + (priced(p) ? ' <small>' + brl0(priceInfo(p).total) + '</small>' : '') + '</a>';
+          return '<a class="mega-item" href="' + esc(productHref(p.id)) + '">' + esc(p.name) + (priced(p) ? ' <small>' + brl0(priceInfo(p).total) + '</small>' : '') + '</a>';
         }).join('') + '</div><div class="mega-more"><p class="mega-h">Mais</p>' +
         '<a href="#explorar?cat=' + esc(c.id) + '">Ver todos</a><a href="#s-catalogo">Todas as categorias</a>' +
         '<a target="_blank" rel="noopener" href="' + wa('Olá! Vim pelo site da ' + S.name + ' e tenho uma dúvida sobre ' + c.name + '.') + '">Tirar dúvida no WhatsApp</a></div></div>';
@@ -370,7 +377,7 @@
         var found = searchProducts(raw), max = parseQuery(raw).max;
         results.innerHTML = (found.length ? found.slice(0, 6).map(function (p) {
           var info = priceInfo(p);
-          return '<a href="#p-' + esc(p.id) + '"><span class="r-img">' + art(p, 0) + '</span><span>' + esc(p.name) +
+          return '<a href="' + esc(productHref(p.id)) + '"><span class="r-img">' + art(p, 0) + '</span><span>' + esc(p.name) +
             '<small>' + [p.brand, p.cond].filter(Boolean).map(esc).join(' · ') + (p.brand || p.cond ? ' · ' : '') + (info.hidden ? 'consultar preço' : brl0(info.total)) + (p.available === false ? ' · indisponível' : '') + '</small></span></a>';
         }).join('') + '<a class="r-all" href="#explorar?q=' + encodeURIComponent(raw) + '">Ver ' + (found.length > 1 ? 'os ' + found.length + ' resultados' : 'resultado') + '</a>'
           : '<p>Nada encontrado para “' + esc(raw) + '”. ' + ask + '</p>') + (max && !SHOW ? '<p class="small muted">Os preços são informados no atendimento; a busca por valor não está disponível.</p>' : '');
@@ -408,7 +415,7 @@
       '<div class="card-body">' +
         '<p class="tags">' + (p.cond ? '<span class="cond">' + esc(p.cond) + '</span>' : '') +
           promoBadge(info) + (p.badge ? '<span class="badge">' + esc(p.badge) + '</span>' : '') + '</p>' +
-        '<h4><a class="card-a" href="#p-' + esc(p.id) + '">' + esc(p.name) + '</a></h4>' +
+        '<h4><a class="card-a" href="' + esc(productHref(p.id)) + '">' + esc(p.name) + '</a></h4>' +
         (meta ? '<p class="muted small">' + esc(meta) + '</p>' : '') +
         priceLine(p, info, mode) +
         (named > 1 ? '<div class="dots" aria-hidden="true">' + p.colors.map(function (c) { return '<i style="background:' + hex(c[1]) + '"></i>'; }).join('') + '</div>' : '') +
@@ -446,11 +453,17 @@
       '<p class="cta center"><a class="btn wa" target="_blank" rel="noopener" href="' + wa('Olá! Vim pelo site da ' + S.name + ' e gostaria de tirar uma dúvida.') + '">' + WA_ICON + 'Falar com a loja</a></p></section>';
     // Espaços do "Meu site" entram só nestes encaixes; a estrutura fixa fica protegida.
     // A animação 3D que ficava entre o topo e o catálogo virou a abertura curta (js/intro.js) e não controla mais a rolagem.
+    // A lista de links que o servidor entrega (para quem não roda JavaScript e para os buscadores) dá lugar à vitrine,
+    // com os mesmos produtos e os mesmos links. Sai antes de a vitrine entrar, para nada visível ser empurrado.
+    var ssr = $('#ssr-catalogo'); if (ssr) ssr.remove();
     $('#inicio').insertAdjacentHTML('afterend', '<div id="custom-content"></div><div class="slot" id="slot-topo"></div><div class="slot" id="slot-meio"></div>' + catalog +
       '<div class="slot" id="slot-catalogo"></div>' + how + trust + '<div class="slot" id="slot-final"></div>' + faq);
     renderInstitutional();
   }
   function renderHero() {
+    // Antes das configurações chegarem, o topo fica como veio no HTML (o servidor já manda o título e a descrição
+    // atuais). Trocar pelo texto reserva e depois voltar empurrava a página para cima e para baixo.
+    if (!Object.keys(SET).length) return;
     var title = SET.headline || S.headline || '';
     $('#hero-title').innerHTML = '<b>' + esc(S.name) + '.</b> ' + esc(title);
     var sub = $('#hero-sub'); if (sub) { sub.textContent = SET.description || ''; sub.hidden = !SET.description; }
@@ -474,8 +487,8 @@
   function linkHref(l) {
     if (!l) return '#inicio';
     switch (l.kind) {
-      case 'product': return '#p-' + l.id;
-      case 'category': return '#explorar?cat=' + encodeURIComponent(l.id);
+      case 'product': return productHref(l.id);
+      case 'category': return categoryHref(l.id);
       case 'section': return '#s-sec-' + l.id;
       case 'promotion': return '#s-promo-' + l.id;
       case 'explore': return exploreHref(l);
@@ -523,7 +536,7 @@
           '<div class="slide-txt"><p class="eyebrow">' + esc([p.brand, catOf(p).name].filter(Boolean).join(' · ')) + (p.badge ? ' · <span class="hl">' + esc(p.badge) + '</span>' : '') + '</p><h2>' + esc(p.name) + '</h2>' +
           '<p class="lead">' + esc(joinOu(p.colors.map(function (c) { return c[0]; }).filter(Boolean))) + (p.colors.some(function (c) { return c[0]; }) ? '.' : '') + opt + '</p>' +
           '<p class="small slide-price"><b>' + (priced(p) ? 'A partir de ' + brl0(Math.min(minTotal(p), priceInfo(p).total)) : p.available === false ? 'Indisponível no momento' : 'Pronta entrega · preço no WhatsApp') + '</b></p>' +
-          '<p class="cta"><a class="btn" href="#p-' + esc(p.id) + '"' + (i ? ' tabindex="-1"' : '') + '>Comprar</a><a class="btn ghost" href="#explorar?cat=' + esc(p.cat) + '"' + (i ? ' tabindex="-1"' : '') + '>Ver modelos</a></p></div>' +
+          '<p class="cta"><a class="btn" href="' + esc(productHref(p.id)) + '"' + (i ? ' tabindex="-1"' : '') + '>Comprar</a><a class="btn ghost" href="#explorar?cat=' + esc(p.cat) + '"' + (i ? ' tabindex="-1"' : '') + '>Ver modelos</a></p></div>' +
           '<div class="slide-art">' + art(p, 0, i === 0) + '</div></article>';
       }).join('');
     } else {
@@ -634,11 +647,39 @@
   }
 
   /* ---------- página do produto ---------- */
-  var state = { id: null, color: 0, opts: [], view: -1, qty: 1, pay: '' };
+  var state = { id: null, color: 0, opts: [], view: -1, media: null, qty: 1, pay: '' };
   var UNIT = /^(estado|conserva|sa[uú]de da bateria|bateria|acess[oó]rios|garantia|observa)/i;
 
+  /* Galeria do produto: cada foto distinta aparece uma vez. A foto de uma cor é escolhida entre as
+     fotos da galeria, então as duas listas se cruzam; a chave é o id estável da mídia (ou a URL normalizada),
+     nunca a posição. A ordem é a da galeria configurada; fotos de cor fora dela (dados antigos) vêm depois. */
+  function mediaKey(src) {
+    var s = String(src || '').trim(), m = s.match(/\/api\/media\/([a-f0-9-]{36})(?:[?#]|$)/i);
+    if (m) return 'm:' + m[1].toLowerCase();
+    try { var u = new URL(s, location.href); return 'u:' + (u.origin === location.origin ? '' : u.origin) + u.pathname; } catch (e) { return 'u:' + s.split(/[?#]/)[0]; }
+  }
+  function galleryItems(p) {
+    var items = [], at = {};
+    function add(src, color) {
+      if (!src) return;
+      var k = mediaKey(src), it = at[k];
+      if (!it) { it = at[k] = { key: k, src: src, colors: [] }; items.push(it); }
+      if (color !== undefined && it.colors.indexOf(color) < 0) it.colors.push(color);
+    }
+    (p.gallery || []).forEach(function (src) { add(src); });
+    p.colors.forEach(function (c, i) { add(c[2], i); });
+    // Cores sem foto própria continuam com a ilustração quando há mais de uma cor para escolher.
+    if (p.colors.length > 1) p.colors.forEach(function (c, i) { if (!photoFor(p, i)) items.push({ key: 'c:' + i, art: i, colors: [i] }); });
+    return items;
+  }
+  function stageKey(p) {
+    if (state.view === -2 && p.videoId) return 'video';
+    if (state.media && galleryItems(p).some(function (x) { return x.key === state.media; })) return state.media;
+    var src = photoFor(p, state.color);
+    return src ? mediaKey(src) : 'c:' + state.color;
+  }
   function stageMedia(p) {
-    if (state.view >= 0 && p.gallery && p.gallery[state.view]) return photoTag(p.gallery[state.view], p, 0, true);
+    if (state.media) { var it = galleryItems(p).filter(function (x) { return x.key === state.media && x.src; })[0]; if (it) { var all = galleryItems(p).filter(function (x) { return x.src; }), n = all.indexOf(it) + 1; return photoTag(it.src, p, it.colors.length === 1 ? it.colors[0] : state.color, true, it.colors.length === 1 ? '' : p.name + ', foto ' + n + ' de ' + all.length); } }
     if (state.view === -2 && p.videoId) return '<iframe src="https://www.youtube-nocookie.com/embed/' + esc(p.videoId) + '?autoplay=1&rel=0" title="Vídeo: ' + esc(p.name) + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
     return art(p, state.color, true);
   }
@@ -656,7 +697,7 @@
 
     var models = sibs.length > 1 ? '<section><h2><b>Modelo.</b> Qual é o ideal para você?</h2>' + near.map(function (m) {
       var mi = priceInfo(m);
-      return '<a class="opt' + (m === p ? ' on' : '') + '" href="#p-' + esc(m.id) + '"' + (m === p ? ' aria-current="page"' : '') + '><span><b>' + esc(m.name) + '</b><small>' + esc([m.brand, m.cond].filter(Boolean).join(' · ')) +
+      return '<a class="opt' + (m === p ? ' on' : '') + '" href="' + esc(productHref(m.id)) + '"' + (m === p ? ' aria-current="page"' : '') + '><span><b>' + esc(m.name) + '</b><small>' + esc([m.brand, m.cond].filter(Boolean).join(' · ')) +
         (m.available === false ? ' · indisponível' : '') + '</small></span>' + (!mi.hidden ? '<em>' + brl0(mi.total) + '</em>' : '') + '</a>';
     }).join('') + '</section>' : '';
 
@@ -713,20 +754,19 @@
     var specRows = facts.concat(general).concat(col[0] ? [['Cor', col[0]]] : []);
     var specs = specRows.length ? '<section><h2><b>Ficha do produto.</b> Os detalhes.</h2><dl class="specs">' + specRows.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>'; }).join('') + '</dl></section>' : '';
 
-    var thumbs = p.colors.map(function (c, i) {
-      var on = state.view === -1 && i === state.color;
-      return '<button type="button" class="thumb' + (on ? ' on' : '') + '" data-color="' + i + '" aria-label="Ver na cor ' + esc(c[0] || String(i + 1)) + '" aria-pressed="' + on + '">' + art(p, i) + '</button>';
-    }).filter(function (_, i) { return p.colors.length > 1 || i === 0; }).concat((p.gallery || []).map(function (src, i) {
-      var on = state.view === i;
-      return '<button type="button" class="thumb' + (on ? ' on' : '') + '" data-view="' + i + '" aria-label="Foto ' + (i + 1) + '" aria-pressed="' + on + '"><img src="' + esc(src) + '" alt="" loading="lazy" decoding="async"></button>';
-    })).concat(p.videoId ? ['<button type="button" class="thumb video' + (state.view === -2 ? ' on' : '') + '" data-view="-2" aria-label="Assistir ao vídeo" aria-pressed="' + (state.view === -2) + '">' + ICON.play + '</button>'] : []);
+    var current = stageKey(p);
+    var thumbs = galleryItems(p).map(function (it) {
+      var on = it.key === current, named = it.colors.length === 1 ? p.colors[it.colors[0]][0] : '';
+      return '<button type="button" class="thumb' + (on ? ' on' : '') + '" data-media="' + esc(it.key) + '" aria-label="' + esc(it.src ? 'Foto' + (named ? ' na cor ' + named : '') : 'Ver na cor ' + (p.colors[it.art][0] || String(it.art + 1))) + '" aria-pressed="' + on + '">' +
+        (it.src ? '<img src="' + esc(it.src) + '" alt="" loading="lazy" decoding="async">' : art(p, it.art)) + '</button>';
+    }).concat(p.videoId ? ['<button type="button" class="thumb video' + (current === 'video' ? ' on' : '') + '" data-view="-2" aria-label="Assistir ao vídeo" aria-pressed="' + (current === 'video') + '">' + ICON.play + '</button>'] : []);
 
     var others = sibs.filter(function (m) { return m !== p; }).slice(0, 8);
     var sub = out ? 'Indisponível no momento. Pergunte pelo WhatsApp quando chega a reposição.' : info.hidden ? 'Escolha a configuração e consulte o preço de hoje pelo WhatsApp.'
       : 'A partir de ' + brl0(Math.min(minTotal(p), priceInfo(p).total)) + (info.conditional[0] ? ' · ' + brl0(info.conditional[0].total) + ' ' + info.conditional[0].label : '');
     $('#product').innerHTML = '<div class="wrap pdp">' +
-      '<nav class="crumbs" aria-label="Você está em"><a href="#inicio">Início</a> › <a href="#explorar?cat=' + esc(cat.id) + '">' + esc(cat.name) + '</a> › <span aria-current="page">' + esc(p.name) + '</span></nav>' +
-      '<p class="tags">' + (p.brand ? '<span class="brand">' + esc(p.brand) + '</span>' : '') + (p.cond ? '<span class="cond">' + esc(p.cond) + '</span>' : '') + promoBadge(info) + (p.badge ? '<span class="badge">' + esc(p.badge) + '</span>' : '') + '</p>' +
+      '<nav class="crumbs" aria-label="Você está em"><a href="' + (PREVIEW ? '#inicio' : '/') + '">Início</a> › <a href="' + esc(categoryHref(cat.id)) + '">' + esc(cat.name) + '</a> › <span aria-current="page">' + esc(p.name) + '</span></nav>' +
+      '<p class="tags">' + (p.brand ? '<a class="brand" href="' + esc(brandHref(p.brand)) + '">' + esc(p.brand) + '</a>' : '') + (p.cond ? '<span class="cond">' + esc(p.cond) + '</span>' : '') + promoBadge(info) + (p.badge ? '<span class="badge">' + esc(p.badge) + '</span>' : '') + '</p>' +
       '<div class="pdp-head"><h1 id="pdp-title" tabindex="-1">' + esc(p.name) + '</h1>' + favBtn(p, 'big') + '</div>' +
       '<p class="muted">' + esc(sub) + '</p>' +
       '<div class="pgrid"><div class="gallery"><div class="stage' + (animate ? ' swap' : '') + (state.view === -2 ? ' is-video' : '') + '">' + stageMedia(p) + '</div>' +
@@ -738,7 +778,7 @@
       '<div class="buybar"><div><b>' + (info.hidden ? 'Consultar preço' : brl(info.total * state.qty)) + '</b><small>' + esc([info.hidden ? '' : (pay ? 'no ' + payLabel(pay) : info.conditional[0] ? 'ou ' + brl0(info.conditional[0].total) + ' ' + info.conditional[0].label : SET.priceLabel || ''), col[0]].filter(Boolean).join(' · ')) + '</small></div>' +
       (blocked ? '<span class="muted small">' + (out ? 'Indisponível' : 'Opção esgotada') + '</span>' : '<a class="btn wa" target="_blank" rel="noopener" href="#" data-purchase="true">' + WA_ICON + 'Tenho interesse</a>') + '</div>';
     initTracks($('#product'));
-    document.title = p.name + ' — ' + S.name;
+    document.title = p.seoTitle || p.name + ' — ' + S.name;
   }
 
   function renderMissing() {
@@ -763,7 +803,7 @@
       window.AcantoCatalog.load().then(function (data) { applyData(data); confirmBox(msg + (d.offerName ? ' Oferta válida agora: ' + d.offerName + '.' : ''), 'Continuar com o valor atual', function () { var q = byId(state.id); if (q) startPurchase(q, { total: d.total, offer: d.offer || null }); }); });
     } else if (d.code === 'unavailable') {
       window.AcantoCatalog.load().then(applyData);
-      var alt = (d.alternatives || []).map(function (a) { return '<a href="#p-' + esc(a.id) + '">' + esc(a.name) + '</a>'; }).join(', ');
+      var alt = (d.alternatives || []).map(function (a) { return '<a href="' + esc(productHref(a.id)) + '">' + esc(a.name) + '</a>'; }).join(', ');
       confirmBox((d.error || 'Indisponível.') + (alt ? ' Veja também: ' : ''), '', null, alt);
     } else if (d.code === 'missing') { window.AcantoCatalog.load().then(applyData); toast(d.error || 'Este produto saiu do catálogo.', 'warn'); }
     else if (p) toast(d.error || 'Não foi possível continuar.', 'warn');
@@ -788,9 +828,19 @@
     var focusSel, animate = false;
     if (b.dataset.color !== undefined) {
       if ((p.colorsOut || []).indexOf(+b.dataset.color) > -1 && b.classList.contains('sw')) toast('Esta cor está esgotada no momento.', 'warn');
-      animate = state.color !== +b.dataset.color || state.view !== -1; state.color = +b.dataset.color; state.view = -1; focusSel = (b.classList.contains('thumb') ? '.thumb' : '.sw') + '[data-color="' + b.dataset.color + '"]';
+      animate = state.color !== +b.dataset.color || state.view !== -1 || !!state.media; state.color = +b.dataset.color; state.view = -1; state.media = null; focusSel = '.sw[data-color="' + b.dataset.color + '"]';
     }
-    else if (b.dataset.view !== undefined) { animate = true; state.view = +b.dataset.view; focusSel = '.thumb[data-view="' + b.dataset.view + '"]'; }
+    else if (b.dataset.media !== undefined) {
+      var it = galleryItems(p).filter(function (x) { return x.key === b.dataset.media; })[0]; if (!it) return;
+      var before = stageKey(p);
+      state.view = -1;
+      // Foto de uma única cor seleciona essa cor; foto geral (ou de várias cores) só troca a imagem.
+      if (it.colors.length === 1 && (it.src ? mediaKey(photoFor(p, it.colors[0])) === it.key : true)) { state.color = it.colors[0]; state.media = null; }
+      else state.media = it.key;
+      animate = stageKey(p) !== before;
+      focusSel = '.thumb[data-media="' + b.dataset.media + '"]';
+    }
+    else if (b.dataset.view !== undefined) { animate = state.view !== -2; state.view = -2; state.media = null; focusSel = '.thumb[data-view="-2"]'; }
     else if (b.dataset.opt !== undefined) {
       if (b.classList.contains('sold-out')) toast('Esta opção está esgotada no momento.', 'warn');
       state.opts[+b.dataset.opt] = +b.dataset.val; focusSel = '[data-opt="' + b.dataset.opt + '"][data-val="' + b.dataset.val + '"]';
@@ -854,7 +904,7 @@
     $('#footer').innerHTML = '<div class="wrap foot">' +
       '<div><a class="logo" href="#inicio">' + esc(S.logo[0]) + '<b>' + esc(S.logo[1]) + '</b></a><p>' +
       [S.address || S.city, S.hours, 'Entrega em ' + S.region].filter(Boolean).map(esc).join('<br>') + '</p></div>' +
-      '<div><h4>Comprar</h4>' + (cats.length ? cats.filter(function (c) { return !c.parentId; }).map(function (c) { return '<a href="#explorar?cat=' + esc(c.id) + '">' + esc(c.name) + '</a>'; }).join('') : '<a href="#s-catalogo">Catálogo</a>') + '<a href="#favoritos">Favoritos</a></div>' +
+      '<div><h4>Comprar</h4>' + (cats.length ? cats.filter(function (c) { return !c.parentId; }).map(function (c) { return '<a href="' + esc(categoryHref(c.id)) + '">' + esc(c.name) + '</a>'; }).join('') : '<a href="#s-catalogo">Catálogo</a>') + '<a href="#favoritos">Favoritos</a></div>' +
       '<div><h4>Atendimento</h4><a target="_blank" rel="noopener" href="' + wa('Olá! Vim pelo site da ' + S.name + '.') + '">WhatsApp</a>' +
       (S.instagram ? '<a target="_blank" rel="noopener" href="' + esc(S.instagram) + '">Instagram</a>' : '') +
       (S.email ? '<a href="mailto:' + esc(S.email) + '">' + esc(S.email) + '</a>' : '') +
@@ -868,16 +918,30 @@
   }
 
   /* ---------- rotas (#inicio, #p-id, #c-categoria, #s-secao) ---------- */
-  var HOME_TITLE = document.title, lastRoute = '';
+  var HOME_TITLE = (document.querySelector('meta[name="acanto-home-title"]') || {}).content || document.title, lastRoute = '';
+  var PATH_RE = /^\/(produtos|categorias|marcas)\/([a-z0-9-]{1,80})\/?$/;
+  // Endereço real → rota interna. /produtos/x = #p-x; /categorias/x e /marcas/x = vitrine filtrada.
+  function pathRoute() {
+    var m = location.pathname.match(PATH_RE); if (!m) return '';
+    if (m[1] === 'produtos') return '#p-' + m[2];
+    if (m[1] === 'categorias') return '#explorar?cat=' + m[2];
+    var b = PRODUCTS.map(function (p) { return p.brand; }).filter(function (x) { return x && slugify(x) === m[2]; })[0];
+    return '#explorar?marca=' + encodeURIComponent(b || m[2]);
+  }
   function route() {
-    var h = location.hash || '#inicio', m = h.match(/^#p-([\w-]+)/), ex = /^#explorar(\?|$)/.test(h), fav = h === '#favoritos', home = $('#home'), prod = $('#product');
+    var raw = location.hash;
+    if (raw === '#main') return; // "Pular para o conteúdo": o navegador cuida do foco
+    // Navegação por # a partir de uma página com endereço próprio volta para a raiz (endereço coerente para compartilhar).
+    if (!PREVIEW && raw && !/^#p-/.test(raw) && location.pathname !== '/') history.replaceState(null, '', '/' + raw);
+    var h = raw || pathRoute() || '#inicio', m = h.match(/^#p-([\w-]+)/), ex = /^#explorar(\?|$)/.test(h), fav = h === '#favoritos', home = $('#home'), prod = $('#product');
     if (m || ex || fav) {
       if (STATE === 'loading') return; // o catálogo chama route() de novo ao chegar
       if (m) {
         var p = byId(m[1]);
         if (p) {
-          if (state.id !== p.id) state = { id: p.id, color: firstFree(p.colors, p.colorsOut), opts: p.options.map(function (o) { return firstFree(o.values, o.soldOut); }), view: -1, qty: 1, pay: '' };
+          if (state.id !== p.id) state = { id: p.id, color: firstFree(p.colors, p.colorsOut), opts: p.options.map(function (o) { return firstFree(o.values, o.soldOut); }), view: -1, media: null, qty: 1, pay: '' };
           renderProduct(p); remember(p.id);
+          if (!PREVIEW && location.pathname + location.hash !== '/produtos/' + p.id) history.replaceState(null, '', '/produtos/' + p.id);
         } else { state.id = null; renderMissing(); }
       } else { state.id = null; renderExplore(params(h), fav); }
       home.hidden = true; prod.hidden = false; document.body.classList.toggle('on-product', !!m); document.body.classList.toggle('on-page', !m);
@@ -886,6 +950,7 @@
       return;
     }
     var wasPage = !prod.hidden;
+    if (!PREVIEW && !raw && location.pathname !== '/' && !PATH_RE.test(location.pathname)) history.replaceState(null, '', '/');
     state.id = null; prod.hidden = true; home.hidden = false; document.body.classList.remove('on-product'); document.body.classList.remove('on-page');
     document.title = HOME_TITLE; lastRoute = h;
     var c = h.match(/^#c-([\w-]+)/), s = h.match(/^#s-([\w-]+)/);
@@ -977,11 +1042,24 @@
   renderHeader(); renderHome(); renderFooter();
   attachSearch($('#hero-q'), $('#hero-results'));
   window.addEventListener('hashchange', route);
+  window.addEventListener('popstate', route);
+  // Links internos com endereço real abrem sem recarregar a página; links com # a partir de /produtos voltam à raiz.
+  if (!PREVIEW) document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest && e.target.closest('a[href]'); if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+    var href = a.getAttribute('href'), u; try { u = new URL(href, location.href); } catch (x) { return; }
+    if (u.origin !== location.origin) return;
+    if (href.charAt(0) === '#') { if (location.pathname === '/' || href === '#main') return; e.preventDefault(); history.pushState(null, '', '/' + href); route(); return; }
+    if (!PATH_RE.test(u.pathname) && u.pathname !== '/') return;
+    e.preventDefault();
+    if (u.pathname + u.hash !== location.pathname + location.hash) history.pushState(null, '', u.pathname + u.hash);
+    route();
+  });
   window.addEventListener('acanto:refresh', function () { window.AcantoCatalog.load().then(applyData); });
   route();
   window.restoreAcantoSelection = function (sel) {
     var product = byId(sel.id); if (!product) return;
-    state = { id: product.id, color: product.colors[sel.color] ? sel.color : 0, opts: product.options.map(function (o, i) { return o.values[sel.opts[i]] ? sel.opts[i] : 0; }), view: -1,
+    state = { id: product.id, color: product.colors[sel.color] ? sel.color : 0, opts: product.options.map(function (o, i) { return o.values[sel.opts[i]] ? sel.opts[i] : 0; }), view: -1, media: null,
       qty: sel.qty >= 1 && sel.qty <= 10 ? sel.qty : 1, pay: payments().some(function (x) { return x.id === sel.payment; }) ? sel.payment : '' };
     if (location.hash !== '#p-' + product.id) { history.replaceState(null, '', '#p-' + product.id); }
     route();

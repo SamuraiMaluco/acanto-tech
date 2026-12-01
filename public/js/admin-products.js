@@ -255,13 +255,14 @@
     if (!isNew && !src) { main.append(A.head('Produto não encontrado', 'Ele pode ter sido apagado.'), h('a', { class: 'btn ghost', href: '#/produtos', text: 'Voltar aos produtos' })); return; }
     if (!data.categories.length) { main.append(A.head('Antes, crie uma categoria'), h('p', { class: 'muted', text: 'Todo produto fica numa categoria, como Smartphones, Notebooks ou Consoles.' }), h('a', { class: 'btn', href: '#/categorias', text: 'Criar categoria' })); return; }
     var blank = { id: '', cat: data.categories[0].id, name: '', cond: '', priceCents: 0, colors: [], options: [], specs: [], lenses: 2, published: false, available: true, featured: false, position: data.products.length, badge: '', gallery: [], videoId: '',
-      brand: '', model: '', sku: '', priceVisibility: 'inherit', extra: { terms: terms().map(function (t) { return t.id; }), discount: null, colorsOut: [] } };
+      brand: '', model: '', sku: '', priceVisibility: 'inherit', extra: { terms: terms().map(function (t) { return t.id; }), discount: null, colorsOut: [], seo: { title: '', description: '' } } };
     var p = JSON.parse(JSON.stringify(src || base || blank));
-    p.extra = p.extra || { terms: [], discount: null, colorsOut: [] }; p.extra.colorsOut = p.extra.colorsOut || []; p.extra.terms = p.extra.terms || [];
+    p.extra = p.extra || { terms: [], discount: null, colorsOut: [] }; p.extra.colorsOut = p.extra.colorsOut || []; p.extra.terms = p.extra.terms || []; p.extra.seo = p.extra.seo || { title: '', description: '' };
     if (base) {
       // Cópia: sem código (SKU) repetido, sem endereço repetido, fora da loja e sem descontos herdados.
       p.name = base.name + ' (cópia)'; p.id = ''; p.sku = ''; p.published = false; p.position = data.products.length;
       if (p.extra.discount) p.extra.discount.enabled = false;
+      p.extra.seo = { title: '', description: '' };
     }
     ['brand', 'model', 'sku', 'badge', 'videoId', 'cond'].forEach(function (k) { p[k] = p[k] || ''; }); p.gallery = p.gallery || []; p.priceVisibility = p.priceVisibility || 'inherit';
     var disc = p.extra.discount ? Object.assign(defaultDiscount(), p.extra.discount) : defaultDiscount();
@@ -562,7 +563,37 @@
       if (pv) pv.update({ product: toPublic(p), offers: disc.enabled ? [{ id: 'produto-' + (p.id || 'previa'), kind: 'product', name: disc.name || 'Oferta', badge: '', accent: '#f7d046', startsAt: disc.startsAt, endsAt: disc.endsAt, condition: disc.condition, conditionLabel: disc.condition === 'custom' ? disc.conditionLabel : (payments().filter(function (x) { return x.id === disc.condition; })[0] ? 'no ' + payments().filter(function (x) { return x.id === disc.condition; })[0].label : ''), show: disc.show, items: [{ productId: p.id || 'previa', mode: disc.mode, value: disc.value, variants: disc.variants }] }] : [] });
       return [h('h2', { text: 'Tudo certo?' }), h('dl', { class: 'review-list' }, rows.map(function (r) { return h('div', {}, [h('dt', { text: r[1] }), h('dd', { text: r[2] }), h('button', { type: 'button', class: 'link-btn', text: 'Alterar', onclick: function () { go(r[0]); } })]); })),
         issues.length ? h('div', { class: 'note warn-note', role: 'alert' }, [h('b', { text: 'Falta pouco: ' }), issues.map(function (x) { return x[1]; }).join(' ')]) : h('p', { class: 'muted', text: p.published ? 'As alterações vão para a loja ao salvar.' : 'Ao publicar, o produto aparece na loja na hora.' }),
-        pv ? h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Assim fica a página do produto' }), h('div', { class: 'wiz-preview' }, [pv.el])]) : null];
+        pv ? h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Assim fica a página do produto' }), h('div', { class: 'wiz-preview' }, [pv.el])]) : null, seoBox()];
+    }
+    /* "Visibilidade no Google": tudo automático; personalizar é opcional e dá para voltar ao automático. */
+    var seoOpen = false;
+    function seoBox() {
+      var seo = p.extra.seo, timer = 0;
+      var box = h('details', { class: 'opt-more seo-box' }, [h('summary', { text: 'Visibilidade no Google' })]); if (seoOpen) box.open = true;
+      var tIn = h('input', { maxlength: '70', value: seo.title }), dIn = h('textarea', { rows: '3', maxlength: '170' }); dIn.value = seo.description;
+      var snip = h('div', { class: 'serp', 'aria-live': 'polite' }), site = h('p', { class: 'note', hidden: true });
+      var restore = h('button', { type: 'button', class: 'btn ghost small', text: 'Voltar ao automático', hidden: !seo.title && !seo.description, onclick: function () { seo.title = ''; seo.description = ''; tIn.value = ''; dIn.value = ''; ch(); refresh(); } });
+      function refresh() {
+        clearTimeout(timer);
+        timer = setTimeout(async function () {
+          try {
+            var r = await api('/api/admin/seo/preview', { product: { id: p.id, cat: p.cat, name: p.name, brand: p.brand, cond: p.cond, available: p.available, options: p.options, colors: p.colors, specs: p.specs, seoTitle: seo.title, seoDescription: seo.description } });
+            tIn.placeholder = r.autoTitle; dIn.placeholder = r.autoDescription;
+            snip.replaceChildren(h('small', { text: r.url || 'O endereço aparece depois de salvar.' }), h('b', { text: r.title }), h('span', { text: r.description }));
+            restore.hidden = !seo.title && !seo.description;
+            site.hidden = !!r.siteConfigured; site.textContent = 'O domínio da loja ainda não foi liberado para buscadores (configuração SITE_URL). A página do produto já existe, mas fica fora das buscas até essa liberação.';
+          } catch (e) { snip.replaceChildren(h('span', { text: 'Não foi possível gerar a prévia agora. O produto pode ser salvo normalmente.' })); }
+        }, 250);
+      }
+      tIn.addEventListener('input', function () { seo.title = tIn.value; ch(); refresh(); });
+      dIn.addEventListener('input', function () { seo.description = dIn.value; ch(); refresh(); });
+      box.addEventListener('toggle', function () { seoOpen = box.open; if (box.open) refresh(); });
+      if (seoOpen) refresh();
+      box.append(h('p', { class: 'muted small', text: 'Título, descrição e endereço são gerados sozinhos a partir do cadastro. Não precisa mexer aqui.' }),
+        h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Prévia ilustrativa' }), snip]),
+        h('p', { class: 'muted small', text: 'O Google decide como mostrar cada página e pode usar outro título ou descrição. Esta prévia não indica que o produto já aparece nas buscas.' }), site,
+        A.field('Título na busca (opcional)', tIn, 'Vazio = título automático. Até 70 caracteres.'), A.field('Descrição na busca (opcional)', dIn, 'Vazio = descrição automática. Até 170 caracteres; descreva o produto sem prometer o que a loja não oferece.'), restore);
+      return box;
     }
     function draw() { body.replaceChildren.apply(body, [stepInfo, stepMedia, stepOptions, stepPrice, stepReview][step]().filter(Boolean)); drawNav(); }
 
@@ -577,7 +608,7 @@
         options: p.options.filter(function (o) { return o.values.length && o.label.trim(); }).map(function (o) { var r = { label: o.label.trim(), ask: o.ask.trim() || o.label.trim(), values: o.values }; if (o.soldOut && o.soldOut.length) r.soldOut = o.soldOut.filter(function (i) { return i < o.values.length; }); return r; }),
         specs: p.specs.filter(function (s) { return String(s[0]).trim() && String(s[1]).trim(); }), lenses: p.lenses, published: publish, available: p.available, featured: p.featured, position: p.position, badge: p.badge.trim(), gallery: p.gallery, videoId: p.videoId || '',
         brand: p.brand.trim(), model: p.model.trim(), sku: p.sku.trim(), priceVisibility: p.priceVisibility,
-        extra: { terms: p.extra.terms.filter(function (t) { return terms().some(function (x) { return x.id === t; }); }), discount: disc.enabled || p.extra.discount ? disc : null, colorsOut: p.extra.colorsOut.filter(function (i) { return i < colors.length; }) } };
+        extra: { terms: p.extra.terms.filter(function (t) { return terms().some(function (x) { return x.id === t; }); }), discount: disc.enabled || p.extra.discount ? disc : null, colorsOut: p.extra.colorsOut.filter(function (i) { return i < colors.length; }), seo: { title: (p.extra.seo.title || '').trim(), description: (p.extra.seo.description || '').trim() } } };
       await A.run(btn, publish ? 'Publicando…' : 'Salvando…', async function () {
         await api('/api/admin/products', body);
         // Prateleiras marcadas ou desmarcadas
@@ -605,7 +636,7 @@
     }
     main.append(h('div', { class: 'wizard' }, [h('a', { class: 'back-link', href: '#/produtos' }, [svg('left'), 'Produtos']),
       h('h1', { class: 'wiz-title', text: isNew ? (base ? 'Novo produto a partir de ' + base.name : 'Cadastrar produto') : p.name }),
-      src ? h('div', { class: 'status-line' }, [src.published ? A.pill('Na loja', 'live') : A.pill('Rascunho', 'draft'), src.published ? h('a', { href: '/#p-' + src.id, target: '_blank', rel: 'noopener', text: 'Ver na loja' }) : null]) : null,
+      src ? h('div', { class: 'status-line' }, [src.published ? A.pill('Na loja', 'live') : A.pill('Rascunho', 'draft'), src.published ? h('a', { href: '/produtos/' + src.id, target: '_blank', rel: 'noopener', text: 'Ver na loja' }) : null]) : null,
       stepper, body]), nav);
     drawStepper(); draw();
   }
@@ -655,7 +686,7 @@
     });
     box.append(h('summary', {}, [h('b', { text: 'Como os preços aparecem' }), h('span', { class: 'muted small', text: (data.pricesPublic ? 'Preços abertos' : 'Preços fechados') + ' · ' + (st.payments || []).map(function (p) { return p.label; }).join(', ') })]),
       h('div', { class: 'stack' }, [vis, h('p', { class: 'hint', text: 'Fechados: nenhum valor sai do servidor, nem em busca, filtro ou WhatsApp. Um produto pode ficar em “Consultar preço” mesmo com a loja aberta.' }),
-        A.field('Texto ao lado do preço', label, 'Ex.: “no Pix”. Quando há desconto só para uma forma de pagamento, a loja mostra as duas linhas.'),
+        A.field('Texto ao lado do preço', label, 'Ex.: “no Pix”. Quando há desconto só para uma forma de pagamento, a loja mostra as duas linhas. Com texto aqui, o preço não é enviado ao Google, porque não valeria para todas as formas de pagamento.'),
         h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Formas de pagamento que a loja aceita' }), pays, h('small', { class: 'hint', text: 'Aparecem como “Preferência de pagamento” na página do produto e podem ser condição de desconto.' })]),
         h('div', { class: 'grid2' }, [A.field('Parcelas no cartão (0 = não mostrar)', count), A.field('Multiplicador do cartão', factor, 'Total no cartão = preço × este número (ex.: 1,187). Use 1 para sem acréscimo.')]), save]));
     return box;

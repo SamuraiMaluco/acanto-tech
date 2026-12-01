@@ -65,3 +65,9 @@ A sessão de administrador do simulador é falsa: não usar em produção.
 - **Código novo:** `lib/commerce.ts` (configurações, ofertas, prateleiras automáticas, mensagem de pré-venda), `lib/commerce-admin.ts` (configurações, ações em massa, prateleiras), `public/js/intro-gate.js` + `intro.js` + `css/intro.css` (abertura).
 - **Rotas novas:** `GET /api/favorites`, `POST /api/favorites` (conta logada); `GET/POST /api/admin/settings`, `POST /api/admin/products/bulk`, `GET /api/admin/shelves`, `POST /api/admin/shelves/add|remove` (administrador + TOTP + origem). `POST /api/purchase` aceita `qty`, `payment` e `seen` e responde 409 quando preço, oferta ou disponibilidade mudaram.
 - **Homologar no Railway:** 1) criar um ambiente de teste com cópia do volume; 2) deploy da branch; 3) conferir login Google, abertura (aba anônima), cadastro de um produto de outra categoria, desconto no Pix e o WhatsApp de ponta a ponta; 4) só então mesclar em `main`.
+
+## Correções e SEO (branch `dev/correcoes-galeria-preview`)
+- **Galeria:** cada foto aparece uma vez (chave = id da mídia); foto de uma cor seleciona a cor, foto geral só troca a imagem.
+- **Editor visual:** a pré-visualização era bloqueada pela CSP do painel (`frame-src` sem `'self'`). Agora o `admin.html` tem CSP própria que só permite emoldurar a própria origem; o painel continua sem poder ser emoldurado (`frame-ancestors 'none'`, `X-Frame-Options: DENY`).
+- **SEO dinâmico:** páginas `/produtos/<id>`, `/categorias/<id>`, `/marcas/<marca>`, `sitemap.xml` e `robots.txt`. A indexação só liga com `SITE_URL=https://<domínio comercial>`. Tudo em **[SEO.md](SEO.md)** (domínio, Search Console, preços no Google).
+- **Testes de navegador:** `tests/browser/gallery.py`, `editor.py`, `seo.py`, `seo_admin.py` (servidor de simulação, que agora aplica os mesmos cabeçalhos de segurança do `next.config.mjs`).

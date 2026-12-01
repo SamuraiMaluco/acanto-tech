@@ -34,14 +34,16 @@ export type Discount=z.infer<typeof discountSchema>;
 export const extraSchema=z.object({
  terms:z.array(slug).max(16).default([]),
  discount:discountSchema.nullable().default(null),
- colorsOut:z.array(z.number().int().min(0).max(23)).max(24).default([])
+ colorsOut:z.array(z.number().int().min(0).max(23)).max(24).default([]),
+ // "Visibilidade no Google": título e descrição personalizados, opcionais. Vazio = gerado automaticamente.
+ seo:z.object({title:z.string().trim().max(70).default(''),description:z.string().trim().max(170).default('')}).strict().default({title:'',description:''})
 }).strict();
 export type Extra=z.infer<typeof extraSchema>;
 
 const option=z.object({label,ask:label,values:z.array(z.tuple([label,price])).min(1).max(30),soldOut:z.array(z.number().int().min(0).max(29)).max(30).optional()}).strict();
 export const productSchema=z.object({id:slug,cat:slug,name:label,cond:optLabel,priceCents:price,colors:z.array(z.union([z.tuple([optLabel,z.string().regex(/^#[a-fA-F0-9]{6}$/)]),z.tuple([optLabel,z.string().regex(/^#[a-fA-F0-9]{6}$/),media])])).min(1).max(24),options:z.array(option).max(8),specs:z.array(z.tuple([label,z.string().max(500)])).max(50),lenses:z.number().int().min(1).max(3),published:z.boolean(),available:z.boolean(),featured:z.boolean(),position:z.number().int().min(0).max(100000),badge:z.string().trim().max(40).default(''),gallery:z.array(media).max(12).default([]),videoId:z.string().regex(/^[A-Za-z0-9_-]{11}$/).or(z.literal('')).default(''),
  brand:z.string().trim().max(60).default(''),model:z.string().trim().max(80).default(''),sku:z.string().trim().regex(/^[A-Za-z0-9._\/-]{0,40}$/,'Código: use letras, números, ponto, barra ou hífen').default(''),
- priceVisibility:z.enum(['inherit','consult']).default('inherit'),extra:extraSchema.default({terms:[],discount:null,colorsOut:[]})
+ priceVisibility:z.enum(['inherit','consult']).default('inherit'),extra:extraSchema.default({terms:[],discount:null,colorsOut:[],seo:{title:'',description:''}})
 }).strict().superRefine((p,ctx)=>{
  const d=p.extra.discount;
  if(d?.enabled){
@@ -53,7 +55,7 @@ export const productSchema=z.object({id:slug,cat:slug,name:label,cond:optLabel,p
  if(p.extra.colorsOut.some(x=>x>=p.colors.length))ctx.addIssue({code:'custom',message:'Cor esgotada inexistente'});
  if(p.extra.colorsOut.length&&p.extra.colorsOut.length>=p.colors.length)ctx.addIssue({code:'custom',message:'Deixe pelo menos uma cor disponível'});
 });
-export function parseExtra(raw:unknown):Extra{try{const v=extraSchema.safeParse(typeof raw==='string'?JSON.parse(raw||'{}'):raw||{});return v.success?v.data:{terms:[],discount:null,colorsOut:[]};}catch{return {terms:[],discount:null,colorsOut:[]};}}
+export function parseExtra(raw:unknown):Extra{try{const v=extraSchema.safeParse(typeof raw==='string'?JSON.parse(raw||'{}'):raw||{});return v.success?v.data:{terms:[],discount:null,colorsOut:[],seo:{title:'',description:''}};}catch{return {terms:[],discount:null,colorsOut:[],seo:{title:'',description:''}};}}
 export function decode(p:any){return {...p,colors:JSON.parse(p.colors),options:JSON.parse(p.options),specs:JSON.parse(p.specs),gallery:JSON.parse(p.gallery||'[]'),badge:p.badge||'',videoId:p.videoId||'',brand:p.brand||'',model:p.model||'',sku:p.sku||'',priceVisibility:p.priceVisibility==='consult'?'consult':'inherit',extra:parseExtra(p.extra)}}
 /** Produto para a vitrine. Com preço privado (geral ou do produto) nenhum valor sai do servidor: só zeros. SKU fica de fora. */
 export function publicProduct(p:any,showPrices:boolean){const v=decode(p);const priced=showPrices&&v.priceVisibility!=='consult'&&v.priceCents>0;return {id:v.id,cat:v.cat,name:v.name,cond:v.cond,brand:v.brand,model:v.model,price:priced?v.priceCents/100:0,priceHidden:!priced,colors:v.colors,colorsOut:v.extra.colorsOut,options:v.options.map((o:any)=>({label:o.label,ask:o.ask,soldOut:o.soldOut||[],values:o.values.map(([n,c]:[string,number])=>[n,priced?c/100:0])})),specs:v.specs,terms:v.extra.terms,lenses:v.lenses,available:v.available,featured:v.featured,badge:v.badge,gallery:v.gallery,videoId:v.videoId,publishedAt:v.publishedAt?new Date(v.publishedAt).toISOString():null}}

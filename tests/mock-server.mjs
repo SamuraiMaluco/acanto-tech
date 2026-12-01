@@ -26,6 +26,7 @@ const { commerceAdmin } = await import('../lib/commerce-admin.ts');
 const { loadCommerce, buildPurchase } = await import('../lib/commerce.ts');
 const { productSchema, decode } = await import('../lib/catalog.ts');
 const { db } = await import('../lib/db.ts');
+const seoPages = await import('../lib/seo-pages.ts');
 const store = db.__store;
 
 // Catálogo de exemplo (scripts/original-products.js) no banco em memória
@@ -44,7 +45,7 @@ const admin = process.env.MOCK_ADMIN === 'true';
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
 const send = (res, status, body, type = 'application/json') => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
 const readBody = req => new Promise(r => { const c = []; req.on('data', d => c.push(d)); req.on('end', () => r(Buffer.concat(c))); });
-const toRes = async (res, response) => { res.writeHead(response.status, Object.fromEntries(response.headers)); res.end(Buffer.from(await response.arrayBuffer())); };
+const toRes = async (res, response, extra = {}) => { res.writeHead(response.status, { ...extra, ...Object.fromEntries(response.headers) }); res.end(Buffer.from(await response.arrayBuffer())); };
 
 const audit = (action, resource) => store.audit.unshift({ id: randomUUID(), actor: 'mock', action, resource, createdAt: new Date() });
 
@@ -55,10 +56,24 @@ function multipartFile(buf, ctype) {
   return { data: buf.subarray(start, end), type: (head.match(/Content-Type: (.+)/i) || [])[1]?.trim() || '' };
 }
 
+// Mesmos cabeçalhos de segurança do next.config.mjs (CSP, X-Frame-Options…), para o QA rodar sob as regras reais.
+const headerRules = await (await import(path.join(here, '..', 'next.config.mjs'))).default.headers();
+const pageHeaders = (p) => { const out = {}; for (const r of headerRules) { const re = new RegExp('^' + r.source.replace(/\./g, '\\.').replace(/:\w+\(([^)]+)\)/g, '($1)').replace(/:path\*/, '.*').replace(/:\w+/g, '[^/]+') + '$'); if (re.test(p)) for (const x of r.headers) out[x.key] = x.value; } return out; };
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
-    if (url.pathname === '/') { res.writeHead(302, { Location: '/index.html' }); return res.end(); }
+    // Páginas públicas do servidor (as mesmas funções das rotas do Next.js: app/route.ts, app/produtos/[slug]…).
+    const webReq = () => new Request('http://' + (req.headers.host || 'localhost') + req.url, { headers: Object.entries(req.headers).filter(([, v]) => typeof v === 'string') });
+    if (url.pathname === '/index.html') { res.writeHead(308, { Location: '/' + url.search }); return res.end(); }
+    if (url.pathname === '/') return toRes(res, await seoPages.homePage(webReq()), pageHeaders('/'));
+    const seoPath = url.pathname.match(/^\/(produtos|categorias|marcas)\/([^/]+)$/);
+    if (seoPath) return toRes(res, await seoPages[{ produtos: 'productPage', categorias: 'categoryPage', marcas: 'brandPage' }[seoPath[1]]](webReq(), decodeURIComponent(seoPath[2])), pageHeaders(url.pathname));
+    if (url.pathname === '/robots.txt') return send(res, 200, seoPages.robotsTxt((req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase()), 'text/plain; charset=utf-8');
+    if (url.pathname === '/sitemap.xml') {
+      const xmlEsc = (v) => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]);
+      const items = (await seoPages.sitemapEntries()).map(e => '<url><loc>' + xmlEsc(e.url) + '</loc>' + (e.lastModified ? '<lastmod>' + e.lastModified.toISOString() + '</lastmod>' : '') + (e.images || []).map(i => '<image:image><image:loc>' + xmlEsc(i) + '</image:loc></image:image>').join('') + '</url>').join('');
+      return send(res, 200, '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + items + '</urlset>', 'application/xml');
+    }
     if (url.pathname === '/api/catalog') return toRes(res, await GET(new Request('http://x/api/catalog'), { params: Promise.resolve({ path: ['catalog'] }) }));
     if (url.pathname.startsWith('/api/media/')) {
       const id = url.pathname.split('/').pop(), m = store.media.find(x => x.id === id), f = path.join(mediaDir, id.replace(/[^a-f0-9-]/g, ''));
@@ -111,7 +126,7 @@ http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) return send(res, 401, { error: 'Entre para continuar' });
     const file = path.join(root, path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, ''));
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, '404', 'text/plain');
-    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+    res.writeHead(200, { ...pageHeaders(url.pathname), 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
     fs.createReadStream(file).pipe(res);
   } catch (e) { console.error(e); send(res, 500, { error: String(e) }); }
 }).listen(Number(process.env.PORT || 4310), () => console.log('mock on', process.env.PORT || 4310));

@@ -204,7 +204,7 @@ export function buildPurchase(input: PurchaseInput, ctx: { product: any | null; 
     if (input.qty > 1) add('Total anunciado', brl(r.total * input.qty));
   }
   if (ctx.userName) add('Meu nome', ctx.userName);
-  add('Link do produto', `${ctx.origin}/#p-${v.id}`);
+  add('Link do produto', `${ctx.origin}/produtos/${v.id}`);
   lines.push('', 'Gostaria de confirmar a disponibilidade e prosseguir com a compra.');
   return { ok: true, lines, total, offer: offer ? offer.id : null };
 }

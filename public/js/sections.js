@@ -49,7 +49,7 @@ window.AcantoSections = (function () {
   function linkHref(link, ctx) {
     if (!link) return null;
     switch (link.kind) {
-      case 'product': return { href: '#p-' + link.id };
+      case 'product': return { href: window.AcantoProductHref ? window.AcantoProductHref(link.id) : '#p-' + link.id };
       case 'category': return { href: '#explorar?cat=' + encodeURIComponent(link.id) };
       case 'explore': return { href: ctx.linkHref ? ctx.linkHref(link) : '#explorar' };
       case 'section': return { href: '#s-sec-' + link.id };
@@ -268,7 +268,7 @@ window.AcantoSections = (function () {
 
   function spotlight(p, ctx, side, title, text, mode) {
     var s = el('article', 'spotlight side-' + (side || 'left')); s.dataset.id = p.id;
-    var stage = el('a', 'spot-stage'); stage.href = '#p-' + p.id; stage.innerHTML = ctx.art(p, 0); stage.setAttribute('aria-label', p.name); // art() escapa todo o conteúdo
+    var stage = el('a', 'spot-stage'); stage.href = window.AcantoProductHref ? window.AcantoProductHref(p.id) : '#p-' + p.id; stage.innerHTML = ctx.art(p, 0); stage.setAttribute('aria-label', p.name); // art() escapa todo o conteúdo
     var body = el('div', 'spot-body');
     var price = ctx.priceInfo(p);
     var tags = el('p', 'tags'); if (p.brand) tags.append(el('span', 'brand', p.brand)); if (p.cond) tags.append(el('span', 'cond', p.cond)); if (price.badge) { var pb = el('span', 'badge', price.badge); if (price.accent) { pb.style.background = price.accent; pb.style.color = '#111'; } tags.append(pb); } if (p.badge) tags.append(el('span', 'badge', p.badge));
@@ -276,7 +276,7 @@ window.AcantoSections = (function () {
     if (text) body.append(el('p', 'spot-text', text));
     if (ctx.priceLine) { var pl = el('div', 'spot-price'); pl.innerHTML = ctx.priceLine(p, price, mode); body.append(pl); } // priceLine escapa todo o conteúdo
     else body.append(el('p', 'spot-price', price.label));
-    var cta = el('p', 'cta'), a = el('a', 'btn', 'Ver opções'); a.href = '#p-' + p.id; cta.append(a); body.append(cta);
+    var cta = el('p', 'cta'), a = el('a', 'btn', 'Ver opções'); a.href = window.AcantoProductHref ? window.AcantoProductHref(p.id) : '#p-' + p.id; cta.append(a); body.append(cta);
     s.append(stage, body); return s;
   }
 

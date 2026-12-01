@@ -35,8 +35,8 @@
   }
   // Destinos pós-login sempre internos e relativos (o Better Auth valida contra open redirect).
   function callback() {
-    var m = location.hash.match(/^#([pcs]-[a-z0-9-]{1,80})$/);
-    return location.pathname.indexOf('admin') > -1 ? '/admin.html' : '/index.html' + (m ? '#' + m[1] : '');
+    var m = location.hash.match(/^#([pcs]-[a-z0-9-]{1,80})$/), pm = location.pathname.match(/^\/produtos\/([a-z0-9-]{1,80})$/);
+    return location.pathname.indexOf('admin') > -1 ? '/admin.html' : '/index.html' + (m ? '#' + m[1] : pm ? '#p-' + pm[1] : '');
   }
   function errorCallback() { return location.pathname.indexOf('admin') > -1 ? '/admin.html?login=erro' : '/index.html?login=erro'; }
   function h(tag, attrs, children) {

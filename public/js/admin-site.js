@@ -522,18 +522,46 @@
     function post(msg) { last = msg; send(Object.assign({ type: 'acanto-preview' }, msg)); }
     function onMsg(e) {
       if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data) return;
-      if (e.data.type === 'acanto-preview-ready') { ready = true; if (last) post(last); if (pendingFocus) { send({ type: 'acanto-focus', id: pendingFocus }); pendingFocus = null; } }
+      if (e.data.type === 'acanto-preview-ready') { ready = true; clearTimeout(watch); notice.hidden = true; if (last) post(last); if (pendingFocus) { send({ type: 'acanto-focus', id: pendingFocus }); pendingFocus = null; } }
       else if (e.data.type === 'acanto-edit' && editCb && typeof e.data.action === 'string') editCb(e.data);
     }
     window.addEventListener('message', onMsg);
     if ('ResizeObserver' in window) new ResizeObserver(fit).observe(stage);
     setTimeout(fit);
+
+    /* Falha real de carregamento: a loja não respondeu dentro do quadro. O painel confere a sessão e
+       explica o que fazer; o detalhe técnico fica só no console, para diagnóstico. */
+    var watch = 0, alive = true, blocked = '', notice = h('div', { class: 'pv-error', role: 'alert', hidden: true });
+    stage.append(notice);
+    function onCsp(e) { if (e.violatedDirective && /^(frame-src|child-src|default-src)/.test(e.violatedDirective) && /\/preview\.html/.test(e.blockedURI || '')) blocked = e.violatedDirective; }
+    document.addEventListener('securitypolicyviolation', onCsp);
+    function arm(ms) { clearTimeout(watch); watch = setTimeout(fail, ms); }
+    frame.addEventListener('load', function () { if (!ready) arm(4000); });
+    async function fail() {
+      if (ready || !alive) return;
+      console.warn('[pré-visualização] a loja não respondeu no quadro' + (blocked ? ' (bloqueado pela política ' + blocked + ')' : ''));
+      var session = 'ok';
+      try { var r = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' }); var me = r.ok ? await r.json() : null; if (!me || !me.user || !me.admin || !me.unlocked) session = 'expired'; }
+      catch (e) { session = 'offline'; }
+      if (ready || !alive) return;
+      var title = session === 'expired' ? 'Sua sessão expirou.' : session === 'offline' ? 'Sem conexão com a loja.' : 'A pré-visualização não carregou.';
+      var text = session === 'expired' ? 'Entre de novo para continuar editando. O que você já salvou continua guardado.'
+        : session === 'offline' ? 'Confira a internet e tente de novo. Suas alterações salvas continuam guardadas.'
+        : 'Tente de novo. Se continuar assim, você ainda pode ver a loja publicada numa nova aba.';
+      notice.replaceChildren(h('h3', { text: title }), h('p', { class: 'muted', text: text }), h('p', { class: 'cta' }, [
+        session === 'expired' ? h('button', { type: 'button', class: 'btn', text: 'Entrar de novo', onclick: function () { location.reload(); } })
+          : h('button', { type: 'button', class: 'btn', text: 'Tentar de novo', onclick: retry }),
+        h('a', { class: 'btn ghost', href: '/', target: '_blank', rel: 'noopener', text: 'Ver loja publicada' })]));
+      notice.hidden = false;
+    }
+    function retry() { notice.hidden = true; ready = false; blocked = ''; arm(15000); frame.src = edit ? '/preview.html?edit=1' : '/preview.html'; }
+    arm(15000);
     return { el: el, devices: devices,
       update: function (msg) { clearTimeout(timer); timer = setTimeout(function () { post(msg); }, edit ? 120 : 250); },
       onEdit: function (cb) { editCb = cb; },
       focus: function (id) { if (ready) send({ type: 'acanto-focus', id: id }); else pendingFocus = id; },
       send: function (msg) { send(msg); },
-      destroy: function () { window.removeEventListener('message', onMsg); } };
+      destroy: function () { alive = false; clearTimeout(watch); window.removeEventListener('message', onMsg); document.removeEventListener('securitypolicyviolation', onCsp); } };
   }
   function liveSections(currentId, current) {
     var list = data.sections.slice().sort(function (a, b) { return a.position - b.position; }).map(function (r) {

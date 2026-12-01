@@ -5,8 +5,8 @@
   'use strict';
   var KEY = 'acanto:abertura:v1', d = document.documentElement;
   if (window.ACANTO_PREVIEW || /\/admin/.test(location.pathname)) return;
-  // Quem chega direto num produto, numa busca ou nos favoritos vai direto ao que veio buscar (a abertura fica para a página inicial).
-  if (/^#(p-|explorar|favoritos)/.test(location.hash)) return;
+  // Quem chega direto num produto (inclusive pelo Google), numa categoria, numa busca ou nos favoritos vai direto ao que veio buscar (a abertura fica para a página inicial).
+  if (/^#(p-|explorar|favoritos)/.test(location.hash) || /^\/(produtos|categorias|marcas)\//.test(location.pathname)) return;
   try { if (localStorage.getItem(KEY)) return; localStorage.setItem(KEY + ':teste', '1'); localStorage.removeItem(KEY + ':teste'); } catch (e) { return; }
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   d.classList.add('intro-on');

@@ -13,3 +13,15 @@ test('arquivos novos do construtor existem e a pré-visualização só pode ser 
 test('migrations do construtor e do editor só criam tabelas e colunas',()=>{for(const m of ['20261129040000_site_settings']){const q=read('prisma/migrations/'+m+'/migration.sql').replace(/--.*$/gm,'');assert.ok(!/\bDROP\b|\bDELETE\s+FROM\b|\bUPDATE\s+"|\bRENAME\b/i.test(q),m)}const sql=read('prisma/migrations/20261129030000_site_builder/migration.sql').replace(/--.*$/gm,'');assert.ok(!/\bDROP\b|\bDELETE\s+FROM\b|\bUPDATE\s+"|\bRENAME\b/i.test(sql))});
 test('sem glifos unicode como ícones nos scripts da vitrine e do painel',()=>{for(const f of ['public/js/app.js','public/js/content.js','public/js/sections.js','public/js/admin.js','public/js/admin-site.js','public/js/admin-products.js','public/js/preview.js'])assert.ok(!/['"](×|‹|›|▶|❚❚|✓)['"]/.test(read(f)),f)});
 test('seed de demonstração continua não publicado por padrão',()=>{assert.match(read('scripts/seed.cjs'),/published:process\.env\.SEED_PUBLISH==='true'/)});
+test('cabeçalhos: o painel emoldura só a própria pré-visualização; ninguém emoldura o painel nem a loja',async()=>{
+  const cfg=(await import(path.resolve('next.config.mjs'))).default;const rules=await cfg.headers();
+  const get=(page,key)=>{let v;for(const r of rules){const re=new RegExp('^'+r.source.replace(/\./g,'\\.').replace(/:\w+\(([^)]+)\)/g,'($1)').replace(/:path\*/,'.*').replace(/:\w+/g,'[^/]+')+'$');if(re.test(page))for(const x of r.headers)if(x.key===key)v=x.value}return v};
+  const dir=(c,d)=>(c.split('; ').find(x=>x.startsWith(d+' '))||'').slice(d.length+1);
+  const admin=get('/admin.html','Content-Security-Policy'),store=get('/index.html','Content-Security-Policy'),pv=get('/preview.html','Content-Security-Policy');
+  assert.match(dir(admin,'frame-src'),/'self'/);assert.equal(dir(admin,'frame-ancestors'),"'none'");assert.equal(get('/admin.html','X-Frame-Options'),'DENY');
+  assert.doesNotMatch(dir(store,'frame-src'),/'self'|\*/);assert.equal(dir(store,'frame-ancestors'),"'none'");assert.equal(get('/index.html','X-Frame-Options'),'DENY');
+  assert.equal(dir(pv,'frame-ancestors'),"'self'");assert.equal(get('/preview.html','X-Frame-Options'),'SAMEORIGIN');assert.equal(get('/preview.html','X-Robots-Tag'),'noindex, nofollow');
+  for(const p of ['/reset.html','/privacidade.html','/trocas.html','/api/catalog'])assert.equal(get(p,'X-Frame-Options'),'DENY',p);
+  for(const c of [admin,store,pv])assert.doesNotMatch(c,/\s\*(\s|;|$)|https?:\/\/\*/);
+});
+test('galeria do produto deduplica pela mídia, não pela posição',()=>{const s=read('public/js/app.js');assert.match(s,/function mediaKey\(/);assert.match(s,/function galleryItems\(/);assert.doesNotMatch(s,/p\.gallery\[state\.view\]/)});

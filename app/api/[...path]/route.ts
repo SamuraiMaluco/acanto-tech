@@ -12,6 +12,7 @@ import {activeBlocks,blockSchema,offerPrice} from '../../../lib/content';
 import {authenticator} from 'otplib';
 import {createHash} from 'node:crypto';
 import {isTrustedOrigin} from '../../../lib/origin';
+import {productTitle,productDescription,storeInfo,siteOrigin,indexing,requestHost} from '../../../lib/seo';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -31,7 +32,7 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
   if(p==='catalog'&&method==='GET'){
    const c=await loadCommerce(),blocks=await activeBlocks(),show=c.show;
    // price = preço base com desconto de blocos antigos; basePrice = preço normal. Produto com preço privado (geral ou dele) sai sem nenhum valor.
-   const products=c.products.map(x=>{const pub=publicProduct({...x,priceCents:offerPrice(x.priceCents,x.id,blocks)},show);return {...pub,originalPrice:pub.priceHidden?0:x.priceCents/100,basePrice:pub.priceHidden?0:x.priceCents/100};});
+   const products=c.products.map(x=>{const pub=publicProduct({...x,priceCents:offerPrice(x.priceCents,x.id,blocks)},show);return {...pub,seoTitle:productTitle(decode(x),storeInfo().name).title,originalPrice:pub.priceHidden?0:x.priceCents/100,basePrice:pub.priceHidden?0:x.priceCents/100};});
    const priced=new Set(products.filter(x=>!x.priceHidden).map(x=>x.id)),pubList=products.map(x=>({id:x.id,cat:x.cat,brand:x.brand,cond:x.cond,available:x.available,publishedAt:x.publishedAt}));
    // Prateleiras chegam com a lista final de produtos; a configuração do desconto não sai (as ofertas já trazem o resultado).
    const sections=(c.sections as any[]).map(s=>({...s,components:s.components.map((k:any)=>k.type!=='products'?k:{id:k.id,type:k.type,span:k.span,align:k.align,animation:k.animation,visibility:k.visibility,startsAt:k.startsAt,endsAt:k.endsAt,title:k.title,subtitle:k.subtitle,layout:k.layout,priceDisplay:k.priceDisplay,productIds:resolveShelf(k,pubList,c.cats).filter(id=>!k.hidden.includes(id)),offerId:k.discount?.enabled?'prateleira-'+s.id+'-'+k.id:''})}));
@@ -55,7 +56,7 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
    const legacy=product?offerPrice(product.priceCents,product.id,blocksNow):undefined;
    const seen=b.seen&&typeof b.seen==='object'?{total:typeof b.seen.total==='number'?b.seen.total:null,offer:typeof b.seen.offer==='string'?b.seen.offer:null}:undefined;
    // Preço, oferta, variante e disponibilidade revalidados agora, no servidor (podem ter mudado enquanto o cliente entrava).
-   const r=buildPurchase({id:b.id,color:b.color,opts:b.opts,qty:b.qty===undefined?1:b.qty,payment:typeof b.payment==='string'?b.payment:'',seen},{product,others:c.products,settings:c.settings,show:c.show,offers:c.offers,legacy:product&&legacy!==undefined&&legacy<product.priceCents?legacy:undefined,catName:c.cats.find(x=>x.id===product?.cat)?.name||'',userName:s.user.name,origin:appOrigin()});
+   const r=buildPurchase({id:b.id,color:b.color,opts:b.opts,qty:b.qty===undefined?1:b.qty,payment:typeof b.payment==='string'?b.payment:'',seen},{product,others:c.products,settings:c.settings,show:c.show,offers:c.offers,legacy:product&&legacy!==undefined&&legacy<product.priceCents?legacy:undefined,catName:c.cats.find(x=>x.id===product?.cat)?.name||'',userName:s.user.name,origin:siteOrigin()});
    if(!r.ok){const {ok:_o,status,...rest}=r;return json(rest,status);}
    const phone=(process.env.STORE_WHATSAPP||'5521991685763').replace(/\D/g,'');const text=r.lines.join('\n');
    return json({url:`https://wa.me/${phone}?text=${encodeURIComponent(text)}`,message:text,total:r.total,offer:r.offer});

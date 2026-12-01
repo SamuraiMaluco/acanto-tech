@@ -6,6 +6,7 @@ import { settingsSchema, loadSettings, pricesPublic, SETTINGS_KEY } from './comm
 import { sectionSchema } from './site-schema';
 import { addVersion } from './site';
 import { finalPrice } from './pricing';
+import { productTitle, productDescription, siteOrigin, indexing, storeInfo } from './seo';
 
 type Ok = (data: unknown, status?: number) => Response;
 type Fail = (status: number, message: string) => Response;
@@ -38,6 +39,23 @@ async function patchShelf(sectionId: string, componentId: string, fn: (c: any) =
 }
 
 export async function commerceAdmin(p: string, method: string, req: Request, ok: Ok, fail: Fail, audit: (a: string, r: string) => Promise<void>, actor = 'admin') {
+  // Prévia de "Visibilidade no Google" no cadastro: o mesmo gerador das páginas públicas, sobre o rascunho do formulário.
+  if (p === 'admin/seo/preview' && method === 'POST') {
+    const b = await req.json().catch(() => ({})), x = b && typeof b.product === 'object' && b.product ? b.product : {};
+    const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '');
+    const arr = (v: unknown, n: number) => (Array.isArray(v) ? v.slice(0, n) : []);
+    const prod = {
+      name: str(x.name, 80) || 'Produto sem nome', brand: str(x.brand, 60), cond: str(x.cond, 40), available: x.available !== false,
+      options: arr(x.options, 8).filter((o: any) => o && typeof o.label === 'string' && Array.isArray(o.values)).map((o: any) => ({ label: str(o.label, 40), values: arr(o.values, 30).filter((v: any) => Array.isArray(v) && typeof v[0] === 'string').map((v: any) => [str(v[0], 40), 0]) })),
+      colors: arr(x.colors, 24).filter((c: any) => Array.isArray(c)).map((c: any) => [str(c[0], 40)]),
+      specs: arr(x.specs, 50).filter((s: any) => Array.isArray(s)).map((s: any) => [str(s[0], 40), str(s[1], 500)]),
+      extra: { seo: { title: str(x.seoTitle, 70).trim(), description: str(x.seoDescription, 170).trim() } }
+    };
+    const id = typeof x.id === 'string' && idRe.test(x.id) ? x.id : '';
+    const cat = typeof x.cat === 'string' ? (await db.category.findUnique({ where: { id: x.cat } }).catch(() => null)) : null;
+    const store = storeInfo(), t = productTitle(prod, store.name), d = productDescription(prod, cat?.name || '', store.name), site = siteOrigin();
+    return ok({ title: t.title, autoTitle: t.auto, description: d.description, autoDescription: d.auto, url: id ? site + '/produtos/' + id : '', siteConfigured: indexing(new URL(site).host).allowed });
+  }
   if (p === 'admin/settings') {
     if (method === 'GET') { const s = await loadSettings(); return ok({ settings: s, envShowPrices: process.env.SHOW_PRICES === 'true', pricesPublic: pricesPublic(s) }); }
     if (method === 'POST') {

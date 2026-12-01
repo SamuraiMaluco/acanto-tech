@@ -535,6 +535,7 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
 
 /* Navegação rápida: uma barra só, horizontal, que pode ser ignorada. */
 .quicknav { display: block; margin-top: 26px; min-height: 0; text-align: left; }
+.quicknav:empty { min-height: 60px; } /* espaço reservado até o catálogo chegar: sem empurrar os destaques */
 .qn-wrap { margin: 0 -4px; }
 .qn-track { gap: 8px; padding: 4px 4px 8px; scroll-snap-type: x proximity; }
 .qn-item { flex: none; scroll-snap-align: start; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 16px 6px 6px; border-radius: var(--r-pill); background: var(--panel); color: var(--text-2);
@@ -675,3 +676,21 @@ html.motion-subtle .card:hover .card-img { transform: none; }
 .ve-edit .ve-hero { cursor: pointer; }
 .ve-edit .ve-hero:hover { outline: 2px dashed rgba(247, 208, 70, .55); outline-offset: 6px; border-radius: 12px; }
 .ve-edit .ve-hero::before { opacity: 1; }
+
+/* ---------- conteúdo entregue pelo servidor (antes do JavaScript; links rastreáveis) ---------- */
+a.brand:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ssr { padding-block: 48px 8px; display: grid; gap: 28px; }
+.ssr > h2, .ssr-links h2 { font-size: var(--fs-lg, 1.25rem); margin: 0 0 12px; }
+.ssr-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.ssr-list a { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); min-height: 72px; }
+.ssr-list a:hover { border-color: var(--line-2); }
+.ssr-list img { width: 56px; height: 56px; object-fit: contain; border-radius: 10px; background: #f0f0f2; flex: none; }
+.ssr-list span { display: grid; gap: 2px; }
+.ssr-list small { color: var(--muted); font-size: var(--fs-xs); }
+.ssr-links ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ssr-links a { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; font-size: var(--fs-xs); }
+.ssr-links a:hover { border-color: var(--accent); }
+.ssr-opts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ssr-opts li { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.explore > .ssr-list { margin-top: 24px; }
+.explore > .ssr-links { margin-top: 32px; }

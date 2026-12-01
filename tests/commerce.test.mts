@@ -109,7 +109,7 @@ test('pré-venda: mensagem adaptada ao produto, sem campos vazios, com pagamento
   const r = commerce.buildPurchase({ id: 'a', color: 0, opts: [1], qty: 1, payment: 'pix' }, { product: p, others: [p], settings, show: true, offers, catName: 'Notebooks', userName: 'Ana', origin: 'https://loja.test' });
   assert.ok(r.ok);
   const msg = (r as any).lines.join('\n');
-  for (const s of ['Produto: Notebook a', 'Marca: Lenovo', 'Modelo: IdeaPad 5', 'Categoria: Notebooks', 'Código: NB-a', 'Cor: Cinza', 'Memória RAM: 32 GB', 'Condição: Lacrado', 'Saúde da bateria: 100%', 'Preferência de pagamento: Pix', 'Oferta: 10% de desconto no Pix', 'Valor anunciado: R$ 6.480,00 (antes R$ 7.200,00)', 'Meu nome: Ana', 'Link do produto: https://loja.test/#p-a'])
+  for (const s of ['Produto: Notebook a', 'Marca: Lenovo', 'Modelo: IdeaPad 5', 'Categoria: Notebooks', 'Código: NB-a', 'Cor: Cinza', 'Memória RAM: 32 GB', 'Condição: Lacrado', 'Saúde da bateria: 100%', 'Preferência de pagamento: Pix', 'Oferta: 10% de desconto no Pix', 'Valor anunciado: R$ 6.480,00 (antes R$ 7.200,00)', 'Meu nome: Ana', 'Link do produto: https://loja.test/produtos/a'])
     assert.ok(msg.includes(s), 'faltou: ' + s + '\n' + msg);
   assert.ok(!/Armazenamento|Quantidade|undefined|null|: \n/.test(msg), 'nada vazio ou de celular');
   const card = commerce.buildPurchase({ id: 'a', color: 0, opts: [0], qty: 2, payment: 'cartao' }, { product: p, others: [p], settings, show: true, offers, catName: 'Notebooks', origin: 'https://loja.test' });
