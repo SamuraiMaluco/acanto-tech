@@ -25,7 +25,7 @@ const EDITOR_KEY = 'home.editor.working';
 const MAX_WORKING = 800_000;
 type Working = { sections: { id: string; payload: any; hidden: boolean }[]; removed: string[]; settings?: Record<string, unknown> };
 // Partes das configurações que o editor da página pode mudar (topo, abertura, movimento, navegação rápida). Preços e pagamento ficam fora.
-const PAGE_SETTINGS = ['headline', 'description', 'intro', 'motion', 'quickNav'] as const;
+const PAGE_SETTINGS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero'] as const;
 function looksLikeWorking(w: any): w is Working {
   const id = (x: unknown) => typeof x === 'string' && /^(tmp-)?[a-z0-9-]{1,80}$/.test(x);
   return w && Array.isArray(w.sections) && w.sections.length <= 300 && w.sections.every((x: any) => x && id(x.id) && typeof x.hidden === 'boolean' && x.payload && typeof x.payload === 'object' && !Array.isArray(x.payload))
@@ -66,6 +66,14 @@ async function editorRoute(path: string, method: string, req: Request, actor: st
       const merged = settingsSchema.safeParse({ ...current, ...w.settings });
       if (!merged.success) { const issue = merged.error.issues[0]; return Response.json({ error: 'Topo da loja: ' + (issue.code === 'custom' ? issue.message : 'confira os campos'), section: -1, component: -1, settings: true }, { status: 400 }); }
       nextSettings = merged.data;
+      // Slides do topo só com destinos que existem (produto, espaço, promoção, categoria).
+      for (const [i, x] of (nextSettings.hero?.slides || []).entries()) {
+        const n = i + 1, ok = x.kind === 'product' ? await db.product.findFirst({ where: { id: x.ref, archivedAt: null } })
+          : x.kind === 'shelf' ? (await db.siteSection.findUnique({ where: { id: x.ref } })) || w.sections.some((s: any) => s.id === x.ref)
+          : x.kind === 'promotion' ? await db.promotion.findUnique({ where: { id: x.ref } })
+          : x.kind === 'category' ? await db.category.findUnique({ where: { id: x.ref } }) : true;
+        if (!ok) return Response.json({ error: `Topo da loja: o slide ${n} aponta para algo que não existe mais. Escolha outro destino ou remova o slide.`, section: -1, component: -1, settings: true, slide: i }, { status: 400 });
+      }
     }
     const rows = await db.siteSection.findMany(), existing = new Map(rows.map((r: any) => [r.id, r]));
     let published = 0, removed = 0;

@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadCommerce } from './commerce';
+import { removedProducts } from './product-lifecycle';
 import { activeBlocks, offerPrice } from './content';
 import { decode } from './catalog';
 import { finalPrice } from './pricing';
@@ -110,9 +111,9 @@ export async function homePage(req: Request): Promise<Response> {
   return respond(html, 200, g.robots);
 }
 
-function notFound(store: StoreInfo, origin: string, title: string, homeTitle: string): Response {
+function notFound(store: StoreInfo, origin: string, title: string, homeTitle: string, status = 404): Response {
   const page = `<div class="wrap pdp missing"><h1 id="pdp-title" tabindex="-1">${esc(title)}</h1><p class="muted">Ele pode ter saído do catálogo. Veja os produtos atuais ou pergunte pelo WhatsApp.</p><p class="cta"><a class="btn" href="/">Ver produtos</a></p></div>`;
-  return respond(render({ title: `${title} | ${store.name}`, description: 'Página não encontrada.', canonical: origin + '/', robots: false, ld: graph([]) }, { page, bodyClass: 'on-page' }, store, homeTitle), 404, false);
+  return respond(render({ title: `${title} | ${store.name}`, description: 'Página não encontrada.', canonical: origin + '/', robots: false, ld: graph([]) }, { page, bodyClass: 'on-page' }, store, homeTitle), status, false);
 }
 
 export async function productPage(req: Request, id: string): Promise<Response> {
@@ -121,7 +122,12 @@ export async function productPage(req: Request, id: string): Promise<Response> {
   const { c, blocks, store, origin } = await load();
   const homeTitle = homeTitleOf(store, c);
   const raw = ID_RE.test(id) ? (c.products as any[]).find(p => p.id === id) : null;
-  if (!raw) return notFound(store, origin, 'Este produto não está disponível.', homeTitle);
+  if (!raw) {
+    // Excluído de vez: 410 (some do Google mais rápido que 404), ou 308 para o substituto que o dono escolheu.
+    const gone = ID_RE.test(id) ? (await removedProducts()).find(x => x.id === id) : null;
+    if (gone?.to && (c.products as any[]).some(p => p.id === gone.to)) return Response.redirect(origin + '/produtos/' + gone.to, 308);
+    return notFound(store, origin, 'Este produto não está disponível.', homeTitle, gone ? 410 : 404);
+  }
   const p = decode(raw), chain = catChain(c.cats, p.cat), cat = chain[chain.length - 1];
   const url = origin + '/produtos/' + p.id;
   const t = productTitle(p, store.name), d = productDescription(p, cat?.name || '', store.name);

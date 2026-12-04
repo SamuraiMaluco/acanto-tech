@@ -72,7 +72,11 @@
       document.querySelectorAll('section[data-section]').forEach(function (sec) {
         var id = sec.dataset.section;
         sec.classList.add('ve-sec'); sec.classList.toggle('ve-selected', editState.selected === id);
-        sec.querySelectorAll('[data-component]').forEach(function (c) { c.classList.toggle('ve-comp-selected', editState.selected === id && editState.component === c.dataset.component); });
+        sec.querySelectorAll('[data-component]').forEach(function (c) {
+          c.classList.toggle('ve-comp-selected', editState.selected === id && editState.component === c.dataset.component);
+          var miss = editState.issues && editState.issues[id + ':' + c.dataset.component];
+          c.classList.toggle('ve-incomplete', !!miss); if (miss) c.dataset.issue = 'Incompleto: ' + miss + '. Não vai para a loja até completar.'; else delete c.dataset.issue;
+        });
         var tb = document.createElement('div'); tb.className = 've-toolbar';
         var name = document.createElement('span'); name.className = 've-tb-name'; name.textContent = (names[id] || 'Espaço') + (sec.classList.contains('ve-hidden') ? ' (oculto)' : '');
         tb.append(name, btn('Subir', 'up', id, 'Subir'), btn('Descer', 'down', id, 'Descer'), btn('Duplicar', 'duplicate', id, 'Duplicar'), btn(sec.classList.contains('ve-hidden') ? 'Mostrar' : 'Ocultar', 'hide', id, sec.classList.contains('ve-hidden') ? 'Mostrar' : 'Ocultar'), btn('Excluir', 'remove', id, 'Excluir'));
@@ -91,10 +95,13 @@
     document.addEventListener('click', function (e) {
       var t = e.target; if (!t.closest) return;
       if (t.closest('.ve-toolbar, .ve-add-here')) return;
+      // Controles de carrossel e play de vídeo funcionam na prévia como na loja (navegar não seleciona nada).
+      if (t.closest('.car-ctl, .car-arrow, .ms-btn, .ms-dots, .video-play, .video-toggle, video')) return;
       e.preventDefault(); e.stopPropagation();
       var sec = t.closest('section[data-section]');
       if (sec) { var c = t.closest('[data-component]'), card = t.closest('.card[data-id], .spotlight[data-id]'); send({ action: 'select', id: sec.dataset.section, component: c ? c.dataset.component : null, product: card ? card.dataset.id : null }); return; }
       if (t.closest('.ve-promo')) return send({ action: 'promo' });
+      if (t.closest('#carousel')) return send({ action: 'carousel' });
       if (t.closest('.ve-hero')) return send({ action: 'hero' });
       if (t.closest('.ve-fixed')) send({ action: 'fixed' });
     }, true);

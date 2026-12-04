@@ -34,7 +34,7 @@ test('visitante não acessa rotas administrativas nem rascunhos', async () => {
   for (const path of ['admin/settings', 'admin/shelves', 'favorites']) { const r = await call(GET, path); assert.equal(r.status, 401, path); }
   const post = await call(POST, 'admin/sections/publish', { method: 'POST', headers: { origin: 'https://loja.test', 'content-type': 'application/json' }, body: JSON.stringify({ payload: {} }) });
   assert.equal(post.status, 401);
-  for (const path of ['admin/site/editor', 'admin/site/publish', 'admin/products/quick', 'admin/settings', 'admin/products/bulk', 'admin/shelves/add', 'admin/shelves/remove', 'favorites', 'purchase']) {
+  for (const path of ['admin/site/editor', 'admin/site/publish', 'admin/products/quick', 'admin/settings', 'admin/products/bulk', 'admin/shelves/add', 'admin/shelves/remove', 'admin/products/lifecycle', 'admin/products/dependencies', 'admin/products/delete', 'admin/seo/preview', 'favorites', 'purchase']) {
     const r = await call(POST, path, { method: 'POST', headers: { origin: 'https://loja.test', 'content-type': 'application/json' }, body: JSON.stringify({ working: { sections: [], removed: [] }, items: [{ id: 'iphone-18', priceCents: 1 }] }) });
     assert.equal(r.status, 401, path);
   }

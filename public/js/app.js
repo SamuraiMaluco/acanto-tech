@@ -525,23 +525,99 @@
 
   /* ----- partes que dependem do catálogo ----- */
   var carouselCtl = null;
+  /* Topo: slides configurados no "Meu site" (produto, prateleira, promoção, categoria, marca, foto, vídeo,
+     composição livre) e, se o dono quiser, os produtos em destaque. Sem configuração = como sempre foi. */
+  function heroCfg() { var h = SET.hero || {}; return { autoFill: h.autoFill !== false, slides: Array.isArray(h.slides) ? h.slides : [], autoplay: h.autoplay !== false, interval: Math.min(15, Math.max(4, +h.interval || 6)), height: h.height || 'normal', dots: h.dots !== false }; }
+  function mediaOk(v) { return typeof v === 'string' && /^\/api\/media\/[a-f0-9-]{36}$/.test(v) ? v : ''; }
+  function brandName(ref) { var k = slugify(ref); return (PRODUCTS.filter(function (p) { return p.brand && slugify(p.brand) === k; })[0] || {}).brand || ''; }
+  function inCat(id) { return PRODUCTS.filter(function (p) { return p.cat === id || (CATS.filter(function (c) { return c.id === p.cat; })[0] || {}).parentId === id; }); }
+  /** Mesmas regras do servidor (lib/commerce.ts › liveHeroSlides): visível, no período e com o destino ainda público. */
+  function liveHero(list) {
+    var now = Date.now() + SERVER_OFFSET;
+    return list.filter(function (x) {
+      if (!x || x.hidden) return false;
+      if (x.startsAt && Date.parse(x.startsAt) > now) return false; if (x.endsAt && Date.parse(x.endsAt) <= now) return false;
+      switch (x.kind) {
+        case 'product': return !!byId(x.ref);
+        case 'shelf': return SECTIONS.some(function (s) { return s.id === x.ref && !s.__hidden; });
+        case 'promotion': return PROMOS.some(function (p) { return p.id === x.ref; });
+        case 'category': return inCat(x.ref).length > 0;
+        case 'brand': return !!brandName(x.ref);
+        case 'image': return !!mediaOk(x.image);
+        case 'video': return !!x.video && (x.video.source === 'upload' ? !!mediaOk(x.video.src) : /^[A-Za-z0-9_-]{6,12}$/.test(x.video.videoId || ''));
+        default: return !!(x.title || mediaOk(x.image));
+      }
+    });
+  }
+  function slideHead(i, n, cls, glow) {
+    return '<article class="slide' + (cls ? ' ' + cls : '') + (i ? '' : ' on') + '" role="group" aria-roledescription="slide" aria-label="' + (i + 1) + ' de ' + n + '" style="--glow:' + hex(glow) + '"' + (i ? ' aria-hidden="true"' : '') + '>';
+  }
+  function tabi(i) { return i ? ' tabindex="-1"' : ''; }
+  function btnHTML(b, i, fallback) {
+    if (!b || !b.link) return fallback || '';
+    var href = linkHref(b.link), ext = /^https?:/.test(href);
+    return '<a class="btn' + (b.style === 'ghost' ? ' ghost' : b.style === 'whatsapp' ? ' wa' : '') + '" href="' + esc(href) + '"' + (ext ? ' target="_blank" rel="noopener"' : '') + tabi(i) + '>' + esc(b.label) + '</a>';
+  }
+  function pictureHTML(x, i, alt) {
+    var src = mediaOk(x.image), mob = mediaOk(x.imageMobile); if (!src && !mob) return '';
+    return '<picture>' + (mob && src ? '<source media="(max-width: 700px)" srcset="' + esc(mob) + '">' : '') + '<img src="' + esc(src || mob) + '" alt="' + esc(alt) + '" decoding="async"' + (i ? ' loading="lazy"' : ' fetchpriority="high"') + '></picture>';
+  }
+  function productSlide(p, i, n, x) {
+    x = x || {};
+    var opt = p.options[0] ? ' ' + esc(p.options[0].values[0][0].split(' · ')[0]) + '.' : '';
+    var lead = x.text ? esc(x.text) : esc(joinOu(p.colors.map(function (c) { return c[0]; }).filter(Boolean))) + (p.colors.some(function (c) { return c[0]; }) ? '.' : '') + opt;
+    var pic = pictureHTML(x, i, x.alt || p.name);
+    return slideHead(i, n, x.id ? 'custom-slide al-' + (x.align || 'start') : '', p.colors[0][1]) +
+      '<div class="slide-txt"><p class="eyebrow">' + esc([p.brand, catOf(p).name].filter(Boolean).join(' · ')) + (p.badge ? ' · <span class="hl">' + esc(p.badge) + '</span>' : '') + '</p><h2>' + esc(x.title || p.name) + '</h2>' +
+      '<p class="lead">' + lead + '</p>' +
+      '<p class="small slide-price"><b>' + (priced(p) ? 'A partir de ' + brl0(Math.min(minTotal(p), priceInfo(p).total)) : p.available === false ? 'Indisponível no momento' : 'Pronta entrega · preço no WhatsApp') + '</b></p>' +
+      '<p class="cta">' + btnHTML(x.button, i, '<a class="btn" href="' + esc(productHref(p.id)) + '"' + tabi(i) + '>Comprar</a>') + '<a class="btn ghost" href="' + esc(categoryHref(p.cat)) + '"' + tabi(i) + '>Ver modelos</a></p></div>' +
+      '<div class="slide-art' + (pic ? ' fit-' + (x.fit || 'contain') : '') + '">' + (pic || art(p, 0, i === 0)) + '</div></article>';
+  }
+  /** Slides que não são de um produto só. O texto vem do que está cadastrado (nome da promoção, da categoria…), e o dono pode trocar. */
+  function customSlide(x, i, n) {
+    var title = x.title, lead = x.text, href = '', label = '', p0 = null, eyebrow = '', glow = '#f5c518', ref;
+    switch (x.kind) {
+      case 'shelf':
+        ref = SECTIONS.filter(function (s) { return s.id === x.ref; })[0]; var comp = (ref.components || []).filter(function (c) { return c.type === 'products'; })[0] || {};
+        var ids = comp.feed && window.AcantoPricing && window.AcantoPricing.resolveShelf ? window.AcantoPricing.resolveShelf(comp, PRODUCTS, CATS, Date.now() + SERVER_OFFSET) : comp.productIds || [];
+        var list = ids.map(byId).filter(Boolean); p0 = list[0];
+        title = title || comp.title || ref.name; lead = lead || comp.subtitle || (list.length ? list.length + (list.length === 1 ? ' produto selecionado.' : ' produtos selecionados.') : '');
+        href = '#s-sec-' + ref.id; label = 'Ver seleção'; break;
+      case 'promotion':
+        ref = PROMOS.filter(function (pr) { return pr.id === x.ref; })[0]; p0 = byId(((ref.items || [])[0] || {}).productId);
+        title = title || ref.name; lead = lead || ref.description; eyebrow = ref.badge || ''; href = '#s-promo-' + ref.id; label = 'Ver ofertas';
+        if (!mediaOk(x.image) && mediaOk(ref.banner)) x = Object.assign({}, x, { image: ref.banner }); break;
+      case 'category':
+        ref = CATS.filter(function (c) { return c.id === x.ref; })[0] || { name: '' }; var inC = inCat(x.ref); p0 = inC[0];
+        title = title || ref.name; lead = lead || joinOu(uniq(inC.map(function (p) { return p.brand; }).filter(Boolean)).slice(0, 4)); href = categoryHref(x.ref); label = 'Ver ' + (ref.name || 'categoria'); break;
+      case 'brand':
+        var b = brandName(x.ref), ofB = PRODUCTS.filter(function (p) { return p.brand === b; }); p0 = ofB[0];
+        title = title || b; lead = lead || joinOu(uniq(ofB.map(function (p) { return catOf(p).name; }).filter(Boolean)).slice(0, 4)); href = brandHref(b); label = 'Ver produtos ' + b; break;
+    }
+    if (p0) glow = p0.colors[0][1];
+    var pic = pictureHTML(x, i, x.alt || title || ''), full = (x.kind === 'image' || x.kind === 'custom') && pic;
+    var cls = 'custom-slide k-' + x.kind + ' al-' + (x.align || 'start') + ' ov-' + (x.overlay || 'soft') + (full ? ' full fit-' + (x.fit || 'cover') : '') + (x.showText === false ? ' media-only' : '');
+    var cta = btnHTML(x.button, i, href ? '<a class="btn" href="' + esc(href) + '"' + tabi(i) + '>' + esc(label) + '</a>' : '');
+    var txt = x.showText === false || (!title && !lead && !cta) ? '' : '<div class="slide-txt">' + (eyebrow ? '<p class="eyebrow"><span class="hl">' + esc(eyebrow) + '</span></p>' : '') + (title ? '<h2>' + esc(title) + '</h2>' : '') + (lead ? '<p class="lead">' + esc(lead) + '</p>' : '') + (cta ? '<p class="cta">' + cta + '</p>' : '') + '</div>';
+    if (!txt) cls += ' no-text';
+    var artHTML = x.kind === 'video' ? '<div class="slide-art slide-video" data-video="' + esc(x.id) + '"></div>'
+      : full ? '<div class="slide-bg">' + pic + '</div>' : '<div class="slide-art' + (pic ? ' fit-' + (x.fit || 'contain') : '') + '">' + (pic || (p0 ? art(p0, 0, i === 0) : '')) + '</div>';
+    return slideHead(i, n, cls, glow) + (full ? artHTML + txt : txt + artHTML) + '</article>';
+  }
+  function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
   function renderCarousel() {
-    var box = $('#carousel'), slides = PRODUCTS.filter(function (p) { return p.featured; });
-    if (!slides.length) slides = PRODUCTS.slice(0, 4);
-    var html;
-    if (slides.length) {
-      html = slides.map(function (p, i) {
-        var opt = p.options[0] ? ' ' + esc(p.options[0].values[0][0].split(' · ')[0]) + '.' : '';
-        return '<article class="slide' + (i ? '' : ' on') + '" role="group" aria-roledescription="slide" aria-label="' + (i + 1) + ' de ' + slides.length + '" style="--glow:' + hex(p.colors[0][1]) + '"' + (i ? ' aria-hidden="true"' : '') + '>' +
-          '<div class="slide-txt"><p class="eyebrow">' + esc([p.brand, catOf(p).name].filter(Boolean).join(' · ')) + (p.badge ? ' · <span class="hl">' + esc(p.badge) + '</span>' : '') + '</p><h2>' + esc(p.name) + '</h2>' +
-          '<p class="lead">' + esc(joinOu(p.colors.map(function (c) { return c[0]; }).filter(Boolean))) + (p.colors.some(function (c) { return c[0]; }) ? '.' : '') + opt + '</p>' +
-          '<p class="small slide-price"><b>' + (priced(p) ? 'A partir de ' + brl0(Math.min(minTotal(p), priceInfo(p).total)) : p.available === false ? 'Indisponível no momento' : 'Pronta entrega · preço no WhatsApp') + '</b></p>' +
-          '<p class="cta"><a class="btn" href="' + esc(productHref(p.id)) + '"' + (i ? ' tabindex="-1"' : '') + '>Comprar</a><a class="btn ghost" href="#explorar?cat=' + esc(p.cat) + '"' + (i ? ' tabindex="-1"' : '') + '>Ver modelos</a></p></div>' +
-          '<div class="slide-art">' + art(p, 0, i === 0) + '</div></article>';
-      }).join('');
+    var box = $('#carousel'), H = heroCfg(), custom = liveHero(H.slides);
+    var used = custom.filter(function (x) { return x.kind === 'product'; }).map(function (x) { return x.ref; });
+    var auto = PRODUCTS.filter(function (p) { return p.featured; }); if (!auto.length) auto = PRODUCTS.slice(0, 4);
+    auto = H.autoFill || !custom.length ? auto.filter(function (p) { return used.indexOf(p.id) < 0; }) : [];
+    var slides = custom.map(function (x) { return { x: x }; }).concat(auto.map(function (p) { return { p: p }; }));
+    var html, n = slides.length;
+    if (n) {
+      html = slides.map(function (s, i) { return s.p ? productSlide(s.p, i, n) : s.x.kind === 'product' ? productSlide(byId(s.x.ref), i, n, s.x) : customSlide(s.x, i, n); }).join('');
     } else {
       // Sem produtos publicados: destaques institucionais (não são produtos).
-      slides = S.brandSlides || [];
+      slides = S.brandSlides || []; n = slides.length;
       html = slides.map(function (b, i) {
         return '<article class="slide brand' + (i ? '' : ' on') + '" role="group" aria-roledescription="slide" aria-label="' + (i + 1) + ' de ' + slides.length + '" style="--glow:' + hex(b[3]) + '"' + (i ? ' aria-hidden="true"' : '') + '>' +
           '<div class="slide-txt"><p class="eyebrow">' + esc(b[0]) + '</p><h2>' + esc(b[1]) + '</h2><p class="lead">' + esc(b[2]) + '</p>' +
@@ -549,20 +625,30 @@
           '<div class="slide-art">' + artOf(b[3], 3) + '</div></article>';
       }).join('');
     }
-    var n = slides.length;
+    box.className = 'carousel h-' + H.height + (H.dots ? '' : ' no-dots') + (H.autoplay ? '' : ' manual');
+    box.style.setProperty('--car-int', H.interval + 's');
     box.innerHTML = html + (n > 1 ? '<div class="car-ctl">' + slides.map(function (p, i) {
       return '<button type="button" class="dot' + (i ? '' : ' on') + '" data-i="' + i + '" aria-label="Mostrar destaque ' + (i + 1) + '"' + (i ? '' : ' aria-current="true"') + '><i></i></button>';
-    }).join('') + '<button type="button" class="pause" id="pause"></button></div>' : '');
-    box.classList.remove('is-loading');
-    initCarousel(box, n);
+    }).join('') + (H.autoplay ? '<button type="button" class="pause" id="pause"></button>' : '') + '</div>' +
+      '<button type="button" class="car-arrow prev" aria-label="Destaque anterior">' + ICON.prev + '</button><button type="button" class="car-arrow next" aria-label="Próximo destaque">' + ICON.next + '</button>' : '');
+    // Vídeos dos slides: o player externo só carrega no clique (sections.js › videoBlock).
+    $$('[data-video]', box).forEach(function (slot) {
+      var x = custom.filter(function (y) { return y.id === slot.dataset.video; })[0], v = x && x.video;
+      var node = v && window.AcantoSections ? window.AcantoSections.videoBlock(v.source, v.src, v.videoId, x.title, v.poster, false) : null;
+      if (node) slot.append(node); else slot.closest('.slide').classList.add('media-missing');
+    });
+    initCarousel(box, n, H);
   }
 
-  function initCarousel(box, n) {
+  function initCarousel(box, n, H) {
     if (carouselCtl) carouselCtl.destroy();
     if (n < 2) { carouselCtl = null; return; }
+    H = H || heroCfg();
     var slides = $$('.slide', box), dots = $$('.dot', box), pause = $('#pause', box), i = 0;
-    var userPaused = reduced, hover = false, offscreen = false, ac = new AbortController(), sig = { signal: ac.signal };
-    function go(k) {
+    var userPaused = reduced || !H.autoplay, hover = false, offscreen = false, video = false, ac = new AbortController(), sig = { signal: ac.signal };
+    function go(k, user) {
+      // Troca voluntária: pausa o vídeo do slide que sai. Troca automática nunca acontece com vídeo tocando.
+      if (user !== false) { if (window.AcantoMedia) window.AcantoMedia.pauseAll(null, box); video = false; }
       i = (k + n) % n;
       slides.forEach(function (s, j) {
         var on = j === i; s.classList.toggle('on', on);
@@ -573,17 +659,19 @@
     }
     var timer = 0;
     function sync() {
-      var stop = userPaused || hover || offscreen || document.hidden;
+      var stop = userPaused || hover || offscreen || video || document.hidden;
       box.classList.toggle('paused', stop);
       // Movimento reduzido: sem barra animada; troca simples a cada 6 s só se a pessoa der play.
-      if (reduced) { clearInterval(timer); timer = stop ? 0 : setInterval(function () { go(i + 1); }, 6000); }
-      pause.innerHTML = userPaused ? ICON.play : ICON.pause;
-      pause.setAttribute('aria-label', userPaused ? 'Reproduzir carrossel' : 'Pausar carrossel');
+      if (reduced) { clearInterval(timer); timer = stop ? 0 : setInterval(function () { go(i + 1, false); }, H.interval * 1000); }
+      if (pause) { pause.innerHTML = userPaused ? ICON.play : ICON.pause; pause.setAttribute('aria-label', userPaused ? 'Reproduzir carrossel' : 'Pausar carrossel'); }
     }
     // O avanço automático acompanha a barra de progresso do ponto ativo (CSS), que pausa junto.
-    box.addEventListener('animationend', function (e) { if (e.target.parentNode && e.target.parentNode.classList.contains('dot')) go(i + 1); }, sig);
+    box.addEventListener('animationend', function (e) { if (e.target.parentNode && e.target.parentNode.classList.contains('dot')) go(i + 1, false); }, sig);
     dots.forEach(function (d) { d.addEventListener('click', function () { go(+d.dataset.i); }, sig); });
-    pause.addEventListener('click', function () { userPaused = !userPaused; sync(); }, sig);
+    $$('.car-arrow', box).forEach(function (b) { b.addEventListener('click', function () { go(i + (b.classList.contains('next') ? 1 : -1)); }, sig); });
+    if (pause) pause.addEventListener('click', function () { userPaused = !userPaused; sync(); }, sig);
+    box.addEventListener('acanto:video-play', function () { video = true; sync(); }, sig);
+    box.addEventListener('acanto:video-end', function () { video = false; sync(); }, sig);
     box.addEventListener('mouseenter', function () { hover = true; sync(); }, sig);
     box.addEventListener('mouseleave', function () { hover = false; sync(); }, sig);
     box.addEventListener('focusin', function () { hover = true; sync(); }, sig);
@@ -594,7 +682,7 @@
     }, sig);
     // Gesto de arrastar (toque e mouse), sem bloquear a rolagem vertical.
     var x0 = null, y0 = 0;
-    box.addEventListener('pointerdown', function (e) { if (e.target.closest('.car-ctl')) return; x0 = e.clientX; y0 = e.clientY; }, sig);
+    box.addEventListener('pointerdown', function (e) { if (e.target.closest('.car-ctl, .car-arrow, iframe, video, .video-play')) return; x0 = e.clientX; y0 = e.clientY; }, sig);
     box.addEventListener('pointerup', function (e) {
       if (x0 === null) return; var dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) go(i + (dx < 0 ? 1 : -1));
@@ -603,7 +691,7 @@
     // Fora da tela o carrossel pausa (sem animação nem recálculo de estilo enquanto a pessoa rola a página).
     var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (en) { offscreen = !en[0].isIntersecting; sync(); }) : null;
     if (io) io.observe(box);
-    if (!reduced) box.classList.add('auto');
+    if (!reduced && H.autoplay) box.classList.add('auto');
     sync();
     carouselCtl = { destroy: function () { ac.abort(); clearInterval(timer); if (io) io.disconnect(); } };
   }
@@ -1031,7 +1119,7 @@
     var d = e.detail || {};
     if (Array.isArray(d.sections)) SECTIONS = d.sections;
     if (Array.isArray(d.promotions)) PROMOS = d.promotions;
-    if (d.settings) { SET = Object.assign({}, SET, d.settings); applyMotion(); renderHero(); renderCats(); renderInstitutional(); }
+    if (d.settings) { SET = Object.assign({}, SET, d.settings); applyMotion(); renderHero(); renderCats(); renderInstitutional(); renderCarousel(); }
     if (d.product && /^[a-z0-9-]{1,80}$/.test(d.product.id || '')) { PRODUCTS = PRODUCTS.filter(function (x) { return x.id !== d.product.id; }).concat([d.product]); window.PRODUCTS = PRODUCTS; state.id = null; if (location.hash !== '#p-' + d.product.id) history.replaceState(null, '', '#p-' + d.product.id); }
     if (Array.isArray(d.offers)) SERVER_OFFERS = SERVER_OFFERS.filter(function (o) { return !d.offers.some(function (x) { return x.id === o.id; }); }).concat(d.offers);
     if (Array.isArray(d.sections) || Array.isArray(d.offers)) previewOffers();

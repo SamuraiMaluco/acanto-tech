@@ -30,3 +30,14 @@ test('rotas do App Router sem conflito: cada caminho tem só um page.tsx ou rout
   const seen={};for(const f of walk('app')){const m=f.match(/^(.*)[\/\\](page|route)\.(tsx?|jsx?)$/);if(!m)continue;const dir=m[1].replace(/[\/\\]\([^)]+\)/g,'');assert.ok(!seen[dir],`${seen[dir]} e ${f} respondem pelo mesmo caminho`);seen[dir]=f;}
   assert.ok(fs.existsSync('app/route.ts'),'a página inicial rastreável (app/route.ts) existe');
 });
+test('links de vídeo: formatos oficiais do YouTube e do Vimeo; outros domínios recusados',()=>{
+  const src=read('public/js/admin.js');const fn=n=>{const i=src.indexOf('function '+n+'(');return new Function(src.slice(i,src.indexOf('\n  }\n',i)+4)+';return '+n)()};
+  const yt=fn('ytId'),vm=fn('vimeoId');
+  for(const v of ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s','https://youtu.be/dQw4w9WgXcQ?si=abc','https://www.youtube.com/shorts/dQw4w9WgXcQ','https://m.youtube.com/watch?v=dQw4w9WgXcQ','https://www.youtube.com/embed/dQw4w9WgXcQ','https://www.youtube.com/live/dQw4w9WgXcQ','youtube.com/watch?v=dQw4w9WgXcQ','dQw4w9WgXcQ'])assert.equal(yt(v),'dQw4w9WgXcQ',v);
+  for(const v of ['https://evil.com/watch?v=dQw4w9WgXcQ','https://www.youtube.com/@canal','<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ">','javascript:alert(1)'])assert.ok(!yt(v),v);
+  assert.equal(vm('https://vimeo.com/76979871'),'76979871');assert.equal(vm('https://player.vimeo.com/video/76979871'),'76979871');assert.ok(!vm('https://evil.com/76979871'));
+});
+test('vídeo do YouTube: carrega só no clique, em modo de privacidade, com saída para a plataforma',()=>{
+  const s=read('public/js/sections.js');assert.match(s,/youtube-nocookie\.com/);assert.match(s,/Assistir no YouTube/);assert.match(s,/play\.addEventListener\('click'/);
+  assert.doesNotMatch(s,/innerHTML\s*=\s*[^;]*iframe/);
+});

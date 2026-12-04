@@ -88,6 +88,7 @@ model Product {
   sku String @default("")
   priceVisibility String @default("inherit")
   publishedAt DateTime?
+  archivedAt  DateTime?
   extra String @default("{}")
   updatedAt DateTime @updatedAt
   @@index([published,position])
@@ -134,6 +135,7 @@ model SiteSection {
   position Int @default(0)
   hidden Boolean @default(false)
   publishedAt DateTime?
+  archivedAt  DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([position])
@@ -144,6 +146,7 @@ model Promotion {
   live String?
   position Int @default(0)
   publishedAt DateTime?
+  archivedAt  DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

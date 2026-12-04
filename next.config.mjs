@@ -1,6 +1,6 @@
 const production = process.env.NODE_ENV === 'production';
 const VIDEO_FRAMES = "https://www.youtube-nocookie.com https://player.vimeo.com";
-const directives = (frameAncestors, frameSrc = VIDEO_FRAMES) => ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "media-src 'self'", "connect-src 'self'", "font-src 'self'", `frame-src ${frameSrc}`, "object-src 'none'", "base-uri 'none'", `frame-ancestors ${frameAncestors}`, "form-action 'self'", ...(production ? ["upgrade-insecure-requests"] : [])].join('; ');
+const directives = (frameAncestors, frameSrc = VIDEO_FRAMES) => ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: https://i.ytimg.com", "media-src 'self'", "connect-src 'self'", "font-src 'self'", `frame-src ${frameSrc}`, "object-src 'none'", "base-uri 'none'", `frame-ancestors ${frameAncestors}`, "form-action 'self'", ...(production ? ["upgrade-insecure-requests"] : [])].join('; ');
 const csp = directives("'none'");
 // O painel emoldura a pré-visualização da própria loja: frame-src 'self' só no admin.html. Continua sem poder
 // ser emoldurado por ninguém (frame-ancestors 'none' + X-Frame-Options DENY). Na mesma origem, a única

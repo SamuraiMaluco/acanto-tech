@@ -37,7 +37,7 @@ export async function checkReferences(payload: Section | Promotion): Promise<str
   const refs = references(payload);
   const videoIds = new Set<string>();
   const markVideo = (v: string) => { if (v) videoIds.add(v.split('/').pop()!); };
-  if ('components' in payload) for (const c of payload.components as any[]) { if (c.type === 'video' && c.source === 'upload') markVideo(c.src); if (c.type === 'popup' && c.videoSource === 'upload') markVideo(c.src); }
+  if ('components' in payload) for (const c of payload.components as any[]) { if (c.type === 'video' && c.source === 'upload') markVideo(c.src); if (c.type === 'popup' && c.videoSource === 'upload') markVideo(c.src); if (c.type === 'gallery') for (const it of c.images) if (it.kind === 'video' && it.source === 'upload') markVideo(it.src); }
   else if ((payload as Promotion).videoSource === 'upload') markVideo((payload as Promotion).video);
   if (refs.media.length) {
     const found = await db.media.findMany({ where: { id: { in: refs.media } } });

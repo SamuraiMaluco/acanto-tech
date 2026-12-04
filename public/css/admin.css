@@ -651,3 +651,37 @@ button.ve-fixed-edit:hover, button.ve-fixed-edit.on { border-color: var(--accent
 .serp small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .serp b { font-size: 17px; font-weight: 600; color: var(--text); }
 .serp span { color: var(--text-2); font-size: 14px; line-height: 1.45; }
+.ve-status.warn { display: block !important; color: #f0b429; white-space: normal; }
+/* Listas de itens multimídia (carrossel de fotos e vídeos, slides do topo) */
+.media-items { display: grid; gap: 8px; }
+.mi-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.mi-row.on { border-color: var(--accent); }
+.mi-row.is-hidden .mi-thumb, .mi-row.is-hidden .mi-body b { opacity: .45; }
+.mi-thumb { width: 72px; height: 54px; border-radius: 8px; overflow: hidden; background: var(--panel-2); display: grid; place-items: center; padding: 0; border: 0; color: var(--muted); }
+.mi-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mi-video { position: relative; width: 100%; height: 100%; display: grid; place-items: center; }
+.mi-video img { position: absolute; inset: 0; opacity: .6; } .mi-video .ico { position: relative; width: 22px; height: 22px; color: #fff; }
+.mi-empty .ico { width: 20px; height: 20px; }
+.mi-body { display: grid; gap: 2px; min-width: 0; text-align: left; } .mi-body b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.mi-body { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.mi-state { color: var(--muted); font-size: 12px; } .mi-state.warn { color: #f0b429; } .mi-state:empty { display: none; }
+.mi-more { grid-column: 1 / -1; } .mi-row .mi-more { grid-column: auto; }
+.mi-more > summary { cursor: pointer; font-size: 13px; color: var(--text-2); padding: 2px 0; }
+.mi-more[open] { display: grid; gap: 12px; padding-top: 8px; }
+.mi-add { display: flex; flex-wrap: wrap; gap: 8px; } .mi-add .btn .ico { width: 16px; height: 16px; }
+.kind-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kind-pick .link-btn { grid-column: 1 / -1; justify-self: start; }
+.slide-edit { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.ve-sub { font-size: 14px; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
+/* Menu de três pontos da lista de produtos */
+.row-menu { position: relative; z-index: 2; }
+.row-menu > summary { list-style: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; color: var(--text-2); }
+.row-menu > summary::-webkit-details-marker { display: none; }
+.row-menu > summary:hover, .row-menu[open] > summary { background: var(--panel-2); color: var(--text); }
+.row-menu > summary .ico { width: 20px; height: 20px; }
+.row-menu .menu { position: absolute; right: 0; top: calc(100% + 4px); min-width: 210px; display: grid; padding: 6px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
+.row-menu .menu button { text-align: left; padding: 9px 12px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.row-menu .menu button:hover, .row-menu .menu button:focus-visible { background: var(--panel-2); outline: none; }
+.row-menu .menu button.danger, .danger-text { color: var(--danger) !important; }
+.dep-list { display: grid; gap: 6px; margin: 12px 0; padding-left: 20px; color: var(--text-2); } .dep-list ul { margin: 4px 0 0; padding-left: 18px; }
+.btn:disabled, .btn[disabled] { opacity: .45; cursor: not-allowed; }

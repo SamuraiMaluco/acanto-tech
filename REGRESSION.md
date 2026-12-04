@@ -114,3 +114,11 @@ Inventário feito a partir do commit `4b56080` (estrutura inicial). Marque cada 
 | 80 | Links antigos (`/index.html`, `#p-…`) continuam funcionando; navegação por endereço real sem recarregar | Alterado | Auto (Playwright `tests/browser/seo.py`) |
 | 81 | “Visibilidade no Google” no cadastro: automático, personalização opcional, voltar ao automático | Novo | Auto (Playwright `tests/browser/seo_admin.py`, `tests/seo.test.mts`) |
 | 82 | Topo da página inicial sem salto ao carregar (texto e navegação rápida) | Corrigido | Auto (Playwright, medição de CLS) |
+| 83 | Vídeo do YouTube publicado aparece na loja (computador e celular); título opcional; Shorts, youtu.be, live, embed | Corrigido | Auto (Playwright `tests/browser/multimidia.py`, `tests/static.test.cjs`) |
+| 84 | Publicação bloqueada fica escrita na barra (“Não publicado. …”) e a prévia marca o que não vai para a loja | Corrigido | Auto (Playwright `tests/browser/multimidia.py`) |
+| 85 | Player externo só carrega no clique; miniatura; “Assistir no YouTube” quando a incorporação falha | Novo | Auto (Playwright) / Manual (vídeo privado ou com incorporação desativada, no Railway) |
+| 86 | Carrossel com fotos e vídeos: adicionar, duplicar, ocultar, reorganizar, avanço automático que pausa com vídeo | Novo | Auto (Playwright `tests/browser/multimidia.py`, `tests/lifecycle.test.mts`) |
+| 87 | Topo híbrido: produto, prateleira, promoção, categoria, marca, foto, vídeo, livre; aparência e agendamento | Novo | Auto (Playwright `tests/browser/multimidia.py`, `tests/lifecycle.test.mts`) |
+| 88 | Produto ocultar / tornar visível / arquivar / restaurar pelo menu de três pontos e em massa | Novo | Auto (`tests/lifecycle.test.mts`, Playwright) |
+| 89 | Exclusão definitiva só de arquivados, com dependências, confirmação digitada; 410 ou 308 para substituto | Novo | Auto (`tests/lifecycle.test.mts`, Playwright) |
+| 90 | Página inicial no celular sem rolagem lateral (navegação rápida) | Corrigido | Auto (Playwright) |

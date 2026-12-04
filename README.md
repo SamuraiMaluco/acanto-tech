@@ -71,3 +71,10 @@ A sessão de administrador do simulador é falsa: não usar em produção.
 - **Editor visual:** a pré-visualização era bloqueada pela CSP do painel (`frame-src` sem `'self'`). Agora o `admin.html` tem CSP própria que só permite emoldurar a própria origem; o painel continua sem poder ser emoldurado (`frame-ancestors 'none'`, `X-Frame-Options: DENY`).
 - **SEO dinâmico:** páginas `/produtos/<id>`, `/categorias/<id>`, `/marcas/<marca>`, `sitemap.xml` e `robots.txt`. A indexação só liga com `SITE_URL=https://<domínio comercial>`. Tudo em **[SEO.md](SEO.md)** (domínio, Search Console, preços no Google).
 - **Testes de navegador:** `tests/browser/gallery.py`, `editor.py`, `seo.py`, `seo_admin.py` (servidor de simulação, que agora aplica os mesmos cabeçalhos de segurança do `next.config.mjs`).
+
+## Autonomia e multimídia (branch `dev/autonomia-multimidia`)
+- **Produtos:** menu de três pontos na lista (editar, duplicar, ocultar/tornar visível, arquivar, restaurar, excluir) e filtros “Ocultos” e “Arquivados”. Arquivar é o caminho para quem parou de vender; excluir só funciona para arquivados sem dependências e exige digitar EXCLUIR. Migration `20261203120000_produtos_arquivados` só adiciona a coluna `Product.archivedAt` (vazia).
+- **Vídeos:** título opcional; links do YouTube (comum, youtu.be, Shorts, ao vivo, embed) e Vimeo validados por domínio; o player só carrega no clique; “Assistir no YouTube/Vimeo” para vídeos que não permitem incorporação. CSP: só `img-src https://i.ytimg.com` foi acrescentado (miniaturas).
+- **Carrossel de fotos e vídeos:** o componente “Galeria” virou “Carrossel de fotos e vídeos” (galerias antigas continuam iguais).
+- **Topo da loja:** Meu site › Carrossel do topo (Conteúdo, Aparência, Agendamento). Sem slides, o topo continua mostrando os produtos em destaque.
+- Teste de navegador: `tests/browser/multimidia.py` (reinicie o servidor de simulação antes, ele guarda estado em memória).

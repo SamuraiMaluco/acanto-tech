@@ -4,7 +4,7 @@
 import { z } from 'zod';
 import { db } from './db';
 import { decode, publicProduct, CATEGORY_TYPES } from './catalog';
-import { inWindow, navItemSchema, type Section } from './site-schema';
+import { inWindow, navItemSchema, heroSchema, HERO_DEFAULT, type Section } from './site-schema';
 import type { ActivePromo, PromoItem } from './pricing';
 import { finalPrice } from './pricing';
 
@@ -31,7 +31,8 @@ export const settingsSchema = z.object({
   payments: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,30}$/).refine(v => v !== 'custom' && v !== 'definir', 'Código reservado'), label: req(40) }).strict()).max(8).default([{ id: 'pix', label: 'Pix' }, { id: 'cartao', label: 'Cartão de crédito' }]),
   installments: z.object({ count: z.number().int().min(0).max(24).default(18), factor: z.number().min(1).max(3).default(1.187) }).strict().default({ count: 18, factor: 1.187 }),
   terms: z.array(z.object({ id: slug, label: req(60), text: text(240).default('') }).strict()).max(16).default(DEFAULT_TERMS),
-  quickNav: z.object({ enabled: z.boolean().default(true), items: z.array(navItemSchema).max(16).default([]) }).strict().default({ enabled: true, items: [] })
+  quickNav: z.object({ enabled: z.boolean().default(true), items: z.array(navItemSchema).max(16).default([]) }).strict().default({ enabled: true, items: [] }),
+  hero: heroSchema.default(HERO_DEFAULT)
 }).strict().superRefine((s, ctx) => {
   if (new Set(s.payments.map(p => p.id)).size !== s.payments.length) ctx.addIssue({ code: 'custom', message: 'Forma de pagamento repetida' });
   if (new Set(s.terms.map(t => t.id)).size !== s.terms.length) ctx.addIssue({ code: 'custom', message: 'Condição comercial repetida' });
@@ -51,8 +52,26 @@ export function pricesPublic(s: Settings, env: Record<string, string | undefined
   return s.prices === 'public' || (s.prices === 'env' && env.SHOW_PRICES === 'true');
 }
 /** Versão pública das configurações (sem parcelamento quando os preços são privados). */
-export function publicSettings(s: Settings, show: boolean) {
-  return { headline: s.headline, description: s.description, intro: s.intro, motion: s.motion, priceLabel: s.priceLabel, payments: s.payments, installments: show ? s.installments : { count: 0, factor: 1 }, terms: s.terms, quickNav: { enabled: s.quickNav.enabled, items: s.quickNav.items.filter(i => inWindow(i)) } };
+/** O que existe publicamente agora (para o topo não apontar para produto arquivado, promoção vencida etc.). */
+export type PublicRefs = { products: Set<string>; sections: Set<string>; promotions: Set<string>; cats: Set<string>; brands: Set<string> };
+const foldBrand = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+/** Slides do topo que podem aparecer agora: visíveis, dentro do agendamento e com o destino ainda público. */
+export function liveHeroSlides(hero: Settings['hero'], refs: PublicRefs | null, now = Date.now()) {
+  return hero.slides.filter(x => {
+    if (x.hidden || !inWindow(x, now)) return false;
+    if (!refs) return true;
+    if (x.kind === 'product') return refs.products.has(x.ref);
+    if (x.kind === 'shelf') return refs.sections.has(x.ref);
+    if (x.kind === 'promotion') return refs.promotions.has(x.ref);
+    if (x.kind === 'category') return refs.cats.has(x.ref);
+    if (x.kind === 'brand') return refs.brands.has(foldBrand(x.ref));
+    return true;
+  }).map(x => (x.button?.link.kind === 'product' && refs && !refs.products.has(x.button.link.id) ? { ...x, button: null } : x));
+}
+export function publicSettings(s: Settings, show: boolean, refs: PublicRefs | null = null, now = Date.now()) {
+  const hero = heroSchema.safeParse(s.hero).success ? s.hero : HERO_DEFAULT as Settings['hero'];
+  return { headline: s.headline, description: s.description, intro: s.intro, motion: s.motion, priceLabel: s.priceLabel, payments: s.payments, installments: show ? s.installments : { count: 0, factor: 1 }, terms: s.terms, quickNav: { enabled: s.quickNav.enabled, items: s.quickNav.items.filter(i => inWindow(i)) },
+    hero: { ...hero, slides: liveHeroSlides(hero, refs, now) } };
 }
 
 /* ---------------------------------------------------------------- prateleiras automáticas */
@@ -140,7 +159,7 @@ export function publicOffers(offers: Offer[], pricedIds: Set<string>) {
 export async function loadCommerce(now = Date.now()) {
   const { publicSections, activePromotions } = await import('./site');
   const [settings, categories, products, sections, promos] = await Promise.all([
-    loadSettings(), db.category.findMany(), db.product.findMany({ where: { published: true }, orderBy: [{ position: 'asc' }, { id: 'asc' }] }), publicSections(now), activePromotions(now)
+    loadSettings(), db.category.findMany(), db.product.findMany({ where: { published: true, archivedAt: null }, orderBy: [{ position: 'asc' }, { id: 'asc' }] }), publicSections(now), activePromotions(now)
   ]);
   const show = pricesPublic(settings);
   const cats = (categories as any[]).map(c => ({ id: c.id, name: c.name, type: (CATEGORY_TYPES as readonly string[]).includes(c.type) ? c.type : 'other', short: c.short, parentId: c.parentId ?? null, position: c.position ?? 0 }));

@@ -30,7 +30,7 @@
     quicknav: { label: 'Navegação rápida', group: 'Ação', hint: 'Atalhos horizontais para categorias, marcas, ofertas.', make: function () { return { title: '', items: [navItem('Ofertas', 'tag', { kind: 'explore', offers: true })], style: 'icons' }; } },
     featured: { label: 'Produto em destaque', group: 'Produtos', hint: 'Um produto com foto grande e texto.', make: function () { return { productId: '', title: '', text: '', side: 'left' }; } },
     image: { label: 'Fotografia', group: 'Mídia', hint: 'Uma foto com legenda e link opcionais.', make: function () { return { src: '', alt: '', ratio: 'auto', caption: '', link: null }; } },
-    gallery: { label: 'Galeria de fotos', group: 'Mídia', hint: 'Várias fotos em grade ou rolagem.', make: function () { return { images: [], layout: 'grid' }; } },
+    gallery: { label: 'Carrossel de fotos e vídeos', group: 'Mídia', hint: 'Fotos e vídeos juntos, um por vez, em faixa ou em grade.', make: function () { return { images: [], layout: 'carousel', perView: 'one', ratio: '16:9', autoplay: false, interval: 6 }; } },
     mosaic: { label: 'Mosaico', group: 'Mídia', hint: '3 a 5 fotos em composição.', make: function () { return { tiles: [] }; } },
     video: { label: 'Vídeo', group: 'Mídia', hint: 'Vídeo próprio, YouTube ou Vimeo.', make: function () { return { source: 'youtube', src: '', videoId: '', title: '', poster: '', autoplay: false }; } },
     banner: { label: 'Banner', group: 'Mídia', hint: 'Imagem larga com título e botão.', make: function () { return { image: '', title: '', text: '', button: null, tone: 'dark', height: 'md' }; } },
@@ -66,7 +66,7 @@
       case 'recent': return c.title || 'Vistos recentemente';
       case 'featured': return c.productId ? productName(c.productId) : 'Escolha o produto';
       case 'image': return c.alt || (c.src ? 'Foto escolhida' : 'Escolha a foto');
-      case 'gallery': return c.images.length + ' fotos';
+      case 'gallery': var nv = c.images.filter(function (x) { return x.kind === 'video'; }).length, nf = c.images.length - nv; return [nf ? nf + (nf === 1 ? ' foto' : ' fotos') : '', nv ? nv + (nv === 1 ? ' vídeo' : ' vídeos') : ''].filter(Boolean).join(' e ') || 'Vazio';
       case 'mosaic': return c.tiles.length + ' fotos';
       case 'button': return c.button.label || 'Botão sem texto';
       case 'divider': return c.style === 'line' ? 'Linha' : 'Espaço';
@@ -100,9 +100,9 @@
       case 'quicknav': if (!c.items.length || c.items.some(function (i) { return !i.label.trim(); })) m = 'dê um nome a cada atalho'; break;
       case 'featured': if (!c.productId) m = 'escolha o produto'; break;
       case 'image': if (!c.src) m = 'escolha a foto'; else if (!need(c.alt)) m = 'descreva a foto (texto alternativo)'; else if (!linkOk(c.link)) m = 'complete o destino do link'; break;
-      case 'gallery': if (c.images.length < 2) m = 'escolha pelo menos 2 fotos'; else if (c.images.some(function (i) { return !need(i.alt); })) m = 'descreva todas as fotos'; break;
+      case 'gallery': if (!c.images.length) m = 'adicione pelo menos uma foto ou um vídeo'; else { var bad = c.images.map(itemProblem).map(function (x, i) { return x ? 'item ' + (i + 1) + ': ' + x : ''; }).filter(Boolean)[0]; if (bad) m = bad; } break;
       case 'mosaic': if (c.tiles.length < 3) m = 'escolha de 3 a 5 fotos'; else if (c.tiles.some(function (i) { return !need(i.alt); })) m = 'descreva todas as fotos'; break;
-      case 'video': if (!need(c.title)) m = 'dê um título ao vídeo'; else if (c.source === 'upload' ? !c.src : !c.videoId) m = c.source === 'upload' ? 'envie o vídeo' : 'cole o link do vídeo'; break;
+      case 'video': if (c.source === 'upload' ? !c.src : !c.videoId) m = c.source === 'upload' ? 'envie o vídeo' : 'cole o link do vídeo'; break;
       case 'banner': if (!need(c.title)) m = 'escreva o título'; else if (!btnOk(c.button)) m = 'complete o botão (texto e destino)'; break;
       case 'button': if (!btnOk(c.button)) m = 'complete o texto e o destino do botão'; break;
       case 'countdown': if (!need(c.title) || !c.until) m = 'preencha título e data final'; break;
@@ -147,7 +147,7 @@
     function draw() {
       box.replaceChildren(o[k] ? (kind === 'video' ? h('video', { src: o[k], preload: 'metadata', muted: true }) : h('img', { src: o[k], alt: '' })) : h('span', { class: 'muted small', text: kind === 'video' ? 'Nenhum vídeo' : 'Nenhuma imagem' }),
         h('button', { type: 'button', class: 'btn ghost small', text: o[k] ? 'Trocar' : (kind === 'video' ? 'Escolher vídeo' : 'Escolher imagem'), onclick: async function () { var u = await A.pickMedia(false, kind); if (u[0]) { o[k] = u[0]; ch(); draw(); } } }),
-        o[k] ? h('button', { type: 'button', class: 'link-btn', text: 'Remover', onclick: function () { o[k] = ''; ch(); draw(); } }) : null);
+        o[k] ? h('button', { type: 'button', class: 'link-btn', text: 'Remover', onclick: function () { o[k] = ''; ch(); draw(); } }) : '');
     }
     draw();
     return h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: label }), box, hint ? h('small', { class: 'hint', text: hint }) : null]);
@@ -162,8 +162,8 @@
         var i = h('input', { placeholder: o[srcKey] === 'vimeo' ? 'https://vimeo.com/123456789' : 'https://youtu.be/…', value: o.videoId ? (o[srcKey] === 'vimeo' ? 'https://vimeo.com/' + o.videoId : 'https://youtu.be/' + o.videoId) : '' });
         var note = h('small', { class: 'hint' });
         i.addEventListener('input', function () {
-          var v = i.value.trim(), id = o[srcKey] === 'vimeo' ? ((v.match(/(?:vimeo\.com\/(?:video\/)?)?(\d{6,12})/) || [])[1] || '') : (A.ytId(v) || '');
-          o.videoId = id; note.textContent = v && !id ? 'Link não reconhecido.' : ''; ch();
+          var v = i.value.trim(), id = o[srcKey] === 'vimeo' ? (A.vimeoId(v) || '') : (A.ytId(v) || '');
+          o.videoId = id; note.textContent = v && !id ? (o[srcKey] === 'vimeo' ? 'Link não reconhecido. Use o endereço do vídeo no Vimeo (vimeo.com/123456789).' : 'Link não reconhecido. Use o endereço do vídeo no YouTube: comum, compartilhado (youtu.be), Shorts ou ao vivo.') : ''; ch();
         });
         wrap.append(fld('Link do vídeo', i), note);
       }
@@ -171,7 +171,7 @@
     draw(); return wrap;
   }
   function linkTargets(kind) {
-    if (kind === 'product') return data.products.map(function (p) { return [p.id, p.name + (p.published ? '' : ' (rascunho)')]; });
+    if (kind === 'product') return data.products.filter(function (p) { return !p.archivedAt; }).map(function (p) { return [p.id, p.name + (p.published ? '' : ' (oculto)')]; });
     if (kind === 'category') return data.categories.map(function (c) { return [c.id, c.name]; });
     if (kind === 'section') return data.sections.map(function (s) { return [s.id, s.draft.name]; });
     if (kind === 'promotion') return data.promotions.map(function (s) { return [s.id, s.draft.name]; });
@@ -219,7 +219,7 @@
         return h('li', {}, [h('span', { text: productName(id) }), i ? iconBtn('up', 'Subir ' + productName(id), function () { o[k].splice(i - 1, 0, o[k].splice(i, 1)[0]); ch(); draw(); }) : h('span', { class: 'icon-spacer' }), iconBtn('close', 'Tirar ' + productName(id), function () { o[k].splice(i, 1); ch(); draw(); })]);
       }));
       var t = A.slug(q.value); list.replaceChildren();
-      data.products.filter(function (p) { return o[k].indexOf(p.id) < 0 && (!t || A.slug(p.name).indexOf(t) > -1); }).slice(0, 60).forEach(function (p) {
+      data.products.filter(function (p) { return !p.archivedAt && o[k].indexOf(p.id) < 0 && (!t || A.slug(p.name).indexOf(t) > -1); }).slice(0, 60).forEach(function (p) {
         list.append(h('button', { type: 'button', class: 'pp-add' + (p.published ? '' : ' draft'), onclick: function () { if (o[k].length >= 40) return toast('Máximo de 40 produtos por bloco.', 'warn'); o[k].push(p.id); ch(); draw(); } }, [svg('plus'), h('span', { text: p.name }), h('small', { text: p.published ? A.money(p.priceCents) : 'rascunho: não aparece na loja' })]));
       });
       if (!data.products.length) list.append(h('p', { class: 'muted', text: 'Cadastre produtos primeiro.' }));
@@ -227,7 +227,7 @@
     q.addEventListener('input', draw); draw();
     return h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Produtos (na ordem em que aparecem)' }), chosen, q, list]);
   }
-  function fProduct(o, k, ch) { return fSelect(o, k, 'Produto', [['', 'Escolha…']].concat(data.products.map(function (p) { return [p.id, p.name + (p.published ? '' : ' (rascunho)')]; })), ch); }
+  function fProduct(o, k, ch) { return fSelect(o, k, 'Produto', [['', 'Escolha…']].concat(data.products.filter(function (p) { return !p.archivedAt || p.id === o[k]; }).map(function (p) { return [p.id, p.name + (p.archivedAt ? ' (arquivado)' : p.published ? '' : ' (oculto)')]; })), ch); }
   function fStrings(arr, label, addLabel, max, ch) {
     var box = h('div', { class: 'rows' });
     function draw() {
@@ -276,9 +276,55 @@
     draw(); return box;
   }
 
+  /* ---------- itens multimídia (galeria / carrossel): fotos e vídeos na mesma lista ---------- */
+  function newMediaItem(kind, src) { return { kind: kind, src: src || '', alt: '', source: kind === 'video' ? 'youtube' : 'upload', videoId: '', poster: '', title: '', text: '', button: null, fit: 'cover', hidden: false }; }
+  function itemProblem(it) {
+    if ((it.kind || 'image') === 'image') return !it.src ? 'escolha a foto' : !need(it.alt) ? 'descreva a foto' : '';
+    return it.source === 'upload' ? (it.src ? '' : 'envie o vídeo') : (it.videoId ? '' : 'cole o link do vídeo');
+  }
+  function fMediaItems(arr, max, ch) {
+    var box = h('div', { class: 'media-items' }), open = {};
+    function thumb(it) {
+      if ((it.kind || 'image') === 'image') return it.src ? h('img', { src: it.src, alt: '' }) : h('span', { class: 'mi-empty' }, [svg('plus')]);
+      var poster = it.poster || (it.source === 'youtube' && it.videoId ? 'https://i.ytimg.com/vi/' + it.videoId + '/default.jpg' : '');
+      return h('span', { class: 'mi-video' }, [poster ? h('img', { src: poster, alt: '' }) : null, svg('play')].filter(Boolean));
+    }
+    function draw() {
+      box.replaceChildren();
+      arr.forEach(function (it, i) {
+        it.kind = it.kind || 'image';
+        var isV = it.kind === 'video', label = (isV ? 'Vídeo ' : 'Foto ') + (i + 1), prob = itemProblem(it);
+        var det = h('details', { class: 'mi-more' }, [h('summary', { text: 'Editar ' + (isV ? 'vídeo' : 'foto') })]); if (open[i]) det.open = true;
+        det.addEventListener('toggle', function () { open[i] = det.open; });
+        if (isV) det.append(fVideoLink(it, 'source', 'videoId', 'Origem', [['youtube', 'YouTube'], ['vimeo', 'Vimeo'], ['upload', 'Vídeo próprio']], function () { ch(); draw(); }),
+          fMedia(it, 'poster', 'Capa (opcional)', 'image', ch, it.source === 'youtube' ? 'Sem capa, usamos a miniatura do YouTube.' : 'Aparece antes de o vídeo tocar.'));
+        else det.append(fMedia(it, 'src', 'Foto', 'image', function () { ch(); draw(); }), fText(it, 'alt', 'Descrição da foto', { max: 160, placeholder: 'Ex.: iPhone 15 preto, vista frontal', hint: 'Lida por leitores de tela e pelos buscadores.' }, function () { ch(); status(); }));
+        det.append(fText(it, 'title', 'Título (opcional)', { max: 120 }, ch), fText(it, 'text', 'Texto (opcional)', { max: 300, multiline: true, rows: 2 }, ch),
+          fButton(it, 'button', 'Botão (opcional)', ch, true), !isV ? fSegment(it, 'fit', 'Enquadramento', [['cover', 'Preencher'], ['contain', 'Foto inteira']], ch) : '');
+        var pill = h('small', { class: 'mi-state' + (prob ? ' warn' : '') });
+        function status() { prob = itemProblem(it); pill.className = 'mi-state' + (prob ? ' warn' : ''); pill.textContent = prob ? 'Falta: ' + prob : it.hidden ? 'Oculto' : ''; }
+        status();
+        var row = h('div', { class: 'mi-row' + (it.hidden ? ' is-hidden' : '') }, [h('div', { class: 'mi-thumb' }, [thumb(it)]),
+          h('div', { class: 'mi-body' }, [h('b', { text: it.title || label }), pill, det]),
+          h('div', { class: 'item-ctl' }, [
+            i ? iconBtn('up', 'Subir ' + label, function () { arr.splice(i - 1, 0, arr.splice(i, 1)[0]); ch(); draw(); }) : h('span', { class: 'icon-spacer' }),
+            i < arr.length - 1 ? iconBtn('down', 'Descer ' + label, function () { arr.splice(i + 1, 0, arr.splice(i, 1)[0]); ch(); draw(); }) : h('span', { class: 'icon-spacer' }),
+            arr.length < max ? iconBtn('copy', 'Duplicar ' + label, function () { arr.splice(i + 1, 0, JSON.parse(JSON.stringify(it))); ch(); draw(); }) : null,
+            iconBtn(it.hidden ? 'eyeOff' : 'eye', (it.hidden ? 'Mostrar ' : 'Ocultar ') + label, function () { it.hidden = !it.hidden; ch(); draw(); }),
+            iconBtn('close', 'Remover ' + label, function () { arr.splice(i, 1); ch(); draw(); })].filter(Boolean))]);
+        box.append(row);
+      });
+      if (!arr.length) box.append(h('p', { class: 'muted small', text: 'Adicione fotos e vídeos. Eles aparecem na ordem desta lista.' }));
+      if (arr.length < max) box.append(h('div', { class: 'mi-add' }, [
+        h('button', { type: 'button', class: 'btn ghost small', onclick: async function () { var u = await A.pickMedia(true, 'image'); u.slice(0, max - arr.length).forEach(function (src) { arr.push(newMediaItem('image', src)); open[arr.length - 1] = true; }); if (u.length) { ch(); draw(); } } }, [svg('plus'), 'Fotos']),
+        h('button', { type: 'button', class: 'btn ghost small', onclick: function () { arr.push(newMediaItem('video')); open[arr.length - 1] = true; ch(); draw(); } }, [svg('play'), 'Vídeo'])]));
+    }
+    draw(); return box;
+  }
+
   /* ---------- prateleira: seleção manual ou automática, exibição de preço e desconto coletivo ---------- */
   function publicList() {
-    return data.products.filter(function (p) { return p.published; }).map(function (p) { return { id: p.id, cat: p.cat, brand: p.brand || '', cond: p.cond || '', available: p.available, publishedAt: p.publishedAt ? new Date(p.publishedAt).toISOString() : null, priceCents: p.priceCents, options: p.options }; });
+    return data.products.filter(function (p) { return p.published && !p.archivedAt; }).map(function (p) { return { id: p.id, cat: p.cat, brand: p.brand || '', cond: p.cond || '', available: p.available, publishedAt: p.publishedAt ? new Date(p.publishedAt).toISOString() : null, priceCents: p.priceCents, options: p.options }; });
   }
   function resolved(c) { return window.AcantoPricing ? window.AcantoPricing.resolveShelf(c, publicList(), data.categories, Date.now()) : c.productIds.slice(); }
   function payOpts() { return ((data.settings && data.settings.payments) || []); }
@@ -433,6 +479,19 @@
     clock: 'M10 3.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM10 6.5V10l2.5 2', moto: 'M5 15a2.5 2.5 0 1 0 0-.01zM15 15a2.5 2.5 0 1 0 0-.01zM7.5 14.5h5l2-5h-4l-2 3M13 6.5h2.5l1 3' };
   function navSvg(name) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', 'ico'); var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', NAV_SVG[name] || NAV_SVG.grid); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '1.6'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); s.append(p); return s; }
 
+  function galleryForm(c, ch) {
+    var box = h('div', { class: 'stack' });
+    function draw() {
+      var lay = { v: c.layout === 'grid' ? 'grid' : c.perView === 'one' ? 'one' : 'many' };
+      box.replaceChildren(fSegment(lay, 'v', 'Formato', [['one', 'Um por vez'], ['many', 'Faixa lateral'], ['grid', 'Grade']], function () { c.layout = lay.v === 'grid' ? 'grid' : 'carousel'; c.perView = lay.v === 'one' ? 'one' : 'many'; ch(); draw(); }),
+        fMediaItems(c.images, 24, ch));
+      if (c.layout === 'carousel') box.append(h('details', { class: 'opt-more' }, [h('summary', { text: 'Apresentação' }),
+        fSelect(c, 'ratio', 'Proporção', [['16:9', 'Larga (16:9)'], ['4:3', 'Clássica (4:3)'], ['1:1', 'Quadrada'], ['4:5', 'Vertical (4:5)'], ['21:9', 'Panorâmica'], ['auto', 'Automática']], ch),
+        c.perView === 'one' ? fToggle(c, 'autoplay', 'Avançar sozinho', function () { ch(); draw(); }, 'Pausa quando a pessoa passa o mouse, toca um vídeo ou prefere menos movimento.') : '',
+        c.perView === 'one' && c.autoplay ? fSelect(c, 'interval', 'Tempo em cada item', [3, 4, 5, 6, 8, 10, 12, 15, 20].map(function (n) { return [String(n), n + ' segundos']; }), function () { c.interval = +c.interval || 6; ch(); }) : '']));
+    }
+    draw(); return box;
+  }
   function componentForm(c, ch) {
     var f = [];
     switch (c.type) {
@@ -480,9 +539,9 @@
       case 'recent': f.push(fText(c, 'title', 'Título', { max: 120 }, ch), h('p', { class: 'hint', text: 'Mostra os últimos produtos que o próprio cliente abriu, guardados só no aparelho dele. Para quem chega pela primeira vez, a prateleira não aparece.' })); break;
       case 'featured': f.push(fProduct(c, 'productId', ch), fText(c, 'title', 'Título (opcional; padrão: nome do produto)', { max: 160 }, ch), fText(c, 'text', 'Texto (opcional)', { max: 600, multiline: true }, ch), fSegment(c, 'side', 'Foto', [['left', 'À esquerda'], ['right', 'À direita']], ch)); break;
       case 'image': f.push(fMedia(c, 'src', 'Foto', 'image', ch), fText(c, 'alt', 'Descrição da foto', { max: 160, hint: 'Lida por leitores de tela. Ex.: "iPhone 17 Pro laranja visto de trás".' }, ch), fSegment(c, 'ratio', 'Proporção', [['auto', 'Original'], ['16:9', '16:9'], ['4:3', '4:3'], ['1:1', 'Quadrada'], ['3:4', 'Retrato'], ['21:9', 'Panorâmica']], ch), fText(c, 'caption', 'Legenda (opcional)', { max: 200 }, ch), fLink(c, 'link', 'Link da foto', ch, true)); break;
-      case 'gallery': f.push(fSegment(c, 'layout', 'Formato', [['grid', 'Grade'], ['carousel', 'Rolagem lateral']], ch), fPhotos(c.images, false, 24, ch)); break;
+      case 'gallery': f.push(galleryForm(c, ch)); break;
       case 'mosaic': f.push(h('p', { class: 'hint', text: 'A primeira foto ganha destaque. Use de 3 a 5 fotos.' }), fPhotos(c.tiles, true, 5, ch)); break;
-      case 'video': f.push(fText(c, 'title', 'Título do vídeo', { max: 120, hint: 'Lido por leitores de tela e mostrado no botão de reprodução.' }, ch), fVideoLink(c, 'source', 'videoId', 'Origem', [['youtube', 'YouTube'], ['vimeo', 'Vimeo'], ['upload', 'Vídeo próprio']], ch), fMedia(c, 'poster', 'Capa (opcional)', 'image', ch, 'Aparece antes de o vídeo tocar.'), fToggle(c, 'autoplay', 'Tocar sem som ao aparecer na tela', ch, 'Só para vídeo próprio. Respeita quem desativa animações no aparelho.')); break;
+      case 'video': f.push(fText(c, 'title', 'Título do vídeo (opcional)', { max: 120, hint: 'Aparece no botão de reprodução e é lido por leitores de tela.' }, ch), fVideoLink(c, 'source', 'videoId', 'Origem', [['youtube', 'YouTube'], ['vimeo', 'Vimeo'], ['upload', 'Vídeo próprio']], ch), fMedia(c, 'poster', 'Capa (opcional)', 'image', ch, 'Aparece antes de o vídeo tocar.'), fToggle(c, 'autoplay', 'Tocar sem som ao aparecer na tela', ch, 'Só para vídeo próprio. Respeita quem desativa animações no aparelho.')); break;
       case 'banner': f.push(fMedia(c, 'image', 'Imagem de fundo (opcional)', 'image', ch, 'Larga, de preferência 2400 × 1000 px.'), fText(c, 'title', 'Título', { max: 120 }, ch), fText(c, 'text', 'Texto (opcional)', { max: 300, multiline: true, rows: 2 }, ch), fSegment(c, 'tone', 'Tom', [['dark', 'Escuro'], ['light', 'Claro'], ['brand', 'Amarelo da marca']], ch), fSegment(c, 'height', 'Altura', [['sm', 'Baixa'], ['md', 'Média'], ['lg', 'Alta']], ch), fButton(c, 'button', 'Mostrar botão', ch, true)); break;
       case 'button': f.push(fButton(c, 'button', 'Botão', ch, false)); break;
       case 'countdown': f.push(fText(c, 'title', 'Título', { max: 120, placeholder: 'Ex.: A oferta termina em' }, ch), fDate(c, 'until', 'Termina em', ch, 'Horário do seu computador.', true), fText(c, 'doneText', 'Texto depois que terminar (opcional)', { max: 120, hint: 'Vazio: o temporizador some.' }, ch)); break;
@@ -720,7 +779,7 @@
       if (sel >= w.sections.length) sel = -1; openComp = -1; drawPanel(); refreshPreview(); scheduleSave(); syncButtons();
       toast(dir < 0 ? 'Alteração desfeita.' : 'Alteração refeita.');
     }
-    function scheduleSave() { if (dead) return; unsaved = true; clearTimeout(saveTimer); status.textContent = 'Alterações não salvas…'; saveTimer = setTimeout(saveNow, 1200); }
+    function scheduleSave() { if (dead) return; unsaved = true; clearTimeout(saveTimer); status.classList.remove('warn'); status.textContent = 'Alterações não salvas…'; saveTimer = setTimeout(saveNow, 1200); }
     async function saveNow() {
       if (dead) return; if (saving) { scheduleSave(); return; } saving = true; unsaved = false; status.textContent = 'Salvando rascunho…';
       try { await apiField('/api/admin/site/editor', { working: w }); if (dead) return; data.editor = { working: clone(w) }; data.siteChanged = true; status.textContent = 'Rascunho salvo. A loja ainda não mudou.'; }
@@ -741,7 +800,9 @@
       var n = pending(); publishBtn.disabled = n === 0; publishBtn.textContent = n ? 'Publicar alterações (' + n + ')' : 'Tudo publicado';
     }
     function previewList() { return w.sections.map(function (x) { return Object.assign({ id: x.id, __hidden: x.hidden }, x.payload); }); }
-    function refreshPreview() { pv.update({ sections: previewList(), promotions: livePromos('', null), settings: pageSettings(), edit: { selected: sel >= 0 && w.sections[sel] ? w.sections[sel].id : null, component: sel >= 0 && w.sections[sel] && openComp >= 0 && w.sections[sel].payload.components[openComp] ? w.sections[sel].payload.components[openComp].id : null } }); }
+    // Componentes incompletos aparecem marcados na prévia: a loja só recebe o que passa na publicação.
+    function issues() { var o = {}; w.sections.forEach(function (x) { x.payload.components.forEach(function (c) { var m = checkComponent(c); if (m) o[x.id + ':' + c.id] = m; }); }); return o; }
+    function refreshPreview() { pv.update({ sections: previewList(), promotions: livePromos('', null), settings: pageSettings(), edit: { issues: issues(), selected: sel >= 0 && w.sections[sel] ? w.sections[sel].id : null, component: sel >= 0 && w.sections[sel] && openComp >= 0 && w.sections[sel].payload.components[openComp] ? w.sections[sel].payload.components[openComp].id : null } }); }
 
     /* ----- ações vindas da página (clique na prévia) ----- */
     pv.onEdit(function (m) {
@@ -752,6 +813,7 @@
         select(i, ci);
       }
       else if (m.action === 'hero') { sel = -1; panelMode = 'hero'; drawPanel(); refreshPreview(); }
+      else if (m.action === 'carousel') { sel = -1; panelMode = 'carousel'; tab = 'conteudo'; drawPanel(); refreshPreview(); }
       else if (m.action === 'intro-done') { /* nada */ }
       else if (m.action === 'add') addSection(m.slot);
       else if (m.action === 'move' && i > -1) moveSection(i, m.dir);
@@ -794,6 +856,7 @@
       panel.replaceChildren(); tree.replaceChildren(); drawPage(tree);
       if (panelMode === 'add') return drawLibrary(true);
       if (panelMode === 'hero') return drawHero();
+      if (panelMode === 'carousel') return drawCarousel();
       if (panelMode === 'product' && w.sections[sel]) return drawProduct();
       if (panelMode === 'section' && w.sections[sel]) return drawSection();
       panelMode = 'page';
@@ -806,6 +869,7 @@
       var list = h('div', { class: 've-tree' });
       FIXED.forEach(function (label, i) {
         if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'hero' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'hero'; drawPanel(); refreshPreview(); pv.focus('inicio'); } }, [svg('pencil'), h('span', { text: label })]));
+        if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'carousel' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'carousel'; tab = 'conteudo'; drawPanel(); refreshPreview(); pv.focus('carousel'); } }, [svg('pencil'), h('span', { text: 'Carrossel do topo' })]));
         else if (label) list.append(h('div', { class: 've-fixed' }, [svg('lock'), h('span', { text: label })]));
         var slot = SLOTS[i]; if (!slot) return;
         var rows = w.sections.map(function (x, k) { return [x, k]; }).filter(function (p) { return p[0].payload.slot === slot[0]; });
@@ -893,9 +957,116 @@
         else qnBox.append(navItemsEditor(qn.items, saveQn));
       }
       drawQn();
+      var nSlides = ((st.hero || {}).slides || []).length;
+      var car = h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Carrossel do topo' }), h('p', { class: 'hint', text: nSlides ? nSlides + (nSlides === 1 ? ' slide seu' : ' slides seus') + ((st.hero || {}).autoFill === false ? '.' : ', depois os produtos em destaque.') : 'Mostra os produtos em destaque. Você pode misturar promoções, fotos, vídeos e categorias.' }),
+        h('button', { type: 'button', class: 'btn ghost small', onclick: function () { panelMode = 'carousel'; tab = 'conteudo'; drawPanel(); pv.focus('carousel'); } }, [svg('pencil'), 'Editar o carrossel'])]);
       panel.append(head, A.field('Título', title, 'Aparece depois de “Acanto Tech.”, em destaque.'), A.field('Descrição curta', desc, 'Uma ou duas frases. No celular, mostra até duas linhas.'),
         h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Abertura' }), intro.el, play]), h('section', { class: 'wiz-sec' }, [motion, h('p', { class: 'hint', text: 'Só fotos e imagens se movem ao rolar. Textos, preços e botões ficam parados. Quem pede menos movimento no aparelho não vê animação.' })]),
-        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Navegação rápida' }), qnBox]));
+        car, h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Navegação rápida' }), qnBox]));
+    }
+    /* ----- carrossel do topo: slides de produto, prateleira, promoção, categoria, marca, foto, vídeo e livre ----- */
+    var HERO_KIND = { product: ['Produto', 'Um produto do catálogo, com foto, preço público e disponibilidade atuais.'], shelf: ['Prateleira', 'Leva o cliente a uma seleção de produtos da página.'],
+      promotion: ['Promoção', 'Uma promoção ativa; some sozinha quando terminar.'], category: ['Categoria', 'Destaca uma categoria com os produtos dela.'], brand: ['Marca', 'Destaca uma marca do catálogo.'],
+      image: ['Foto ou banner', 'Uma imagem sua, com ou sem texto por cima.'], video: ['Vídeo', 'Vídeo próprio, do YouTube ou do Vimeo. Só carrega quando o cliente toca.'], custom: ['Livre', 'Título, texto, foto e botão do seu jeito.'] };
+    var heroSel = -1, heroAdding = false;
+    function heroCfgEd() { var hh = clone(pageSettings().hero || {}); hh.slides = hh.slides || []; if (hh.autoFill === undefined) hh.autoFill = true; if (hh.autoplay === undefined) hh.autoplay = true; hh.interval = hh.interval || 6; hh.height = hh.height || 'normal'; if (hh.dots === undefined) hh.dots = true; return hh; }
+    function brandsList() { return data.products.filter(function (p) { return p.published && !p.archivedAt; }).map(function (p) { return p.brand; }).filter(function (b, i, a) { return b && a.indexOf(b) === i; }).sort(); }
+    function shelvesList() { return w.sections.filter(function (x) { return x.payload.components.some(function (c) { return c.type === 'products'; }); }).map(function (x) { var c = x.payload.components.filter(function (k) { return k.type === 'products'; })[0]; return [x.id, (c.title || x.payload.name) + (liveById[x.id] && liveById[x.id].live ? '' : ' (ainda não publicada)')]; }); }
+    function slideProblem(x) {
+      if (x.startsAt && x.endsAt && x.startsAt >= x.endsAt) return 'o término precisa ser depois do início';
+      if (['product', 'shelf', 'promotion', 'category', 'brand'].indexOf(x.kind) >= 0 && !x.ref) return 'escolha o que o slide mostra';
+      if (x.kind === 'product' && !data.products.some(function (p) { return p.id === x.ref && !p.archivedAt; })) return 'o produto não está mais no catálogo';
+      if (x.kind === 'image' && !x.image) return 'escolha a foto';
+      if ((x.image || x.imageMobile) && !need(x.alt) && !(x.showText !== false && need(x.title))) return 'descreva a foto';
+      if (x.kind === 'video') { var v = x.video || {}; if (v.source === 'upload' ? !v.src : !v.videoId) return v.source === 'upload' ? 'envie o vídeo' : 'cole o link do vídeo'; }
+      if (x.kind === 'custom' && !need(x.title) && !x.image) return 'escreva um título ou escolha uma foto';
+      return '';
+    }
+    function heroProblem() { var hh = pageSettings().hero; if (!hh || !hh.slides) return ''; for (var i = 0; i < hh.slides.length; i++) { var m = slideProblem(hh.slides[i]); if (m) { heroSel = i; return 'slide ' + (i + 1) + ': ' + m; } } return ''; }
+    function slideTitle(x) {
+      var name = x.kind === 'product' ? productName(x.ref) : x.kind === 'category' ? ((data.categories.filter(function (c) { return c.id === x.ref; })[0] || {}).name || '') : x.kind === 'promotion' ? ((data.promotions.filter(function (r) { return r.id === x.ref; })[0] || { draft: {} }).draft.name || '') : x.kind === 'brand' ? x.ref : x.kind === 'shelf' ? ((shelvesList().filter(function (r) { return r[0] === x.ref; })[0] || [])[1] || '') : '';
+      return x.title || name || HERO_KIND[x.kind][0];
+    }
+    function drawCarousel() {
+      var hh = heroCfgEd(), save = function () { setPage('hero', clone(hh)); }, redraw = function () { save(); drawPanel(); };
+      var head = h('div', { class: 've-head' }, [h('button', { type: 'button', class: 'back-link', onclick: function () { panelMode = 'hero'; drawPanel(); } }, [svg('left'), 'Topo da loja']), h('h2', { text: 'Carrossel do topo' }),
+        h('p', { class: 'muted', text: 'Misture produtos, promoções, fotos e vídeos. Sem slides, ele mostra os produtos em destaque, como hoje.' })]);
+      var tabs = h('div', { class: 've-tabs', role: 'tablist' }, [['conteudo', 'Conteúdo'], ['aparencia', 'Aparência'], ['agendamento', 'Agendamento']].map(function (t) {
+        return h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === t[0]), text: t[1], onclick: function () { tab = t[0]; drawPanel(); } });
+      }));
+      var body = h('div', { class: 've-body' });
+      panel.append(head, tabs, body);
+      if (heroSel >= hh.slides.length) heroSel = -1;
+      var x = heroSel >= 0 ? hh.slides[heroSel] : null;
+      if (tab === 'aparencia') {
+        var hm = { v: hh.height };
+        body.append(fSegment(hm, 'v', 'Altura', [['compact', 'Compacta'], ['normal', 'Normal'], ['tall', 'Alta']], function () { hh.height = hm.v; save(); }),
+          fToggle(hh, 'autoplay', 'Avançar sozinho', redraw, 'Pausa com o mouse em cima, quando um vídeo toca e para quem prefere menos movimento.'),
+          hh.autoplay ? fSelect(hh, 'interval', 'Tempo em cada slide', [4, 5, 6, 7, 8, 10, 12, 15].map(function (n) { return [String(n), n + ' segundos']; }), function () { hh.interval = +hh.interval || 6; save(); }) : '',
+          fToggle(hh, 'dots', 'Mostrar indicadores de posição', save, 'Sem indicadores, aparecem setas para trocar de slide.'));
+        if (x) {
+          body.append(h('h3', { class: 've-sub', text: 'Slide ' + (heroSel + 1) + ': ' + slideTitle(x) }));
+          if (x.kind !== 'video') body.append(fMedia(x, 'image', x.kind === 'image' ? 'Foto' : 'Foto no lugar da imagem automática (opcional)', 'image', redraw),
+            x.image ? fMedia(x, 'imageMobile', 'Foto para celular (opcional)', 'image', save, 'Use quando a foto larga perde informação no celular. Sem ela, a mesma foto se adapta.') : '');
+          if (x.kind === 'image' || x.kind === 'custom') body.append(fToggle(x, 'showText', 'Mostrar título, texto e botão sobre a foto', redraw));
+          body.append(fSegment(x, 'align', 'Alinhamento do texto', [['start', 'À esquerda'], ['center', 'Centralizado']], save));
+          if (x.image && (x.kind === 'image' || x.kind === 'custom')) body.append(fSegment(x, 'overlay', 'Véu para leitura', [['none', 'Nenhum'], ['soft', 'Suave'], ['strong', 'Forte']], save));
+          if (x.image) body.append(fSegment(x, 'fit', 'Enquadramento', [['cover', 'Preencher'], ['contain', 'Foto inteira (sem cortes)']], save, ), h('p', { class: 'hint', text: '“Foto inteira” evita cortar preço ou texto que já vem desenhado no banner.' }));
+        } else body.append(h('p', { class: 'hint', text: 'Escolha um slide na aba Conteúdo para ajustar a aparência dele.' }));
+        return;
+      }
+      if (tab === 'agendamento') {
+        if (!hh.slides.length) { body.append(h('p', { class: 'hint', text: 'Adicione slides na aba Conteúdo. Cada um pode ter início e fim.' })); return; }
+        hh.slides.forEach(function (y, i) { body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: (i + 1) + '. ' + slideTitle(y) }), h('div', { class: 'grid2' }, [fDate(y, 'startsAt', 'Começa em', save, 'Vazio = já'), fDate(y, 'endsAt', 'Termina em', save, 'Vazio = sem fim')])])); });
+        body.append(h('p', { class: 'hint', text: 'Promoções já seguem o próprio período: o slide some quando a promoção termina.' }));
+        return;
+      }
+      // Conteúdo
+      body.append(fToggle(hh, 'autoFill', 'Completar com os produtos em destaque', redraw, 'Depois dos seus slides, entram os produtos marcados como destaque (sem repetir).'));
+      var list = h('div', { class: 'media-items' });
+      hh.slides.forEach(function (y, i) {
+        var prob = slideProblem(y), on = i === heroSel;
+        var thumb = y.image ? h('img', { src: y.image, alt: '' }) : y.kind === 'video' && y.video && y.video.source === 'youtube' && y.video.videoId ? h('img', { src: 'https://i.ytimg.com/vi/' + y.video.videoId + '/default.jpg', alt: '' }) : h('span', { class: 'mi-empty' }, [svg(y.kind === 'video' ? 'play' : y.kind === 'product' ? 'tag' : 'eye')]);
+        list.append(h('div', { class: 'mi-row' + (y.hidden ? ' is-hidden' : '') + (on ? ' on' : '') }, [h('button', { type: 'button', class: 'mi-thumb mi-pick', 'aria-label': 'Editar slide ' + (i + 1), onclick: function () { heroSel = on ? -1 : i; drawPanel(); } }, [thumb]),
+          h('button', { type: 'button', class: 'mi-body mi-pick', onclick: function () { heroSel = on ? -1 : i; drawPanel(); } }, [h('b', { text: slideTitle(y) }), h('small', { class: 'mi-state' + (prob ? ' warn' : ''), text: prob ? 'Falta: ' + prob : HERO_KIND[y.kind][0] + (y.hidden ? ' · oculto' : y.startsAt || y.endsAt ? ' · agendado' : '') })]),
+          h('div', { class: 'item-ctl' }, [
+            i ? iconBtn('up', 'Subir slide ' + (i + 1), function () { hh.slides.splice(i - 1, 0, hh.slides.splice(i, 1)[0]); if (heroSel === i) heroSel--; redraw(); }) : h('span', { class: 'icon-spacer' }),
+            i < hh.slides.length - 1 ? iconBtn('down', 'Descer slide ' + (i + 1), function () { hh.slides.splice(i + 1, 0, hh.slides.splice(i, 1)[0]); if (heroSel === i) heroSel++; redraw(); }) : h('span', { class: 'icon-spacer' }),
+            hh.slides.length < 12 ? iconBtn('copy', 'Duplicar slide ' + (i + 1), function () { var c = clone(y); c.id = uid(); hh.slides.splice(i + 1, 0, c); heroSel = i + 1; redraw(); }) : null,
+            iconBtn(y.hidden ? 'eyeOff' : 'eye', (y.hidden ? 'Mostrar' : 'Ocultar') + ' slide ' + (i + 1), function () { y.hidden = !y.hidden; redraw(); }),
+            iconBtn('close', 'Remover slide ' + (i + 1), function () { hh.slides.splice(i, 1); heroSel = -1; redraw(); })].filter(Boolean))]));
+        if (on) list.append(slideEditor(y, save, redraw));
+      });
+      if (!hh.slides.length) list.append(h('p', { class: 'muted small', text: hh.autoFill ? 'Nenhum slide seu ainda: o carrossel mostra os produtos em destaque.' : 'Sem slides e sem os destaques, o carrossel não aparece.' }));
+      body.append(list);
+      if (hh.slides.length < 12) {
+        if (!heroAdding) body.append(h('button', { type: 'button', class: 'btn ghost small', onclick: function () { heroAdding = true; drawPanel(); } }, [svg('plus'), 'Adicionar slide']));
+        else body.append(h('div', { class: 'kind-pick' }, Object.keys(HERO_KIND).map(function (k) {
+          return h('button', { type: 'button', class: 'lib-card', onclick: function () {
+            var y = { id: uid(), kind: k, ref: '', title: '', text: '', image: '', imageMobile: '', alt: '', video: k === 'video' ? { source: 'youtube', src: '', videoId: '', poster: '' } : null, button: null, showText: true, align: 'start', overlay: 'soft', fit: k === 'image' ? 'cover' : 'contain', hidden: false, startsAt: null, endsAt: null };
+            if (k === 'product') y.ref = (data.products.filter(function (p) { return p.published && !p.archivedAt; })[0] || {}).id || '';
+            hh.slides.push(y); heroSel = hh.slides.length - 1; heroAdding = false; tab = 'conteudo'; redraw();
+          } }, [h('b', { text: HERO_KIND[k][0] }), h('small', { text: HERO_KIND[k][1] })]);
+        }).concat([h('button', { type: 'button', class: 'link-btn', text: 'Cancelar', onclick: function () { heroAdding = false; drawPanel(); } })])));
+      }
+    }
+    function slideEditor(x, save, redraw) {
+      var box = h('div', { class: 'slide-edit stack' });
+      var pub = data.products.filter(function (p) { return !p.archivedAt; });
+      if (x.kind === 'product') box.append(fSelect(x, 'ref', 'Produto', [['', 'Escolha…']].concat(pub.map(function (p) { return [p.id, p.name + (p.published ? '' : ' (oculto, não aparece)')]; })), redraw, 'Foto, preço público, oferta e disponibilidade vêm do cadastro e ficam sempre atualizados.'));
+      if (x.kind === 'shelf') box.append(fSelect(x, 'ref', 'Prateleira', [['', 'Escolha…']].concat(shelvesList()), redraw));
+      if (x.kind === 'promotion') box.append(fSelect(x, 'ref', 'Promoção', [['', 'Escolha…']].concat(data.promotions.map(function (r) { return [r.id, r.draft.name]; })), redraw, 'O slide aparece só enquanto a promoção estiver valendo.'));
+      if (x.kind === 'category') box.append(fSelect(x, 'ref', 'Categoria', [['', 'Escolha…']].concat(data.categories.map(function (c) { return [c.id, c.name]; })), redraw));
+      if (x.kind === 'brand') box.append(fSelect(x, 'ref', 'Marca', [['', 'Escolha…']].concat(brandsList().map(function (b) { return [b, b]; })), redraw));
+      if (x.kind === 'image') box.append(fMedia(x, 'image', 'Foto', 'image', redraw, 'Uma imagem larga funciona melhor (por exemplo, 2400 × 1000 px).'));
+      if (x.kind === 'video') { x.video = x.video || { source: 'youtube', src: '', videoId: '', poster: '' }; box.append(fVideoLink(x.video, 'source', 'videoId', 'Vídeo', [['youtube', 'YouTube'], ['vimeo', 'Vimeo'], ['upload', 'Vídeo próprio']], redraw), fMedia(x.video, 'poster', 'Capa (opcional)', 'image', save, x.video.source === 'youtube' ? 'Sem capa, usamos a miniatura do YouTube.' : 'Aparece antes de o vídeo tocar.')); }
+      if ((x.image || x.imageMobile) && x.kind !== 'video') box.append(fText(x, 'alt', 'Descrição da foto', { max: 160, hint: 'Lida por leitores de tela. Diga o que aparece na imagem.' }, save));
+      var auto = ['product', 'shelf', 'promotion', 'category', 'brand'].indexOf(x.kind) >= 0;
+      var more = h('details', { class: 'opt-more' + (auto ? '' : ' plain') }, [h('summary', { text: auto ? 'Personalizar textos e botão (opcional)' : 'Textos e botão' })]); if (!auto) more.open = true;
+      more.append(fText(x, 'title', auto ? 'Título (vazio = o do cadastro)' : 'Título', { max: 120 }, save), fText(x, 'text', auto ? 'Texto (vazio = automático)' : 'Texto (opcional)', { max: 240, multiline: true, rows: 2 }, save),
+        fButton(x, 'button', auto ? 'Botão (vazio = o padrão do slide)' : 'Botão (opcional)', save, true));
+      if (x.showText !== false || auto) box.append(more);
+      return box;
     }
     /* ----- produto clicado numa prateleira: ações rápidas, com o alcance de cada uma ----- */
     function drawProduct() {
@@ -1014,10 +1185,13 @@
       dead = true; clearTimeout(saveTimer); while (saving) await new Promise(function (r) { setTimeout(r, 100); });
       try { await apiField('/api/admin/site/editor', { working: null }); await A.loadAll(); toast('Alterações descartadas.'); A.route(); } catch (e) { dead = false; toast(e.message, 'error'); }
     }
+    // A barra de status fica dizendo que nada foi publicado (o aviso flutuante some; esta linha não).
+    function blocked(msg) { status.textContent = 'Não publicado. ' + msg; status.classList.add('warn'); }
     async function publish() {
       for (var i = 0; i < w.sections.length; i++) { var s = w.sections[i].payload;
         if (!s.name.trim()) { select(i, -1); return toast('Dê um nome a este espaço antes de publicar (só você vê o nome).', 'warn'); }
-        for (var k = 0; k < s.components.length; k++) { var e = checkComponent(s.components[k]); if (e) { select(i, k); pv.focus('sec-' + w.sections[i].id); return toast('“' + s.name + '”: ' + e + '.', 'warn'); } } }
+        for (var k = 0; k < s.components.length; k++) { var e = checkComponent(s.components[k]); if (e) { select(i, k); pv.focus('sec-' + w.sections[i].id); blocked('“' + s.name + '”: ' + e + '.'); return toast('“' + s.name + '”: ' + e + '.', 'warn'); } } }
+      var hp = heroProblem(); if (hp) { panelMode = 'hero'; drawPanel(); blocked('Topo da loja: ' + hp + '.'); return toast('Topo da loja: ' + hp + '.', 'warn'); }
       clearTimeout(saveTimer); var wasUnsaved = unsaved; dead = true;
       await A.run(publishBtn, 'Publicando…', async function () {
         try {
@@ -1025,7 +1199,7 @@
           var r = await apiField('/api/admin/site/publish', { working: w });
           await A.loadAll(); toast('Site publicado. ' + (r.published ? r.published + (r.published === 1 ? ' espaço atualizado' : ' espaços atualizados') : 'Ordem atualizada') + (r.removed ? ', ' + r.removed + ' removido(s).' : '.'), null, { label: 'Ver na loja', run: function () { window.open('/', '_blank', 'noopener'); } });
           A.route();
-        } catch (e) { dead = false; if (wasUnsaved) scheduleSave(); if (e.section === -1) { panelMode = 'hero'; drawPanel(); } else if (typeof e.section === 'number') select(e.section, typeof e.component === 'number' ? e.component : -1); throw e; }
+        } catch (e) { dead = false; blocked(e.message || 'não foi possível publicar.'); if (wasUnsaved) scheduleSave(); if (e.section === -1) { panelMode = 'hero'; drawPanel(); } else if (typeof e.section === 'number') select(e.section, typeof e.component === 'number' ? e.component : -1); throw e; }
       }).catch(function () {});
     }
 

@@ -110,17 +110,21 @@
     var cat = 'todas', chips = h('div', { class: 'chips-row', role: 'group', 'aria-label': 'Filtro' });
     var list = h('div', { class: 'list' }), picked = {}, bar = h('div', { class: 'bulk-bar', role: 'region', 'aria-label': 'Ações em vários produtos', hidden: true });
     function drawChips() {
-      chips.replaceChildren.apply(chips, [['todas', 'Todas']].concat(data.categories.map(function (c) { return [c.id, c.name]; })).concat([['rascunhos', 'Rascunhos'], ['ofertas', 'Com desconto']]).map(function (c) {
+      chips.replaceChildren.apply(chips, [['todas', 'Todas']].concat(data.categories.map(function (c) { return [c.id, c.name]; })).concat([['rascunhos', 'Rascunhos'], ['ocultos', 'Ocultos'], ['ofertas', 'Com desconto'], ['arquivados', 'Arquivados' + (archivedCount() ? ' (' + archivedCount() + ')' : '')]]).map(function (c) {
         return h('button', { type: 'button', class: 'chip-a' + (cat === c[0] ? ' on' : ''), 'aria-pressed': String(cat === c[0]), text: c[1], onclick: function () { cat = c[0]; drawChips(); draw(); } });
       }));
     }
     if (filter === 'rascunhos') cat = 'rascunhos';
+    if (filter === 'arquivados') cat = 'arquivados';
+    function archivedCount() { return data.products.filter(function (p) { return p.archivedAt; }).length; }
+    // Estados: na loja / rascunho (nunca publicado) / oculto (já esteve na loja) / arquivado (fora da lista principal).
+    function stateOf(p) { return p.archivedAt ? 'archived' : p.published ? 'live' : p.publishedAt ? 'hidden' : 'draft'; }
     if (filter === 'ofertas' || filter === 'descontos') cat = 'ofertas';
     var bulkHint = filter === 'descontos';
     function hasDisc(p) { return !!(p.extra && p.extra.discount && p.extra.discount.enabled); }
     function visible() {
       var t = A.slug(q.value);
-      return data.products.filter(function (p) { return (!t || A.slug([p.name, p.brand, p.sku].join(' ')).indexOf(t) > -1) && (cat === 'todas' || (cat === 'rascunhos' ? !p.published : cat === 'ofertas' ? hasDisc(p) : p.cat === cat || (data.categories.filter(function (c) { return c.id === p.cat; })[0] || {}).parentId === cat)); });
+      return data.products.filter(function (p) { return (!t || A.slug([p.name, p.brand, p.sku].join(' ')).indexOf(t) > -1) && (cat === 'arquivados' ? !!p.archivedAt : !p.archivedAt && (cat === 'todas' || (cat === 'rascunhos' ? stateOf(p) === 'draft' : cat === 'ocultos' ? stateOf(p) === 'hidden' : cat === 'ofertas' ? hasDisc(p) : p.cat === cat || (data.categories.filter(function (c) { return c.id === p.cat; })[0] || {}).parentId === cat))); });
     }
     function ids() { return Object.keys(picked).filter(function (k) { return picked[k]; }); }
     function draw() {
@@ -134,16 +138,74 @@
         return h('div', { class: 'list-row prod-row' + (picked[p.id] ? ' picked' : '') }, [cb, h('a', { class: 'row-link', href: '#/produtos/' + p.id, 'aria-label': 'Editar ' + p.name }), h('span', { class: 'lthumb' }, [A.thumbOf(p)]),
           h('span', { class: 'lmain' }, [h('b', { text: p.name }), h('small', { text: [p.brand, p.cond, p.sku].filter(Boolean).join(' · ') || ' ' })]),
           h('span', { class: 'lprice' }, [h('span', { text: p.priceCents ? A.money(p.priceCents) : 'Sem preço' }), d ? h('small', { class: 'disc-tag', text: (d.mode === 'percent' ? '−' + d.value + '%' : 'desconto') }) : null, p.priceVisibility === 'consult' ? h('small', { class: 'muted', text: 'consultar' }) : null]),
-          h('span', { class: 'lstatus' }, [p.published ? A.pill('Na loja', 'live') : A.pill('Rascunho', 'draft'), !p.available ? A.pill('Indisponível', 'ended') : null]),
-          h('a', { class: 'btn ghost small', href: '#/produtos/novo?copia=' + p.id, text: 'Duplicar', title: 'Criar um produto novo a partir deste' })]);
+          h('span', { class: 'lstatus' }, [{ live: A.pill('Na loja', 'live'), draft: A.pill('Rascunho', 'draft'), hidden: A.pill('Oculto', 'draft'), archived: A.pill('Arquivado', 'ended') }[stateOf(p)], !p.available && !p.archivedAt ? A.pill('Indisponível', 'ended') : null]),
+          rowMenu(p)]);
       })) : [h('div', { class: 'empty-list' }, data.products.length ? [h('b', { text: 'Nenhum produto com esse filtro.' })] : [h('b', { text: 'Sua loja ainda não tem produtos. ' }), h('a', { href: '#/produtos/novo', text: 'Cadastre o primeiro' })])]);
       drawBar();
     }
+    /* Menu discreto por produto: as ações mudam com o estado. Arquivar é o caminho para quem parou de vender. */
+    function rowMenu(p) {
+      var st = stateOf(p), menu = h('div', { class: 'menu', role: 'menu' });
+      var det = h('details', { class: 'row-menu' }, [h('summary', { 'aria-label': 'Mais ações para ' + p.name, title: 'Mais ações' }, [svg('more')]), menu]);
+      function item(label, fn, cls) { return h('button', { type: 'button', role: 'menuitem', class: cls || '', text: label, onclick: function () { det.open = false; fn(); } }); }
+      if (st !== 'archived') menu.append(item('Editar', function () { location.hash = '#/produtos/' + p.id; }), item('Duplicar', function () { location.hash = '#/produtos/novo?copia=' + p.id; }),
+        st === 'live' ? item('Ocultar da loja', function () { lifecycle([p.id], 'hide'); }) : item(st === 'draft' ? 'Publicar na loja' : 'Tornar visível', function () { lifecycle([p.id], 'show'); }),
+        item('Arquivar', function () { lifecycle([p.id], 'archive'); }));
+      else menu.append(item('Editar', function () { location.hash = '#/produtos/' + p.id; }), item('Restaurar', function () { lifecycle([p.id], 'restore'); }), item('Excluir definitivamente…', function () { deleteFlow([p.id]); }, 'danger'));
+      det.addEventListener('toggle', function () { if (det.open) document.querySelectorAll('details.row-menu[open]').forEach(function (x) { if (x !== det) x.open = false; }); });
+      return det;
+    }
+    var LIFE = {
+      hide: ['Ocultar', 'Some da loja, da busca, das prateleiras e do Google. Fotos, preços, variantes e condições ficam guardados; dá para mostrar de novo quando quiser.', ' ocultado(s).'],
+      show: ['Mostrar na loja', 'Volta para a loja com o cadastro como está agora.', ' na loja de novo.'],
+      archive: ['Arquivar', 'Para produtos que você não vende mais. Saem da loja, das prateleiras, das ofertas e desta lista (ficam no filtro “Arquivados”). Nada é apagado: dá para restaurar depois.', ' arquivado(s).'],
+      restore: ['Restaurar', 'O produto volta para a lista principal como “Oculto”. Revise preço e fotos e torne visível quando quiser. Descontos vencidos continuam vencidos.', ' restaurado(s). Estão ocultos até você mostrar na loja.']
+    };
+    async function lifecycle(list, action) {
+      var L = LIFE[action], n = list.length;
+      if (!await A.confirmDialog(L[0] + ' ' + (n === 1 ? (data.products.filter(function (x) { return x.id === list[0]; })[0] || {}).name : n + ' produtos') + '?', L[1], L[0])) return;
+      try { var r = await api('/api/admin/products/lifecycle', { ids: list, action: action }); await A.loadAll(); picked = {}; toast(r.count + (r.count === 1 ? ' produto' : ' produtos') + L[2]); drawChips(); draw(); }
+      catch (e) { toast(e.message, 'error'); }
+    }
+    /* Exclusão definitiva: só de arquivados, com as dependências à vista e confirmação digitada. */
+    async function deleteFlow(list) {
+      var n = list.length, deps;
+      try { deps = (await api('/api/admin/products/dependencies', { ids: list })).dependencies; } catch (e) { return toast(e.message, 'error'); }
+      var name = function (id) { return (data.products.filter(function (x) { return x.id === id; })[0] || {}).name || id; };
+      var blocking = list.filter(function (id) { return deps[id].some(function (x) { return x.blocking; }); });
+      var d = h('dialog', { class: 'acanto-dialog wide', 'aria-labelledby': 'del-t' }), close = function () { d.close(); };
+      d.append(h('h2', { id: 'del-t', text: 'Excluir definitivamente ' + (n === 1 ? name(list[0]) : n + ' produtos') + '?' }));
+      if (blocking.length) {
+        d.append(h('p', { text: (blocking.length === 1 ? 'Este produto ainda aparece' : 'Estes produtos ainda aparecem') + ' em outros lugares. Tire-os de lá antes, ou mantenha arquivados (já estão fora da loja).' }),
+          h('ul', { class: 'dep-list' }, blocking.map(function (id) { return h('li', {}, [h('b', { text: name(id) }), h('ul', {}, deps[id].filter(function (x) { return x.blocking; }).map(function (x) { return h('li', { text: x.where + ': ' + x.what }); }))]); })),
+          h('p', { class: 'cta' }, [h('button', { type: 'button', class: 'btn', text: 'Manter arquivado', onclick: close })]));
+        main.append(d); d.showModal(); d.addEventListener('close', function () { d.remove(); }); return;
+      }
+      var notes = []; list.forEach(function (id) { deps[id].forEach(function (x) { notes.push(name(id) + ': ' + x.what + '.'); }); });
+      var conf = h('input', { autocomplete: 'off', 'aria-describedby': 'del-h', placeholder: 'EXCLUIR' });
+      var to = h('select', { 'aria-label': 'Substituto' }, [h('option', { value: '', text: 'Nenhum: a página antiga informa que o produto saiu' })].concat(data.products.filter(function (x) { return x.published && !x.archivedAt && list.indexOf(x.id) < 0; }).map(function (x) { return h('option', { value: x.id, text: x.name }); })));
+      var go = h('button', { type: 'button', class: 'btn danger', text: 'Excluir ' + (n === 1 ? 'produto' : n + ' produtos'), disabled: true });
+      conf.addEventListener('input', function () { go.disabled = conf.value.trim().toUpperCase() !== 'EXCLUIR'; });
+      go.addEventListener('click', function () {
+        A.run(go, 'Excluindo…', async function () { var r = await api('/api/admin/products/delete', { ids: list, confirm: 'EXCLUIR', replacement: to.value }); d.close(); await A.loadAll(); picked = {}; toast(r.count + (r.count === 1 ? ' produto excluído.' : ' produtos excluídos.')); drawChips(); draw(); }).catch(function () {});
+      });
+      d.append(h('ul', { class: 'dep-list' }, [h('li', { text: 'O cadastro some de vez: nome, preços, variantes, especificações e condições. Não dá para desfazer.' }),
+          h('li', { text: 'Fotos e vídeos continuam na biblioteca de mídias (podem estar em outros produtos ou espaços).' }),
+          h('li', { text: 'O histórico de alterações do painel fica guardado.' })].concat(notes.map(function (t) { return h('li', { text: t }); }))),
+        A.field('Quem acessar o endereço antigo vai para', to, 'Escolha um substituto só se for o mesmo produto ou um equivalente direto. Sem substituto, o Google entende que a página saiu.'),
+        A.field('Para confirmar, digite EXCLUIR', conf), h('p', { class: 'cta' }, [h('button', { type: 'button', class: 'btn ghost', text: 'Cancelar', onclick: close }), go]));
+      main.append(d); d.showModal(); d.addEventListener('close', function () { d.remove(); });
+    }
     function drawBar() {
       var n = ids().length; bar.hidden = !n; if (!n) return;
+      if (cat === 'arquivados') {
+        bar.replaceChildren(h('b', { text: n + (n === 1 ? ' selecionado' : ' selecionados') }), h('div', { class: 'bulk-actions' }, [h('button', { type: 'button', class: 'btn ghost small', text: 'Restaurar', onclick: function () { lifecycle(ids(), 'restore'); } }),
+          h('button', { type: 'button', class: 'btn ghost small danger-text', text: 'Excluir definitivamente…', onclick: function () { deleteFlow(ids()); } })]), h('button', { type: 'button', class: 'link-btn', text: 'Limpar seleção', onclick: function () { picked = {}; draw(); } }));
+        return;
+      }
       var actions = [['Aplicar desconto', discountFlow], ['Tirar desconto', function () { simple('discountOff', null, 'Tirar o desconto de ' + n + ' produto(s)?', 'Os preços normais voltam na hora.'); }],
         ['Disponível', function () { simple('available', true, 'Marcar ' + n + ' produto(s) como disponíveis?', ''); }], ['Indisponível', function () { simple('available', false, 'Marcar ' + n + ' produto(s) como indisponíveis?', 'Continuam na loja, com o aviso “Indisponível”.'); }],
-        ['Tirar da loja', function () { simple('publish', false, 'Tirar ' + n + ' produto(s) da loja?', 'Somem do site, mas ficam guardados como rascunho.'); }], ['Publicar', function () { simple('publish', true, 'Publicar ' + n + ' produto(s)?', 'Aparecem na loja na hora.'); }],
+        ['Ocultar', function () { lifecycle(ids(), 'hide'); }], ['Arquivar', function () { lifecycle(ids(), 'archive'); }], ['Publicar', function () { simple('publish', true, 'Publicar ' + n + ' produto(s)?', 'Aparecem na loja na hora.'); }],
         ['Preço: consultar', function () { simple('priceVisibility', 'consult', 'Esconder o preço de ' + n + ' produto(s)?', 'O cliente vê “Consultar preço”. O valor fica guardado aqui.'); }], ['Preço: mostrar', function () { simple('priceVisibility', 'inherit', 'Mostrar o preço de ' + n + ' produto(s)?', 'Só aparece se os preços da loja estiverem abertos.'); }],
         ['Mudar categoria', categoryFlow], ['Pôr numa prateleira', shelfFlow]];
       bar.replaceChildren(h('b', { text: n + (n === 1 ? ' selecionado' : ' selecionados') }), h('div', { class: 'bulk-actions' }, actions.map(function (a) { return h('button', { type: 'button', class: 'btn ghost small', text: a[0], onclick: a[1] }); })),

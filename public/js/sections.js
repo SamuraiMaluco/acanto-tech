@@ -12,12 +12,13 @@ window.AcantoSections = (function () {
     play: 'M7 4.5v11l9-5.5z',
     close: 'M5 5l10 10M15 5L5 15',
     prev: 'M12.5 4.5L7 10l5.5 5.5',
-    next: 'M7.5 4.5L13 10l-5.5 5.5'
+    next: 'M7.5 4.5L13 10l-5.5 5.5',
+    pause: 'M6.5 4.5h2.5v11H6.5zM11 4.5h2.5v11H11z'
   };
   function icon(name, cls) {
     var s = document.createElementNS(SVGNS, 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', 'ico ' + (cls || ''));
     var p = document.createElementNS(SVGNS, 'path'); p.setAttribute('d', ICONS[name]);
-    if (name === 'play') p.setAttribute('fill', 'currentColor'); else { p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '1.8'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); }
+    if (name === 'play' || name === 'pause') p.setAttribute('fill', 'currentColor'); else { p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '1.8'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round'); }
     s.append(p); return s;
   }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null && text !== '') e.textContent = text; return e; }
@@ -110,12 +111,33 @@ window.AcantoSections = (function () {
     return ids.filter(function (id) { return (c.hidden || []).indexOf(id) < 0; }).map(ctx.byId).filter(Boolean);
   }
 
+  /* ---------- vídeo ----------
+     Players externos (YouTube em modo de privacidade aprimorada, Vimeo sem rastreamento) só carregam quando a
+     pessoa clica. Antes disso: miniatura e botão. Um vídeo com som por vez; carrosséis pausam ao reproduzir. */
+  var PLAYERS = { youtube: 'https://www.youtube-nocookie.com', vimeo: 'https://player.vimeo.com' };
+  var Media = window.AcantoMedia = window.AcantoMedia || {
+    /** Pausa tudo o que toca com som, menos `except` (um <video> ou o <iframe> que acabou de começar). */
+    pauseAll: function (except, scope) {
+      (scope || document).querySelectorAll('video').forEach(function (v) { if (v !== except && !v.paused && !(v.muted && v.loop)) v.pause(); });
+      (scope || document).querySelectorAll('iframe[data-player]').forEach(function (f) {
+        if (f === except || !f.contentWindow) return;
+        var p = f.dataset.player, msg = p === 'youtube' ? { event: 'command', func: 'pauseVideo', args: [] } : { method: 'pause' };
+        try { f.contentWindow.postMessage(JSON.stringify(msg), PLAYERS[p]); } catch (e) { /* player ainda carregando */ }
+      });
+    }
+  };
+  function ytId(v) { return /^[A-Za-z0-9_-]{11}$/.test(v || '') ? v : ''; }
+  function vimeoId(v) { return /^\d{6,12}$/.test(v || '') ? v : ''; }
+  function playing(node) { node.dispatchEvent(new CustomEvent('acanto:video-play', { bubbles: true })); }
   function videoBlock(source, src, videoId, title, poster, autoplay) {
+    var label = title || 'Vídeo';
     var box = el('div', 'video-poster');
     if (source === 'upload' && media(src)) {
       var v = document.createElement('video');
-      v.src = src; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('aria-label', title);
+      v.src = src; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('aria-label', label);
       if (media(poster)) v.poster = poster;
+      v.addEventListener('play', function () { if (!v.muted) { Media.pauseAll(v); playing(v); } });
+      v.addEventListener('ended', function () { v.dispatchEvent(new CustomEvent('acanto:video-end', { bubbles: true })); });
       if (autoplay && !reduced) {
         v.muted = true; v.loop = true; v.preload = 'none';
         if ('IntersectionObserver' in window) { var io = new IntersectionObserver(function (en) { if (en[0].isIntersecting) v.play().catch(function () {}); else v.pause(); }, { threshold: 0.3 }); io.observe(v); observers.push(io); }
@@ -126,18 +148,86 @@ window.AcantoSections = (function () {
       box.classList.add('own');
       return box;
     }
-    var url = source === 'vimeo' && /^\d{6,12}$/.test(videoId) ? 'https://player.vimeo.com/video/' + videoId + '?dnt=1&autoplay=1'
-      : /^[A-Za-z0-9_-]{11}$/.test(videoId) ? 'https://www.youtube-nocookie.com/embed/' + videoId + '?rel=0&autoplay=1' : '';
-    if (!url) return null;
-    if (media(poster)) { var img = el('img', 'video-cover'); img.src = poster; img.alt = ''; img.loading = 'lazy'; box.append(img); }
-    var play = el('button', 'video-play'); play.type = 'button'; play.setAttribute('aria-label', 'Reproduzir vídeo: ' + title);
-    var ic = el('span', 'video-icon'); ic.append(icon('play')); play.append(ic, el('span', '', 'Assistir'));
+    var yt = source !== 'vimeo' ? ytId(videoId) : '', vm = source === 'vimeo' ? vimeoId(videoId) : '';
+    if (!yt && !vm) return null;
+    var player = yt ? 'youtube' : 'vimeo';
+    var url = yt ? PLAYERS.youtube + '/embed/' + yt + '?rel=0&autoplay=1&playsinline=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin)
+      : PLAYERS.vimeo + '/video/' + vm + '?dnt=1&autoplay=1';
+    var watch = yt ? 'https://www.youtube.com/watch?v=' + yt : 'https://vimeo.com/' + vm;
+    // Miniatura: a capa escolhida; sem ela, a do próprio YouTube (Vimeo não tem endereço público fixo de miniatura).
+    var cover = media(poster) || (yt ? 'https://i.ytimg.com/vi/' + yt + '/hqdefault.jpg' : '');
+    if (cover) { var img = el('img', 'video-cover'); img.src = cover; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.addEventListener('error', function () { img.remove(); }); box.append(img); }
+    var play = el('button', 'video-play'); play.type = 'button'; play.setAttribute('aria-label', 'Reproduzir vídeo' + (title ? ': ' + title : ''));
+    var ic = el('span', 'video-icon'); ic.append(icon('play')); play.append(ic, el('span', '', title || 'Assistir'));
+    var wrap = el('div', 'video-wrap'), alt = el('p', 'video-alt');
+    // Quem decide se o vídeo pode ser incorporado é o dono do vídeo no YouTube/Vimeo; se o player recusar
+    // (privado, removido, incorporação desativada, conteúdo externo bloqueado), o link abre na plataforma.
+    var out = el('a', '', yt ? 'Assistir no YouTube' : 'Assistir no Vimeo'); out.href = watch; out.target = '_blank'; out.rel = 'noopener';
+    alt.append(el('span', '', 'O vídeo não abriu? '), out); alt.hidden = true;
     play.addEventListener('click', function () {
-      var f = document.createElement('iframe'); f.src = url; f.title = 'Vídeo: ' + title; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin';
-      box.replaceChildren(f); box.classList.add('playing');
+      var f = document.createElement('iframe'); f.src = url; f.title = 'Vídeo' + (title ? ': ' + title : ''); f.dataset.player = player;
+      f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin';
+      Media.pauseAll(f); box.replaceChildren(f); box.classList.add('playing'); alt.hidden = false; playing(box);
     });
     box.append(play);
-    return box;
+    wrap.append(box, alt);
+    return wrap;
+  }
+
+  /* ---------- carrossel multimídia (fotos e vídeos no mesmo componente) ---------- */
+  function mediaSlide(item, ctx, eager) {
+    var fig = el('figure', 'ms-item fit-' + (item.fit || 'cover')), hasText = item.title || item.text || item.button;
+    if ((item.kind || 'image') === 'video') { var v = videoBlock(item.source, item.src, item.videoId, item.title, item.poster, false); if (!v) return null; fig.classList.add('is-video'); fig.append(v); }
+    else { if (!media(item.src)) return null; var img = el('img'); img.src = item.src; img.alt = item.alt || ''; img.decoding = 'async'; img.loading = eager ? 'eager' : 'lazy'; fig.append(img); }
+    if (hasText && (item.kind || 'image') !== 'video') {
+      var cap = el('figcaption', 'ms-cap'); if (item.title) cap.append(el('h3', '', item.title)); if (item.text) cap.append(el('p', '', item.text));
+      var b = item.button ? button(item.button, ctx) : null; if (b) { var p = el('p', 'cta'); p.append(b); cap.append(p); }
+      fig.append(cap); fig.classList.add('has-cap');
+    } else if ((item.kind || 'image') === 'video' && (item.text || item.button)) {
+      var cap2 = el('figcaption', 'ms-note'); if (item.text) cap2.append(el('p', '', item.text)); var b2 = item.button ? button(item.button, ctx) : null; if (b2) cap2.append(b2); fig.append(cap2);
+    }
+    return fig;
+  }
+  /** Um item por vez: setas, pontos, toque, teclado, avanço automático opcional que pausa com vídeo, foco, mouse e fora da tela. */
+  function slideshow(nodes, c, label) {
+    var root = el('div', 'mslider ratio-' + String(c.ratio || '16:9').replace(':', '-')), track = el('div', 'ms-track'), n = nodes.length, i = 0;
+    root.setAttribute('role', 'region'); root.setAttribute('aria-roledescription', 'carrossel'); root.setAttribute('aria-label', label); root.tabIndex = 0;
+    nodes.forEach(function (x, k) { var s = el('div', 'ms-slide'); s.setAttribute('role', 'group'); s.setAttribute('aria-roledescription', 'slide'); s.setAttribute('aria-label', (k + 1) + ' de ' + n); s.append(x); track.append(s); });
+    root.append(track);
+    if (n < 2) return root;
+    var prev = el('button', 'ms-btn prev'), next = el('button', 'ms-btn next'), dots = el('div', 'ms-dots'), pause = null;
+    prev.type = next.type = 'button'; prev.setAttribute('aria-label', 'Anterior'); next.setAttribute('aria-label', 'Próximo'); prev.append(icon('prev')); next.append(icon('next'));
+    var dotEls = nodes.map(function (_, k) { var d = el('button', 'ms-dot'); d.type = 'button'; d.setAttribute('aria-label', 'Ir para o item ' + (k + 1)); d.addEventListener('click', function () { go(k, true); }); dots.append(d); return d; });
+    root.append(prev, next, dots);
+    var auto = !!c.autoplay, userPaused = reduced, hold = false, off = false, video = false, timer = 0;
+    if (auto) { pause = el('button', 'ms-pause'); pause.type = 'button'; dots.append(pause); pause.addEventListener('click', function () { userPaused = !userPaused; sync(); }); }
+    function go(k, user) {
+      i = (k + n) % n; track.style.transform = 'translateX(' + (-100 * i) + '%)';
+      Array.prototype.forEach.call(track.children, function (s, j) { var on = j === i; s.setAttribute('aria-hidden', on ? 'false' : 'true'); s.inert = !on; });
+      dotEls.forEach(function (d, j) { d.classList.toggle('on', j === i); if (j === i) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current'); });
+      if (user) { Media.pauseAll(null, root); video = false; }
+      sync();
+    }
+    function sync() {
+      clearTimeout(timer);
+      if (pause) { pause.textContent = ''; pause.append(icon(userPaused ? 'play' : 'pause')); pause.setAttribute('aria-label', userPaused ? 'Retomar avanço automático' : 'Pausar avanço automático'); }
+      if (auto && !userPaused && !hold && !off && !video && !document.hidden) timer = setTimeout(function () { go(i + 1, false); }, (c.interval || 6) * 1000);
+    }
+    prev.addEventListener('click', function () { go(i - 1, true); }); next.addEventListener('click', function () { go(i + 1, true); });
+    root.addEventListener('keydown', function (e) { if (e.target !== root) return; if (e.key === 'ArrowRight') { e.preventDefault(); go(i + 1, true); } else if (e.key === 'ArrowLeft') { e.preventDefault(); go(i - 1, true); } });
+    root.addEventListener('mouseenter', function () { hold = true; sync(); }); root.addEventListener('mouseleave', function () { hold = false; sync(); });
+    root.addEventListener('focusin', function () { hold = true; sync(); }); root.addEventListener('focusout', function (e) { if (!root.contains(e.relatedTarget)) { hold = false; sync(); } });
+    // Vídeo tocando: o carrossel não troca de slide sozinho. Vídeo próprio que termina libera o avanço.
+    root.addEventListener('acanto:video-play', function () { video = true; sync(); });
+    root.addEventListener('acanto:video-end', function () { video = false; sync(); });
+    document.addEventListener('visibilitychange', sync);
+    var x0 = null, y0 = 0;
+    root.addEventListener('pointerdown', function (e) { if (e.target.closest('button, a, iframe, video')) return; x0 = e.clientX; y0 = e.clientY; });
+    root.addEventListener('pointerup', function (e) { if (x0 === null) return; var dx = e.clientX - x0, dy = e.clientY - y0; x0 = null; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) go(i + (dx < 0 ? 1 : -1), true); });
+    if ('IntersectionObserver' in window) { var io = new IntersectionObserver(function (en) { off = !en[0].isIntersecting; sync(); }); io.observe(root); observers.push(io); }
+    timers.push({ clear: function () { clearTimeout(timer); document.removeEventListener('visibilitychange', sync); } });
+    go(0, false);
+    return root;
   }
 
   /* ---------- componentes ---------- */
@@ -215,11 +305,13 @@ window.AcantoSections = (function () {
       if (c.caption) f.append(el('figcaption', '', c.caption));
       return f;
     },
-    gallery: function (c) {
-      var imgs = c.images.filter(function (i) { return media(i.src); }).map(function (i) { var f = el('figure', 'gal-item'), img = el('img'); img.src = i.src; img.alt = i.alt; img.loading = 'lazy'; img.decoding = 'async'; f.append(img); return f; });
-      if (!imgs.length) return null;
-      if (c.layout === 'carousel') return scroller(imgs, 'Galeria', 'gal-track');
-      var g = el('div', 'bc-gallery'); imgs.forEach(function (i) { g.append(i); }); return g;
+    gallery: function (c, ctx) {
+      var items = (c.images || []).filter(function (x) { return !x.hidden; });
+      var nodes = items.map(function (x, k) { return mediaSlide(x, ctx, k === 0); }).filter(Boolean);
+      if (!nodes.length) return null;
+      if (c.layout === 'carousel' && c.perView === 'one') return slideshow(nodes, c, 'Galeria');
+      if (c.layout === 'carousel') { nodes.forEach(function (x) { x.classList.add('gal-item'); }); return scroller(nodes, 'Galeria', 'gal-track' + (c.ratio && c.ratio !== 'auto' ? ' ratio-' + c.ratio.replace(':', '-') : '')); }
+      var g = el('div', 'bc-gallery'); nodes.forEach(function (x) { x.classList.add('gal-item'); g.append(x); }); return g;
     },
     mosaic: function (c, ctx) {
       var g = el('div', 'bc-mosaic n' + c.tiles.length);
@@ -360,7 +452,7 @@ window.AcantoSections = (function () {
   }
 
   function render(o) {
-    timers.forEach(clearInterval); timers = []; observers.forEach(function (x) { x.disconnect(); }); observers = [];
+    timers.forEach(function (t) { if (t && t.clear) t.clear(); else clearInterval(t); }); timers = []; observers.forEach(function (x) { x.disconnect(); }); observers = [];
     var ctx = Object.assign({ now: Date.now() + (o.offset || 0), extras: [] }, o);
     Object.keys(o.slots).forEach(function (k) { o.slots[k].replaceChildren(); });
     if (o.announce) o.announce.querySelectorAll('.builder-bar').forEach(function (n) { n.remove(); });
@@ -394,5 +486,5 @@ window.AcantoSections = (function () {
     });
     if (o.init) Object.keys(o.slots).forEach(function (k) { o.init(o.slots[k]); });
   }
-  return { render: render, rich: rich };
+  return { render: render, rich: rich, videoBlock: videoBlock, slideshow: slideshow, button: button, linkHref: linkHref };
 })();

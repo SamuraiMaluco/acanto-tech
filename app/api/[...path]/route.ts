@@ -13,6 +13,7 @@ import {authenticator} from 'otplib';
 import {createHash} from 'node:crypto';
 import {isTrustedOrigin} from '../../../lib/origin';
 import {productTitle,productDescription,storeInfo,siteOrigin,indexing,requestHost} from '../../../lib/seo';
+import {forgetRemoved} from '../../../lib/product-lifecycle';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -37,7 +38,7 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
    // Prateleiras chegam com a lista final de produtos; a configuração do desconto não sai (as ofertas já trazem o resultado).
    const sections=(c.sections as any[]).map(s=>({...s,components:s.components.map((k:any)=>k.type!=='products'?k:{id:k.id,type:k.type,span:k.span,align:k.align,animation:k.animation,visibility:k.visibility,startsAt:k.startsAt,endsAt:k.endsAt,title:k.title,subtitle:k.subtitle,layout:k.layout,priceDisplay:k.priceDisplay,productIds:resolveShelf(k,pubList,c.cats).filter(id=>!k.hidden.includes(id)),offerId:k.discount?.enabled?'prateleira-'+s.id+'-'+k.id:''})}));
    const promotions=publicPromotions(c.promos as any,show).map((pr:any)=>({...pr,items:pr.items.map((i:any)=>priced.has(i.productId)||i.mode==='percent'?i:{...i,value:0})}));
-   return json({categories:c.cats,serverTime:Date.now(),blocks:blocks.map(b=>({...b,discounts:{}})),sections,promotions,offers:publicOffers(c.offers,priced),products,showPrices:show,settings:publicSettings(c.settings,show)});
+   return json({categories:c.cats,serverTime:Date.now(),blocks:blocks.map(b=>({...b,discounts:{}})),sections,promotions,offers:publicOffers(c.offers,priced),products,showPrices:show,settings:publicSettings(c.settings,show,{products:new Set(products.map((x:any)=>x.id)),sections:new Set(sections.map((x:any)=>x.id)),promotions:new Set(promotions.map((x:any)=>x.id)),cats:new Set(c.cats.map((x:any)=>x.id)),brands:new Set(products.map((x:any)=>String(x.brand||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')).filter(Boolean))})});
   }
   if(p.startsWith('media/')&&method==='GET'){
    const id=p.split('/')[1];if(!uuid.test(id))return fail(404,'Mídia não encontrada');
@@ -96,7 +97,7 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
    if(b.sku){const dup=await db.product.findFirst({where:{sku:b.sku}});if(dup&&dup.id!==b.id)return fail(400,'Este código (SKU) já é usado por outro produto');}
    const old=await db.product.findUnique({where:{id:b.id}});
    const {id,colors,options,specs,gallery,extra,...rest}=b;const data={...rest,colors:JSON.stringify(colors),options:JSON.stringify(options),specs:JSON.stringify(specs),gallery:JSON.stringify(gallery),extra:JSON.stringify(extra),publishedAt:b.published?(old?.publishedAt??new Date()):(old?.publishedAt??null)};
-   await db.product.upsert({where:{id},create:{id,...data},update:data});
+   await db.product.upsert({where:{id},create:{id,...data},update:data});if(!old)await forgetRemoved(id);
    const prevD=old?parseExtra(old.extra).discount:null;if(JSON.stringify(prevD)!==JSON.stringify(d))await audit(s.user.id,d?.enabled?'product.discount':'product.discount-off',id);
    await audit(s.user.id,b.published?'product.publish':'product.draft',id);return json({ok:true});
   }

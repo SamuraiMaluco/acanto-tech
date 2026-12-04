@@ -38,10 +38,20 @@
   function reais(cents) { return cents ? (cents / 100).toFixed(2).replace('.', ',') : '0,00'; }
   function slug(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80); }
   function hex(c) { return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#888888'; }
+  function vimeoId(v) {
+    v = String(v || '').trim(); if (/^\d{6,12}$/.test(v)) return v;
+    var u; try { u = new URL(/^https?:\/\//i.test(v) ? v : 'https://' + v); } catch (e) { return null; }
+    if (!/^(www\.|player\.)?vimeo\.com$/.test(u.hostname)) return null;
+    var m = u.pathname.match(/^\/(?:video\/)?(\d{6,12})(?:\/|$)/); return m ? m[1] : null;
+  }
   function ytId(v) {
     v = String(v || '').trim(); if (!v) return '';
     if (/^[A-Za-z0-9_-]{11}$/.test(v)) return v;
-    var m = v.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([A-Za-z0-9_-]{11})/); return m ? m[1] : null;
+    var u; try { u = new URL(/^https?:\/\//i.test(v) ? v : 'https://' + v); } catch (e) { return null; }
+    var host = u.hostname.replace(/^(www|m|music)\./, ''), m;
+    if (host === 'youtu.be') m = u.pathname.match(/^\/([A-Za-z0-9_-]{11})/);
+    else if (host === 'youtube.com' || host === 'youtube-nocookie.com') m = u.pathname === '/watch' ? [0, u.searchParams.get('v')] : u.pathname.match(/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})/);
+    return m && /^[A-Za-z0-9_-]{11}$/.test(m[1] || '') ? m[1] : null;
   }
   function toLocalInput(iso) {
     if (!iso) return ''; var d = new Date(iso), p = function (n) { return String(n).padStart(2, '0'); };
@@ -97,11 +107,11 @@
     if (b.startsAt && Date.parse(b.startsAt) > now) return ['Agendado', 'scheduled'];
     return ['No ar', 'live'];
   }
-  var PATHS = { close: 'M5 5l10 10M15 5L5 15', left: 'M12.5 4.5L7 10l5.5 5.5', up: 'M4.5 12.5L10 7l5.5 5.5', down: 'M4.5 7.5L10 13l5.5-5.5', grip: 'M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01', lock: 'M6 9V6.5a4 4 0 0 1 8 0V9M5 9h10v7H5z', copy: 'M7 7h9v9H7zM4 13V4h9', eye: 'M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10zM10 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z', eyeOff: 'M3 3l14 14M8.3 5.1A8 8 0 0 1 10 4.5c5 0 8 5.5 8 5.5a14 14 0 0 1-2.3 2.9M5.2 6.6A14 14 0 0 0 2 10s3 5.5 8 5.5c1.2 0 2.3-.3 3.3-.8', plus: 'M10 4v12M4 10h12', history: 'M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3h3M10 6.5V10l2.5 1.5', desktop: 'M3 4.5h14v9H3zM7.5 16.5h5M10 13.5v3', mobile: 'M6.5 2.5h7v15h-7zM9.5 14.5h1', undo: 'M7.5 5.5L4 9l3.5 3.5M4 9h8a4 4 0 0 1 0 8h-2', redo: 'M12.5 5.5L16 9l-3.5 3.5M16 9H8a4 4 0 0 0 0 8h2', check: 'M4.5 10.5l3.5 3.5 7.5-8', pencil: 'M13.5 3.5l3 3L7 16H4v-3zM11.5 5.5l3 3', tag: 'M10.5 3H17v6.5l-8 8L3 11.5zM13.5 6.5h.01' };
+  var PATHS = { close: 'M5 5l10 10M15 5L5 15', left: 'M12.5 4.5L7 10l5.5 5.5', up: 'M4.5 12.5L10 7l5.5 5.5', down: 'M4.5 7.5L10 13l5.5-5.5', grip: 'M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01', lock: 'M6 9V6.5a4 4 0 0 1 8 0V9M5 9h10v7H5z', copy: 'M7 7h9v9H7zM4 13V4h9', eye: 'M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10zM10 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z', eyeOff: 'M3 3l14 14M8.3 5.1A8 8 0 0 1 10 4.5c5 0 8 5.5 8 5.5a14 14 0 0 1-2.3 2.9M5.2 6.6A14 14 0 0 0 2 10s3 5.5 8 5.5c1.2 0 2.3-.3 3.3-.8', plus: 'M10 4v12M4 10h12', history: 'M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3h3M10 6.5V10l2.5 1.5', desktop: 'M3 4.5h14v9H3zM7.5 16.5h5M10 13.5v3', mobile: 'M6.5 2.5h7v15h-7zM9.5 14.5h1', undo: 'M7.5 5.5L4 9l3.5 3.5M4 9h8a4 4 0 0 1 0 8h-2', redo: 'M12.5 5.5L16 9l-3.5 3.5M16 9H8a4 4 0 0 0 0 8h2', check: 'M4.5 10.5l3.5 3.5 7.5-8', pencil: 'M13.5 3.5l3 3L7 16H4v-3zM11.5 5.5l3 3', tag: 'M10.5 3H17v6.5l-8 8L3 11.5zM13.5 6.5h.01', more: 'M4.5 10h.01M10 10h.01M15.5 10h.01', archive: 'M3 4.5h14v3.5H3zM4.5 8v7.5h11V8M8 11h4', trash: 'M4 6h12M8 6V4h4v2M5.5 6l1 10.5h7l1-10.5', play: 'M7 5v10l8-5z' };
   function svg(name, label) {
     var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('class', 'ico');
     if (label) { s.setAttribute('role', 'img'); s.setAttribute('aria-label', label); } else s.setAttribute('aria-hidden', 'true');
-    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', PATHS[name]); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', name === 'grip' ? '2.6' : '1.7'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', PATHS[name]); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', name === 'grip' || name === 'more' ? '2.8' : '1.7'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
     s.append(p); return s;
   }
   function iconBtn(name, label, onclick, cls) { return h('button', { type: 'button', class: 'icon-btn-a ' + (cls || ''), 'aria-label': label, title: label, onclick: onclick }, [svg(name)]); }
@@ -410,7 +420,7 @@
   }
 
   window.AcantoAdmin = { uploadFiles: uploadFiles, rowsEditor: rowsEditor, txt: txt, brlCol: brlCol, thumbOf: thumbOf, actionLabel: function (a) { return ACTION[a] || a; }, h: h, svg: svg, iconBtn: iconBtn, toast: toast, api: api, run: run, field: field, toggle: toggle, confirmDialog: confirmDialog, pickMedia: pickMedia, data: data, when: when,
-    toLocalInput: toLocalInput, fromLocalInput: fromLocalInput, ytId: ytId, slug: slug, hex: hex, money: money, centsFrom: centsFrom, reais: reais, pill: pill, head: head, loadAll: loadAll,
+    toLocalInput: toLocalInput, fromLocalInput: fromLocalInput, ytId: ytId, vimeoId: vimeoId, slug: slug, hex: hex, money: money, centsFrom: centsFrom, reais: reais, pill: pill, head: head, loadAll: loadAll,
     setDirty: function (v) { dirty = v; }, isDirty: function () { return dirty; }, route: function () { route(); } };
   start().catch(function (e) { gateScreen('Algo deu errado', e.message, [h('button', { class: 'btn', text: 'Tentar novamente', onclick: start })]); });
 })();

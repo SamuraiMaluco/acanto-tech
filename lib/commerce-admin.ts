@@ -7,6 +7,7 @@ import { sectionSchema } from './site-schema';
 import { addVersion } from './site';
 import { finalPrice } from './pricing';
 import { productTitle, productDescription, siteOrigin, indexing, storeInfo } from './seo';
+import { lifecycleRoute } from './product-lifecycle';
 
 type Ok = (data: unknown, status?: number) => Response;
 type Fail = (status: number, message: string) => Response;
@@ -39,6 +40,8 @@ async function patchShelf(sectionId: string, componentId: string, fn: (c: any) =
 }
 
 export async function commerceAdmin(p: string, method: string, req: Request, ok: Ok, fail: Fail, audit: (a: string, r: string) => Promise<void>, actor = 'admin') {
+  // Ocultar, mostrar, arquivar, restaurar, dependências e exclusão definitiva (lib/product-lifecycle.ts).
+  const life = await lifecycleRoute(p, method, req, ok, fail, audit); if (life) return life;
   // Prévia de "Visibilidade no Google" no cadastro: o mesmo gerador das páginas públicas, sobre o rascunho do formulário.
   if (p === 'admin/seo/preview' && method === 'POST') {
     const b = await req.json().catch(() => ({})), x = b && typeof b.product === 'object' && b.product ? b.product : {};
@@ -108,7 +111,7 @@ export async function commerceAdmin(p: string, method: string, req: Request, ok:
     let change: (r: any) => { data?: any; skip?: string };
     if (action === 'available' || action === 'publish') {
       if (typeof b.value !== 'boolean') return fail(400, 'Valor inválido');
-      change = r => ({ data: action === 'available' ? { available: b.value } : { published: b.value, ...(b.value && !r.publishedAt ? { publishedAt: new Date() } : {}) } });
+      change = r => (action === 'publish' && b.value && r.archivedAt ? { skip: 'arquivado (restaure antes)' } : { data: action === 'available' ? { available: b.value } : { published: b.value, ...(b.value && !r.publishedAt ? { publishedAt: new Date() } : {}) } });
     } else if (action === 'category') {
       if (typeof b.value !== 'string' || !await db.category.findUnique({ where: { id: b.value } })) return fail(400, 'Categoria inexistente');
       change = () => ({ data: { cat: b.value } });

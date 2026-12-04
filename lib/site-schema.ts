@@ -82,6 +82,74 @@ export const feedSchema = z.object({
 
 const c = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z.object({ type: z.literal(type), ...base, ...shape }).strict();
 
+/** Item de galeria/carrossel: foto ou vídeo. Só referências de mídia da própria loja ou ids de YouTube/Vimeo (nunca HTML). */
+export const mediaItemSchema = z.object({
+  kind: z.enum(['image', 'video']).default('image'),
+  src: optMedia,
+  alt: text(160).default(''),
+  source: z.enum(['upload', 'youtube', 'vimeo']).default('upload'),
+  videoId: z.string().max(20).default(''),
+  poster: optMedia,
+  title: text(120).default(''),
+  text: text(300).default(''),
+  button: button.nullable().default(null),
+  fit: z.enum(['cover', 'contain']).default('cover'),
+  hidden: z.boolean().default(false)
+}).strict().superRefine((v, ctx) => {
+  if (v.kind === 'image') { if (!v.src) ctx.addIssue({ code: 'custom', message: 'Escolha a foto' }); else if (!v.alt) ctx.addIssue({ code: 'custom', message: 'Descreva a foto (texto alternativo)' }); }
+  else if (v.source === 'upload' && !v.src) ctx.addIssue({ code: 'custom', message: 'Envie o vídeo' });
+  else if (v.source === 'youtube' && !youtube.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do YouTube inválido' });
+  else if (v.source === 'vimeo' && !vimeo.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do Vimeo inválido' });
+});
+
+/* ---------- carrossel do topo (topo da loja) ----------
+   Mistura slides de produto, prateleira, promoção, categoria, marca, foto, vídeo e composição livre.
+   Sem slides e com autoFill = comportamento anterior (produtos em destaque). Nada de HTML: só campos tipados. */
+export const HERO_KINDS = ['product', 'shelf', 'promotion', 'category', 'brand', 'image', 'video', 'custom'] as const;
+export const heroVideoSchema = z.object({ source: z.enum(['upload', 'youtube', 'vimeo']).default('youtube'), src: optMedia, videoId: z.string().max(20).default(''), poster: optMedia }).strict();
+export const heroSlideSchema = z.object({
+  id: uid,
+  kind: z.enum(HERO_KINDS),
+  ref: z.string().trim().max(80).default(''),
+  title: text(120).default(''),
+  text: text(240).default(''),
+  image: optMedia,
+  imageMobile: optMedia,
+  alt: text(160).default(''),
+  video: heroVideoSchema.nullable().default(null),
+  button: button.nullable().default(null),
+  showText: z.boolean().default(true),
+  align: z.enum(['start', 'center']).default('start'),
+  overlay: z.enum(['none', 'soft', 'strong']).default('soft'),
+  fit: z.enum(['cover', 'contain']).default('cover'),
+  hidden: z.boolean().default(false),
+  startsAt: iso,
+  endsAt: iso
+}).strict().superRefine((v, ctx) => {
+  const need = (m: string) => ctx.addIssue({ code: 'custom', message: m });
+  if (v.startsAt && v.endsAt && v.startsAt >= v.endsAt) need('O término precisa ser depois do início');
+  if (['product', 'shelf', 'promotion', 'category', 'brand'].includes(v.kind) && !v.ref) need('Escolha o que este slide mostra');
+  if (v.kind === 'image' && !v.image) need('Escolha a foto do slide');
+  if ((v.image || v.imageMobile) && !v.alt && !(v.showText && v.title)) need('Descreva a foto (texto alternativo)');
+  if (v.kind === 'video') {
+    const x = v.video;
+    if (!x) need('Escolha o vídeo do slide');
+    else if (x.source === 'upload' && !x.src) need('Envie o vídeo');
+    else if (x.source === 'youtube' && !youtube.safeParse(x.videoId).success) need('Link do YouTube inválido');
+    else if (x.source === 'vimeo' && !vimeo.safeParse(x.videoId).success) need('Link do Vimeo inválido');
+  }
+  if (v.kind === 'custom' && !v.title && !v.image) need('Escreva um título ou escolha uma foto');
+});
+export const heroSchema = z.object({
+  autoFill: z.boolean().default(true),
+  slides: z.array(heroSlideSchema).max(12).default([]),
+  autoplay: z.boolean().default(true),
+  interval: z.number().int().min(4).max(15).default(6),
+  height: z.enum(['compact', 'normal', 'tall']).default('normal'),
+  dots: z.boolean().default(true)
+}).strict().superRefine((h, ctx) => { if (new Set(h.slides.map(x => x.id)).size !== h.slides.length) ctx.addIssue({ code: 'custom', message: 'Slide repetido' }); });
+export const HERO_DEFAULT = { autoFill: true, slides: [], autoplay: true, interval: 6, height: 'normal' as const, dots: true };
+
 export const componentSchema = z.discriminatedUnion('type', [
   c('heading', { title: req(160), subtitle: text(300).default(''), size: z.enum(['md', 'lg', 'xl']).default('lg') }),
   c('text', { body: req(4000) }),
@@ -101,9 +169,11 @@ export const componentSchema = z.discriminatedUnion('type', [
   c('recent', { title: text(120).default('Vistos recentemente') }),
   c('featured', { productId: slug, title: text(160).default(''), text: text(600).default(''), side: z.enum(['left', 'right']).default('left') }),
   c('image', { src: mediaRef, alt: req(160), ratio: z.enum(['auto', '16:9', '4:3', '1:1', '21:9', '3:4']).default('auto'), caption: text(200).default(''), link: linkSchema.nullable().default(null) }),
-  c('gallery', { images: z.array(z.object({ src: mediaRef, alt: req(160) }).strict()).min(2).max(24), layout: z.enum(['grid', 'carousel']).default('grid') }),
+  // Galeria / carrossel multimídia: fotos e vídeos (próprios, YouTube ou Vimeo) misturados, na ordem escolhida.
+  // Itens antigos ({ src, alt }) continuam válidos: kind assume 'image'.
+  c('gallery', { images: z.array(mediaItemSchema).min(1).max(24), layout: z.enum(['grid', 'carousel']).default('grid'), perView: z.enum(['many', 'one']).default('many'), ratio: z.enum(['auto', '16:9', '4:3', '1:1', '4:5', '21:9']).default('auto'), autoplay: z.boolean().default(false), interval: z.number().int().min(3).max(20).default(6) }),
   c('mosaic', { tiles: z.array(z.object({ src: mediaRef, alt: req(160), label: text(60).default(''), link: linkSchema.nullable().default(null) }).strict()).min(3).max(5) }),
-  c('video', { source: z.enum(['upload', 'youtube', 'vimeo']), src: optMedia, videoId: z.string().max(20).default(''), title: req(120), poster: optMedia, autoplay: z.boolean().default(false) }),
+  c('video', { source: z.enum(['upload', 'youtube', 'vimeo']), src: optMedia, videoId: z.string().max(20).default(''), title: text(120).default(''), poster: optMedia, autoplay: z.boolean().default(false) }),
   c('banner', { image: optMedia, title: req(120), text: text(300).default(''), button: button.nullable().default(null), tone: z.enum(['dark', 'light', 'brand']).default('dark'), height: z.enum(['sm', 'md', 'lg']).default('md') }),
   c('countdown', { title: req(120), until: z.string().datetime(), doneText: text(120).default('') }),
   c('compare', { title: text(160).default(''), columns: z.array(req(60)).min(2).max(4), rows: z.array(z.object({ label: req(80), values: z.array(text(120)).max(4) }).strict()).min(1).max(30) }),

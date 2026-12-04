@@ -20,6 +20,7 @@ function match(row, where = {}) {
       if ('gt' in cond) return v > cond.gt;
       return false;
     }
+    if (cond === null) return v === null || v === undefined; // como no Prisma: campo opcional ausente = null
     return v === cond;
   });
 }
