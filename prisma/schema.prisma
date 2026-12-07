@@ -103,7 +103,20 @@ model Media {
   sourceId String?
   // Ajustes usados no tratamento (JSON), para refazer a partir da original.
   edit String?
+  // SHA-256 do arquivo gravado: identifica cópias idênticas (nunca por nome ou aparência).
+  sha256 String?
+  // Revisão do arquivo: "Substituir imagem tratada" grava uma revisão nova sem trocar o endereço.
+  rev Int @default(0)
+  updatedAt DateTime?
   @@index([sourceId])
+  @@index([sha256])
+}
+// Arquivos no R2 sem mídia no banco (exclusão ou troca cujo arquivo antigo não saiu, envio interrompido).
+// Só saem do R2 por ação do administrador ("Limpar armazenamento").
+model StorageOrphan {
+  key String @id
+  reason String
+  createdAt DateTime @default(now())
 }
 model AdminGrant {
   sessionId String @id

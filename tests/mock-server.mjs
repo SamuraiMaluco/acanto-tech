@@ -21,7 +21,14 @@ process.env.BETTER_AUTH_URL = 'http://localhost:' + (process.env.PORT || 4310);
 process.env.BETTER_AUTH_SECRET ||= 'mock-'.repeat(10);
 const { GET } = await import('../app/api/[...path]/route.ts');
 const { siteRoute } = await import('../lib/site-routes.ts');
-const { sniffVideo, processImage } = await import('../lib/storage.ts');
+const { useStorageBackend, readMedia, storeImage, uploadVideo } = await import('../lib/storage.ts');
+// Armazenamento em disco no lugar do R2 (mesmas funções de produção por cima). MOCK_R2_FAIL=put|del|get simula falha.
+const diskPath = (key) => path.join(mediaDir, key.replace(/[^a-z0-9./-]/gi, '').replace(/\.\.+/g, '.'));
+useStorageBackend({
+  async put(key, body) { if (process.env.MOCK_R2_FAIL === 'put') throw new Error('R2 fora do ar (simulado)'); fs.mkdirSync(path.dirname(diskPath(key)), { recursive: true }); fs.writeFileSync(diskPath(key), body); },
+  async get(key) { if (process.env.MOCK_R2_FAIL === 'get') throw new Error('R2 fora do ar (simulado)'); return fs.existsSync(diskPath(key)) ? { body: fs.readFileSync(diskPath(key)) } : null; },
+  async del(key) { if (process.env.MOCK_R2_FAIL === 'del') throw new Error('R2 fora do ar (simulado)'); fs.rmSync(diskPath(key), { force: true }); }
+});
 const { mediaRoute } = await import('../lib/media-tools.ts');
 const { commerceAdmin } = await import('../lib/commerce-admin.ts');
 const { loadCommerce, buildPurchase } = await import('../lib/commerce.ts');
@@ -75,11 +82,21 @@ http.createServer(async (req, res) => {
       const items = (await seoPages.sitemapEntries()).map(e => '<url><loc>' + xmlEsc(e.url) + '</loc>' + (e.lastModified ? '<lastmod>' + e.lastModified.toISOString() + '</lastmod>' : '') + (e.images || []).map(i => '<image:image><image:loc>' + xmlEsc(i) + '</image:loc></image:image>').join('') + '</url>').join('');
       return send(res, 200, '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + items + '</urlset>', 'application/xml');
     }
+    // Só no servidor de simulação: liga/desliga falha do "R2" para testar a fila de limpeza no painel.
+    if (url.pathname === '/__mock/r2') { process.env.MOCK_R2_FAIL = url.searchParams.get('fail') || ''; return send(res, 200, { fail: process.env.MOCK_R2_FAIL }); }
+    // Só no servidor de simulação: cria uma cópia "antiga" (sem hash, como as feitas antes desta versão) de uma mídia.
+    if (url.pathname === '/__mock/legacy-copy') {
+      const src = store.media.find(m => m.id === url.searchParams.get('of')); if (!src) return send(res, 404, {});
+      const id = randomUUID(), from = diskPath(src.kind === 'video' ? `videos/${src.id}.mp4` : `products/${src.id}${src.rev ? '-r' + src.rev : ''}.webp`);
+      fs.copyFileSync(from, diskPath(`products/${id}.webp`));
+      store.media.push({ id, kind: 'image', mime: 'image/webp', size: src.size, rev: 0, createdAt: new Date(), sourceId: src.sourceId || null, edit: src.edit || null });
+      return send(res, 200, { url: '/api/media/' + id });
+    }
     if (url.pathname === '/api/catalog') return toRes(res, await GET(new Request('http://x/api/catalog'), { params: Promise.resolve({ path: ['catalog'] }) }));
     if (url.pathname.startsWith('/api/media/')) {
-      const id = url.pathname.split('/').pop(), m = store.media.find(x => x.id === id), f = path.join(mediaDir, id.replace(/[^a-f0-9-]/g, ''));
-      if (!m || !fs.existsSync(f)) return send(res, 404, { error: 'Mídia não encontrada' });
-      return send(res, 200, fs.readFileSync(f), m.mime);
+      const id = url.pathname.split('/').pop(), m = /^[a-f0-9-]{36}$/.test(id) ? await readMedia(id) : null;
+      if (!m) return send(res, 404, { error: 'Mídia não encontrada' });
+      return send(res, 200, Buffer.from(m.body), m.mime);
     }
     if (url.pathname === '/api/me') return send(res, 200, admin ? { user: { name: 'Dono', email: 'dono@acanto.tech' }, admin: true, unlocked: true, google: true } : { user: null, admin: false, unlocked: false, google: true });
     if (url.pathname.startsWith('/api/auth/')) return send(res, 401, { message: 'E-mail ou senha incorretos.', code: 'INVALID_EMAIL_OR_PASSWORD' });
@@ -89,10 +106,8 @@ http.createServer(async (req, res) => {
       try {
         const r = await siteRoute(p, req.method, request, 'mock-admin', (d, s = 200) => Response.json(d, { status: s }), (s, e) => Response.json({ error: e }, { status: s }), async (a, r) => audit(a, r));
         if (r) return toRes(res, r);
-        // Ferramentas da biblioteca (remover fundo, trocar nos produtos) com o disco no lugar do R2.
-        const diskIO = { read: async (id) => { const f = path.join(mediaDir, id.replace(/[^a-f0-9-]/g, '')); return fs.existsSync(f) ? fs.readFileSync(f) : null; },
-          save: async (png, meta) => { const id = randomUUID(), data = (await processImage(png)).body; fs.writeFileSync(path.join(mediaDir, id), data); store.media.push({ id, kind: 'image', mime: 'image/webp', size: data.length, createdAt: new Date(), sourceId: meta.sourceId, edit: meta.edit }); audit('media.cutout', id); return '/api/media/' + id; } };
-        const rm = await mediaRoute(p, req.method, new Request('http://x' + req.url, { method: req.method, body: body && body.length ? body : undefined }), (d, s = 200) => Response.json(d, { status: s }), (s, e) => Response.json({ error: e }, { status: s }), async (a, r) => audit(a, r), { io: diskIO });
+        // Ferramentas da biblioteca (remover fundo, excluir, duplicidades, limpeza), com o disco no lugar do R2.
+        const rm = await mediaRoute(p, req.method, new Request('http://x' + req.url, { method: req.method, body: body && body.length ? body : undefined }), (d, s = 200) => Response.json(d, { status: s }), (s, e) => Response.json({ error: e }, { status: s }), async (a, r) => audit(a, r));
         if (rm) return toRes(res, rm);
         const r2 = await commerceAdmin(p, req.method, new Request('http://x' + req.url, { method: req.method, body: body && body.length ? body : undefined }), (d, s = 200) => Response.json(d, { status: s }), (s, e) => Response.json({ error: e }, { status: s }), async (a, r) => audit(a, r), 'mock-admin');
         if (r2) return toRes(res, r2);
@@ -107,16 +122,15 @@ http.createServer(async (req, res) => {
       if (p === 'admin/media') return send(res, 200, [...store.media].sort((a, b) => b.createdAt - a.createdAt).map(m => ({ url: '/api/media/' + m.id, kind: m.kind, size: m.size, createdAt: m.createdAt, source: m.sourceId ? '/api/media/' + m.sourceId : null, edited: !!m.sourceId })));
       if (p === 'admin/audit') return send(res, 200, store.audit.slice(0, 100));
       if (p === 'admin/upload' || p === 'admin/upload-video') {
+        // Mesmas funções de produção (pipeline, SHA-256, reaproveitamento, fila de limpeza); só o R2 é trocado por disco.
         const f = multipartFile(body, req.headers['content-type'] || ''), video = p.endsWith('video');
-        // Imagem passa pela mesma pipeline de produção (lib/storage.ts › processImage); só o R2 é trocado por disco.
-        let data = f.data, mime = video ? sniffVideo(f.data) : 'image/webp';
-        if (!video) { try { data = (await processImage(f.data)).body; } catch { mime = null; } }
-        if (!mime) return send(res, 400, { error: video ? 'Envie um vídeo MP4 (H.264) ou WebM' : 'Imagem inválida' });
-        const id = randomUUID(); fs.writeFileSync(path.join(mediaDir, id), data);
         const srcField = (body.toString('latin1').match(/name="source"\r\n\r\n(\/api\/media\/[a-f0-9-]{36})/) || [])[1];
         const srcRow = srcField && store.media.find(m => m.id === srcField.split('/').pop());
-        store.media.push({ id, kind: video ? 'video' : 'image', mime, size: data.length, createdAt: new Date(), ...(srcRow ? { sourceId: srcRow.sourceId || srcRow.id, edit: '{"tool":"import"}' } : {}) }); audit('media.upload', id);
-        return send(res, 200, { url: '/api/media/' + id, kind: video ? 'video' : 'image' });
+        try {
+          const r = video ? await uploadVideo(f.data) : srcRow ? await storeImage(f.data, { sourceId: srcRow.sourceId || srcRow.id, edit: '{"tool":"import"}' }) : await storeImage(f.data);
+          if (!r.reused) audit('media.upload', r.url);
+          return send(res, 200, { url: r.url, kind: video ? 'video' : 'image', reused: r.reused, source: srcRow ? '/api/media/' + (srcRow.sourceId || srcRow.id) : null });
+        } catch (e) { return send(res, e.name === 'StorageError' ? 502 : 400, { error: e.name === 'StorageError' ? e.message : video ? 'Envie um vídeo MP4 (H.264) ou WebM' : 'Imagem inválida' }); }
       }
       if (p === 'admin/products/quick') { const b = JSON.parse(body); for (const it of b.items) { const r = store.product.find(x => x.id === it.id); if (!r) return send(res, 400, { error: 'Produto não encontrado.' }); if (typeof it.priceCents === 'number') r.priceCents = it.priceCents; if (typeof it.available === 'boolean') r.available = it.available; } audit('product.quick', String(b.items.length)); return send(res, 200, { ok: true, count: b.items.length }); }
       if (p === 'admin/archive') { const b = JSON.parse(body); const r = store.product.find(x => x.id === b.id); if (r) r.published = false; return send(res, 200, { ok: true }); }

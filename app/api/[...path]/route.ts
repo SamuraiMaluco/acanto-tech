@@ -5,7 +5,7 @@ import {categorySchema,productSchema,decode,publicProduct,parseExtra} from '../.
 import {loadCommerce,publicOffers,publicSettings,resolveShelf,buildPurchase,loadSettings} from '../../../lib/commerce';
 import {appOrigin} from '../../../lib/origin';
 import {commerceAdmin} from '../../../lib/commerce-admin';
-import {upload,uploadVideo,readMedia,storeImage,VIDEO_MAX} from '../../../lib/storage';
+import {upload,uploadVideo,readMedia,storeImage,mediaEtag,VIDEO_MAX} from '../../../lib/storage';
 import {publicPromotions} from '../../../lib/site';
 import {siteRoute} from '../../../lib/site-routes';
 import {activeBlocks,blockSchema,offerPrice} from '../../../lib/content';
@@ -43,8 +43,13 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
   }
   if(p.startsWith('media/')&&method==='GET'){
    const id=p.split('/')[1];if(!uuid.test(id))return fail(404,'Mídia não encontrada');
+   // ETag = conteúdo + revisão: depois de "Substituir imagem tratada" o navegador revalida e pega a nova
+   // (o endereço é o mesmo); sem mudança, responde 304 sem ler o R2.
+   const inm=req.headers.get('if-none-match'),tag=inm?await mediaEtag(id):null;
+   if(tag&&inm===tag)return new NextResponse(null,{status:304,headers:{ETag:tag,'Cache-Control':'public, max-age=3600, stale-while-revalidate=604800'}});
    const m=await readMedia(id,req.headers.get('range'));if(!m)return fail(404,'Mídia não encontrada');
-   const headers:Record<string,string>={'Content-Type':m.mime,'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff','Content-Length':String(m.body.length)};
+   const headers:Record<string,string>={'Content-Type':m.mime,'Cache-Control':m.video?'public, max-age=86400':'public, max-age=3600, stale-while-revalidate=604800','X-Content-Type-Options':'nosniff','Content-Length':String(m.body.length)};
+   if(m.etag)headers.ETag=m.etag;
    if(m.video){headers['Accept-Ranges']='bytes';if(m.partial&&m.contentRange)headers['Content-Range']=m.contentRange;}
    return new NextResponse(new Uint8Array(m.body),{status:m.partial?206:200,headers});
   }
@@ -84,8 +89,7 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
   {const r=await siteRoute(p,method,req,s.user.id,json,fail,(a,res)=>audit(s.user.id,a,res));if(r)return r as any;}
   {const r=await commerceAdmin(p,method,req,json,fail,(a,res)=>audit(s.user.id,a,res),s.user.id);if(r)return r as any;}
   {const r=await mediaRoute(p,method,req,json,fail,(a,res)=>audit(s.user.id,a,res),{limit:()=>rate('cutout:'+s.user.id,30)});if(r)return r as any;}
-  if(p==='admin/media'&&method==='GET')return json((await db.media.findMany({orderBy:{createdAt:'desc'},take:500})).map((m:any)=>({url:`/api/media/${m.id}`,kind:m.kind,size:m.size,createdAt:m.createdAt,source:m.sourceId?`/api/media/${m.sourceId}`:null,edited:!!m.sourceId})));
-  if(p==='admin/upload-video'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos envios seguidos. Aguarde um minuto.');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>VIDEO_MAX)return fail(400,'Vídeo MP4 ou WebM de até 60 MB');const url=await uploadVideo(Buffer.from(await file.arrayBuffer()));await audit(s.user.id,'media.upload-video',url);return json({url,kind:'video'});}
+  if(p==='admin/upload-video'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos envios seguidos. Aguarde um minuto.');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>VIDEO_MAX)return fail(400,'Vídeo MP4 ou WebM de até 60 MB');const r=await uploadVideo(Buffer.from(await file.arrayBuffer()));if(!r.reused)await audit(s.user.id,'media.upload-video',r.url);return json({url:r.url,kind:'video',reused:r.reused});}
   if(p==='admin/audit'&&method==='GET')return json((await db.audit.findMany({orderBy:{createdAt:'desc'},take:100})).map((a:any)=>({action:a.action,resource:a.resource,createdAt:a.createdAt})));
   if(p==='admin/catalog' &&method==='GET')return json({categories:await db.category.findMany(),products:(await db.product.findMany({orderBy:{position:'asc'}})).map(decode)});
   if(p==='admin/categories'&&method==='POST'){const b=categorySchema.parse(await req.json());if(b.parentId){const parent=await db.category.findUnique({where:{id:b.parentId}});if(!parent||parent.parentId)return fail(400,'Escolha uma categoria principal como "dentro de"');}await db.category.upsert({where:{id:b.id},create:b,update:{name:b.name,type:b.type,short:b.short,parentId:b.parentId,position:b.position}});await audit(s.user.id,'category.save',b.id);return json({ok:true});}
@@ -114,9 +118,10 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
   if(p==='admin/archive'&&method==='POST'){const {id}=await req.json();if(typeof id!=='string')return fail(400,'ID inválido');if(!/^[a-z0-9-]{1,80}$/.test(id))return fail(400,'ID inválido');await db.product.update({where:{id},data:{published:false}});await audit(s.user.id,'product.archive',id);return json({ok:true});}
   if(p==='admin/upload'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos uploads');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>8*1024*1024)return fail(400,'Imagem de até 8 MB');// "source": versão recortada de uma foto da biblioteca, feita fora (fica ligada à original para poder trocar nos produtos).
    const src=form.get('source');let sourceId:string|undefined;if(typeof src==='string'&&src){if(!/^\/api\/media\/[a-f0-9-]{36}$/.test(src))return fail(400,'Foto original inválida');const o=await db.media.findUnique({where:{id:src.split('/').pop()!}});if(!o||o.kind!=='image')return fail(404,'Foto original não encontrada');sourceId=o.sourceId||o.id;}
-   const buf=Buffer.from(await file.arrayBuffer());const url=sourceId?await storeImage(buf,{sourceId,edit:JSON.stringify({tool:'import'})}):await upload(buf);await audit(s.user.id,'media.upload',url);return json({url,source:sourceId?'/api/media/'+sourceId:null});}
+   const buf=Buffer.from(await file.arrayBuffer());const r=sourceId?await storeImage(buf,{sourceId,edit:JSON.stringify({tool:'import'})}):await upload(buf);if(!r.reused)await audit(s.user.id,'media.upload',r.url);return json({url:r.url,reused:r.reused,source:sourceId?'/api/media/'+sourceId:null});}
   return fail(404,'Rota não encontrada');
  }catch(e:any){if(e instanceof Error&&e.name==='ZodError'){const i=(e as any).issues?.[0];const custom=i&&i.code==='custom'&&i.message;return json({error:custom||'Dados inválidos; confira os campos',field:i?.path?.join('.')||''},400);}
+  if(e instanceof Error&&e.name==='StorageError')return fail(502,e.message);
   if(e instanceof Error&&e.message&&/^(Imagem inválida|Vídeo de até|Envie um vídeo|Storage não configurado)/.test(e.message))return fail(400,e.message==='Storage não configurado'?'Armazenamento de mídias (R2) não configurado no servidor.':e.message);console.error('API error',p,e instanceof Error?e.name:'unknown');return fail(400,'Não foi possível concluir a operação');}
 }
 export const GET=handle;export const POST=handle;

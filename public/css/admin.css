@@ -695,7 +695,7 @@ button.mi-body { background: none; border: 0; padding: 0; color: inherit; font: 
 .lib-item .mi-tools { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 10px 10px; }
 .acanto-dialog.cutout { width: min(96vw, 820px); padding-top: 26px; }
 .acanto-dialog.cutout > p.muted { font-size: 14px; }
-.co-panes { display: grid; grid-template-columns: repeat(2, minmax(0, min(100%, 34vh))); justify-content: center; gap: 14px; margin: 12px 0 10px; }
+.co-panes { display: grid; grid-template-columns: repeat(2, minmax(0, min(100%, 29vh))); justify-content: center; gap: 14px; margin: 12px 0 10px; }
 .co-fig { margin: 0; display: grid; gap: 8px; }
 .co-fig figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .co-pane { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--stage); display: grid; place-items: center; }
@@ -738,3 +738,47 @@ button.mi-body { background: none; border: 0; padding: 0; color: inherit; font: 
 .stg-color { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); cursor: pointer; }
 .stg-color input[type=color] { width: 40px; height: 32px; padding: 2px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--panel-2); cursor: pointer; }
 .stage-pick > .hint { margin-top: 8px; }
+
+/* ---------- biblioteca: filtros, seleção, uso e exclusão ---------- */
+.lib-summary { margin: 14px 0 8px; line-height: 1.7; }
+.lib-summary .link-btn { font-size: 13px; padding: 0; }
+.lib-pending { color: var(--text-2); }
+.lib-tools { align-items: center; justify-content: space-between; margin: 4px 0 8px; }
+.lib-all { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.lib-all input, .mi-check { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+.chip-n { margin-left: 6px; font-weight: 500; opacity: .7; font-size: 12px; }
+.lib-item .mi-pic { position: relative; }
+.mi-check { position: absolute; top: 8px; left: 8px; z-index: 1; margin: 0; box-shadow: 0 0 0 3px rgba(0, 0, 0, .35); border-radius: 4px; }
+.lib-item.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.mi-where { margin: 4px 10px 0; font-size: 12.5px; color: var(--text-2); }
+.mi-where summary { cursor: pointer; font-weight: 600; color: var(--text-2); }
+.mi-where ul { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 3px; }
+.mi-tools .bar-gap { flex: 1; }
+.mi-del { color: var(--muted); }
+.mi-del:hover { color: var(--danger); }
+.lib-groups { display: grid; gap: 22px; padding-bottom: 80px; }
+.lib-group { display: grid; gap: 10px; padding: 14px; border: 1px dashed var(--line-2); border-radius: 16px; }
+.lib-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.lib-group-head h3 { font-size: 16px; }
+.lib-group-head .hint { margin: 0; }
+.lib-bar { align-items: center; }
+.lib-count { font-weight: 600; }
+.lib-reasons { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; max-height: 46vh; overflow: auto; }
+.lib-reasons li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); font-size: 14px; }
+.lib-reasons img { width: 40px; height: 40px; object-fit: contain; border-radius: 8px; background: var(--stage); flex: none; }
+.co-mode { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.co-mode-opt { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.co-mode-opt input { margin-top: 4px; accent-color: var(--accent); }
+.co-mode-opt span { display: grid; gap: 2px; } .co-mode-opt small { color: var(--muted); font-size: 13px; }
+.co-scope .hint { margin: 2px 0 0 26px; }
+
+.co-actions { align-items: center; flex-wrap: wrap; } .co-actions .bar-gap { flex: 1; } .co-actions .link-btn { font-size: 13px; }
+.co-mode { margin-top: 10px; padding-top: 10px; }
+.media-item.lib-item { display: flex; flex-direction: column; }
+.lib-item figcaption { min-height: 0; }
+.lib-item .mi-tools { margin-top: auto; padding-top: 10px; }
+.lib-item .mi-tools .link-btn { font-size: 13px; }
+.lib-item .mi-tools { flex-wrap: nowrap; gap: 6px; }
+.lib-item .mi-tools .btn { flex: none; }
+.lib-item .mi-del { width: 32px; height: 32px; flex: none; }
+.lib-item .mi-sub { margin: 8px 10px 0; padding: 0; font-size: 13px; justify-self: start; align-self: flex-start; }

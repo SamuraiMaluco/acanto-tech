@@ -790,38 +790,184 @@
   }
 
   /* ---------- fotos e vídeos ---------- */
+  // Biblioteca: filtros, ordenação, seleção múltipla e exclusão segura. Quem decide o que pode sair é o
+  // servidor (confere todos os usos de novo); o painel só mostra e pede confirmação.
+  var MF = [['all', 'Todas'], ['orig', 'Originais'], ['cut', 'Sem fundo'], ['video', 'Vídeos'], ['used', 'Em uso'], ['unused', 'Sem uso'], ['dup', 'Duplicidades']];
+  var MSORT = [['new', 'Mais recentes'], ['old', 'Mais antigas'], ['big', 'Maiores primeiro'], ['small', 'Menores primeiro']];
+  function bytes(n) { return n >= 1048576 ? (n / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function media(main) {
-    var grid = h('div', { class: 'media-grid big' });
-    function byUrl(u) { return data.media.filter(function (m) { return m.url === u; })[0]; }
+    var lib = { items: [], summary: null }, filter = 'all', sort = 'new', picked = {}, loading = true;
+    var summary = h('p', { class: 'lib-summary muted small', 'aria-live': 'polite' });
+    var chips = h('div', { class: 'chips-row', role: 'group', 'aria-label': 'Mostrar' });
+    var sortSel = h('select', { 'aria-label': 'Ordenar' }, MSORT.map(function (x) { return h('option', { value: x[0], text: x[1] }); }));
+    var allBox = h('input', { type: 'checkbox', id: 'lib-all' });
+    var grid = h('div', { class: 'lib-groups' });
+    var count = h('span', { class: 'lib-count', 'aria-live': 'polite' });
+    var delSel = h('button', { type: 'button', class: 'btn danger', text: 'Excluir selecionadas' });
+    var clearSel = h('button', { type: 'button', class: 'btn ghost', text: 'Limpar seleção', onclick: function () { picked = {}; draw(); } });
+    var bar = h('div', { class: 'savebar lib-bar', hidden: true }, [count, h('span', { class: 'bar-gap' }), clearSel, delSel]);
+    sortSel.addEventListener('change', function () { sort = sortSel.value; draw(); });
+    allBox.addEventListener('change', function () { visible().forEach(function (m) { if (allBox.checked) picked[m.url] = true; else delete picked[m.url]; }); draw(); });
+
+    async function load() {
+      try { lib = await api('/api/admin/media/library'); }
+      catch (e) { toast(e.message, 'error'); }
+      loading = false;
+      // Mantém a lista dos seletores do painel em sincronia com a biblioteca.
+      data.media.length = 0; lib.items.forEach(function (m) { data.media.push(m); });
+      Object.keys(picked).forEach(function (u) { if (!lib.items.some(function (m) { return m.url === u; })) delete picked[u]; });
+      draw();
+    }
+    function visible() {
+      var l = lib.items.filter(function (m) {
+        return filter === 'all' || (filter === 'orig' && m.kind === 'image' && !m.edited) || (filter === 'cut' && m.edited) || (filter === 'video' && m.kind === 'video') ||
+          (filter === 'used' && m.used) || (filter === 'unused' && !m.used) || (filter === 'dup' && m.dupKey);
+      });
+      var t = function (m) { return Date.parse(m.createdAt) || 0; };
+      l.sort(function (a, b) { return sort === 'old' ? t(a) - t(b) : sort === 'big' ? (b.size || 0) - (a.size || 0) : sort === 'small' ? (a.size || 0) - (b.size || 0) : t(b) - t(a); });
+      if (filter === 'dup') l.sort(function (a, b) { return a.dupKey < b.dupKey ? -1 : a.dupKey > b.dupKey ? 1 : 0; });
+      return l;
+    }
+    function drawSummary() {
+      var s = lib.summary; if (!s) { summary.replaceChildren(loading ? 'Carregando a biblioteca…' : ''); return; }
+      var parts = [plural(s.count, 'arquivo', 'arquivos') + ' · ' + bytes(s.bytes), plural(s.unused, 'sem uso', 'sem uso')];
+      var dupTxt = s.hashed ? plural(s.dupGroups, 'grupo de duplicidade', 'grupos de duplicidade') + (s.hashed < s.count ? ' entre ' + s.hashed + ' verificados' : '') : null;
+      summary.replaceChildren(parts.join(' · ') + (dupTxt ? ' · ' + dupTxt : ''));
+      if (s.hashed < s.count) summary.append(' · ', h('button', { type: 'button', class: 'link-btn', text: 'Verificar duplicidades (' + (s.count - s.hashed) + ' sem verificação)', onclick: function (e) { verify(e.currentTarget); } }));
+      if (s.pendingCleanup) summary.append(h('br'), h('span', { class: 'lib-pending', text: plural(s.pendingCleanup, 'arquivo aguarda', 'arquivos aguardam') + ' limpeza no armazenamento (sem mídia na biblioteca). ' }),
+        h('button', { type: 'button', class: 'link-btn', text: 'Limpar armazenamento', onclick: function (e) { cleanup(e.currentTarget); } }));
+    }
+    function drawChips() {
+      var n = function (k) { return lib.items.filter(function (m) { return k === 'all' || (k === 'orig' && m.kind === 'image' && !m.edited) || (k === 'cut' && m.edited) || (k === 'video' && m.kind === 'video') || (k === 'used' && m.used) || (k === 'unused' && !m.used) || (k === 'dup' && m.dupKey); }).length; };
+      chips.replaceChildren.apply(chips, MF.map(function (f) {
+        return h('button', { type: 'button', class: 'chip-a' + (filter === f[0] ? ' on' : ''), 'aria-pressed': String(filter === f[0]), onclick: function () { filter = f[0]; draw(); } }, [f[1], h('span', { class: 'chip-n', text: String(n(f[0])) })]);
+      }));
+    }
+    function card(m) {
+      var v = m.kind === 'video', on = !!picked[m.url], tools = h('div', { class: 'mi-tools' }), sub = '';
+      var src = m.url + (m.updatedAt ? '?v=' + Date.parse(m.updatedAt) : '');
+      var check = h('input', { type: 'checkbox', class: 'mi-check', checked: on, 'aria-label': 'Selecionar ' + (v ? 'vídeo' : 'foto') + ' de ' + A.when(m.createdAt) });
+      check.addEventListener('change', function () { if (check.checked) picked[m.url] = true; else delete picked[m.url]; draw(); });
+      if (!v && !m.edited) tools.append(h('button', { type: 'button', class: 'btn ghost small', onclick: function () { var last = latestVersion(m.url); cutoutEditor(m.url, load, { target: last }); } }, [m.versions ? 'Ajustar fundo' : 'Remover fundo']));
+      if (m.edited && m.source) {
+        tools.append(h('button', { type: 'button', class: 'btn ghost small', onclick: function () { cutoutEditor(m.source, load, { target: m.url }); } }, ['Ajustar']));
+        sub = h('button', { type: 'button', class: 'link-btn mi-sub', title: 'Os produtos que usam esta versão voltam a usar a foto original', text: 'Voltar para a original', onclick: function () { restoreOriginal(m.url, m.source, load); } });
+      }
+      tools.append(h('span', { class: 'bar-gap' }), A.iconBtn('trash', 'Excluir', function () { deleteOne(m); }, 'mi-del'));
+      var where = m.refs.length ? h('details', { class: 'mi-where' }, [h('summary', { text: m.used ? 'Em uso · ' + plural(m.refs.filter(function (r) { return r.block; }).length, 'lugar', 'lugares') : 'Só no histórico' }),
+        h('ul', {}, m.refs.map(function (r) { return h('li', { class: r.block ? '' : 'muted', text: r.label }); }))]) : h('p', { class: 'mi-where muted', text: 'Sem uso' });
+      return h('figure', { class: 'media-item lib-item' + (m.edited ? ' is-cutout' : '') + (on ? ' picked' : '') }, [
+        h('div', { class: 'mi-pic' }, [check, v ? h('video', { src: m.url, preload: 'metadata', muted: true, controls: true }) : h('img', { src: src, alt: '', loading: 'lazy' })]),
+        h('figcaption', { class: 'muted small' }, [m.edited ? h('span', { class: 'pill draft', text: 'Sem fundo' }) : '', m.dupKey ? h('span', { class: 'pill scheduled', text: 'Duplicidade' }) : '',
+          h('span', { text: (v ? 'Vídeo · ' : '') + (m.size ? bytes(m.size) + ' · ' : '') + A.when(m.createdAt) })]),
+        where, sub, tools]);
+    }
+    function latestVersion(url) {
+      var v = lib.items.filter(function (m) { return m.source === url; }).sort(function (a, b) { return Date.parse(b.updatedAt || b.createdAt) - Date.parse(a.updatedAt || a.createdAt); })[0];
+      return v ? v.url : null;
+    }
     function draw() {
-      grid.replaceChildren.apply(grid, data.media.length ? data.media.map(function (m) {
-        var v = m.kind === 'video', tools = h('div', { class: 'mi-tools' });
-        if (!v && !m.edited) tools.append(h('button', { type: 'button', class: 'btn small', onclick: function () { cutoutEditor(m.url, draw); } }, ['Remover fundo']));
-        if (m.edited && m.source) {
-          tools.append(h('button', { type: 'button', class: 'btn ghost small', title: 'Os produtos que usam esta versão voltam a usar a foto original', onclick: function () { restoreOriginal(m.url, m.source, draw); } }, ['Voltar para a original']));
-          if (byUrl(m.source)) tools.append(h('button', { type: 'button', class: 'link-btn', text: 'Ajustar de novo', onclick: function () { cutoutEditor(m.source, draw); } }));
-        }
-        return h('figure', { class: 'media-item lib-item' + (m.edited ? ' is-cutout' : '') }, [
-          h('div', { class: 'mi-pic' }, [v ? h('video', { src: m.url, preload: 'metadata', muted: true, controls: true }) : h('img', { src: m.url, alt: '', loading: 'lazy' })]),
-          h('figcaption', { class: 'muted small' }, [m.edited ? h('span', { class: 'pill', text: 'Sem fundo' }) : '', (v ? 'Vídeo · ' : '') + A.when(m.createdAt)]),
-          v ? '' : tools]);
-      }) : [h('p', { class: 'muted', text: 'Nada enviado ainda.' })]);
+      drawSummary(); drawChips();
+      var l = visible(), n = Object.keys(picked).length;
+      grid.replaceChildren();
+      if (loading) grid.append(h('p', { class: 'muted', text: 'Carregando…' }));
+      else if (!l.length) grid.append(h('p', { class: 'empty-list', text: lib.items.length ? (filter === 'dup' ? (lib.summary && lib.summary.hashed < lib.summary.count ? 'Nenhuma duplicidade entre os arquivos verificados. Use “Verificar duplicidades” para conferir os antigos.' : 'Nenhuma duplicidade: cada arquivo aparece uma vez só.') : 'Nada com esse filtro.') : 'Nada enviado ainda.' }));
+      else if (filter === 'dup') {
+        var groups = {}; l.forEach(function (m) { (groups[m.dupKey] = groups[m.dupKey] || []).push(m); });
+        Object.keys(groups).forEach(function (k) {
+          var g = groups[k], unused = g.filter(function (m) { return !m.used; });
+          // Sugestão: manter a mais antiga (ou a que está em uso) e selecionar as demais sem uso.
+          var keep = g.filter(function (m) { return m.used; })[0] || g.slice().sort(function (a, b) { return Date.parse(a.createdAt) - Date.parse(b.createdAt); })[0];
+          var extra = unused.filter(function (m) { return m !== keep; });
+          grid.append(h('section', { class: 'lib-group' }, [h('div', { class: 'lib-group-head' }, [h('h3', { text: plural(g.length, 'arquivo idêntico', 'arquivos idênticos') }),
+            h('p', { class: 'hint', text: 'Mesmo conteúdo, byte a byte (SHA-256). ' + (extra.length ? 'Fica uma; as cópias sem uso podem sair.' : 'Todas estão em uso: troque nos produtos antes de excluir.') }),
+            extra.length ? h('button', { type: 'button', class: 'link-btn', text: 'Selecionar ' + plural(extra.length, 'cópia sem uso', 'cópias sem uso'), onclick: function () { extra.forEach(function (m) { picked[m.url] = true; }); draw(); } }) : '']),
+            h('div', { class: 'media-grid big' }, g.map(card))]));
+        });
+      } else grid.append(h('div', { class: 'media-grid big' }, l.map(card)));
+      allBox.checked = !!l.length && l.every(function (m) { return picked[m.url]; });
+      allBox.indeterminate = !allBox.checked && l.some(function (m) { return picked[m.url]; });
+      count.textContent = plural(n, 'selecionada', 'selecionadas');
+      bar.hidden = !n;
+    }
+    function deleteOne(m) {
+      var block = m.refs.filter(function (r) { return r.block; });
+      if (block.length) { usedDialog(m, block); return; }
+      var hist = m.refs.filter(function (r) { return !r.block; });
+      A.confirmDialog('Excluir ' + (m.kind === 'video' ? 'este vídeo' : 'esta foto') + '?', 'Sai da biblioteca e do armazenamento de vez. Não dá para desfazer.' + (hist.length ? ' ' + hist[0].label + '.' : ''), 'Excluir', true).then(function (go) { if (go) remove([m.url]); });
+    }
+    function usedDialog(m, block) {
+      var d = h('dialog', { class: 'acanto-dialog wide', 'aria-labelledby': 'mu-t' });
+      d.append(h('h2', { id: 'mu-t', text: 'Esta mídia está em uso' }), h('p', { class: 'muted', text: 'Para excluir, troque ou remova a mídia nestes lugares. Assim a loja nunca mostra imagem quebrada.' }),
+        h('ul', { class: 'lib-reasons' }, block.map(function (r) { return h('li', { text: r.label }); })),
+        h('div', { class: 'cf-actions' }, [h('button', { type: 'button', class: 'btn', text: 'Entendi', onclick: function () { d.close(); } })]));
+      d.addEventListener('close', function () { d.remove(); }); document.body.append(d); d.showModal();
+    }
+    delSel.addEventListener('click', function () {
+      var urls = Object.keys(picked), items = lib.items.filter(function (m) { return picked[m.url]; }), used = items.filter(function (m) { return m.used; }).length;
+      A.confirmDialog('Excluir ' + plural(urls.length, 'mídia', 'mídias') + '?', (used ? plural(used, 'está em uso e será preservada', 'estão em uso e serão preservadas') + '. ' : '') + 'As demais saem da biblioteca e do armazenamento de vez. Não dá para desfazer.', 'Excluir', true)
+        .then(function (go) { if (go) remove(urls, delSel); });
+    });
+    async function remove(urls, btn) {
+      var run = btn ? function (fn) { return A.run(btn, 'Excluindo…', fn); } : function (fn) { return fn(); };
+      try {
+        var r = await run(function () { return api('/api/admin/media/delete', { media: urls }); });
+        r.deleted.forEach(function (u) { delete picked[u]; });
+        await load();
+        if (!r.kept.length && !r.storagePending.length) { toast(r.deleted.length === 1 ? 'Excluída.' : plural(r.deleted.length, 'mídia excluída', 'mídias excluídas') + '.'); return; }
+        resultDialog(r);
+      } catch (e) { if (!btn) toast(e.message, 'error'); }
+    }
+    function resultDialog(r) {
+      var d = h('dialog', { class: 'acanto-dialog wide', 'aria-labelledby': 'mr-t' });
+      d.append(h('h2', { id: 'mr-t', text: r.deleted.length ? plural(r.deleted.length, 'mídia excluída', 'mídias excluídas') : 'Nada foi excluído' }));
+      if (r.kept.length) d.append(h('h3', { class: 'co-h3', text: plural(r.kept.length, 'preservada por estar em uso', 'preservadas por estarem em uso') }),
+        h('ul', { class: 'lib-reasons' }, r.kept.map(function (k) {
+          var m = lib.items.filter(function (x) { return x.url === k.url; })[0];
+          return h('li', {}, [m && m.kind === 'image' ? h('img', { src: k.url, alt: '' }) : '', h('span', { text: k.reasons.join(' · ') })]);
+        })));
+      if (r.storagePending.length) d.append(h('p', { class: 'hint', text: 'O armazenamento não respondeu para ' + plural(r.storagePending.length, 'arquivo', 'arquivos') + '. Já saíram da biblioteca e ficaram listados para “Limpar armazenamento”; nada se perde de vista.' }));
+      d.append(h('div', { class: 'cf-actions' }, [h('button', { type: 'button', class: 'btn', text: 'Entendi', onclick: function () { d.close(); } })]));
+      d.addEventListener('close', function () { d.remove(); }); document.body.append(d); d.showModal();
+    }
+    async function verify(btn) {
+      try {
+        var total = 0, r;
+        do { r = await A.run(btn, 'Verificando…', function () { return api('/api/admin/media/hash', {}); }); total += r.done; } while (r.done > 0 && r.remaining > 0);
+        await load();
+        toast(r.failed ? total + ' verificados; ' + plural(r.failed, 'arquivo não pôde', 'arquivos não puderam') + ' ser lido(s) agora. Tente de novo mais tarde.' : 'Verificação concluída: ' + plural(lib.summary.dupGroups, 'grupo de duplicidade', 'grupos de duplicidade') + '.');
+        if (lib.summary.dupGroups) { filter = 'dup'; draw(); }
+      } catch (e) { /* toast já exibido */ }
+    }
+    async function cleanup(btn) {
+      if (!await A.confirmDialog('Limpar o armazenamento?', 'Apaga do armazenamento os arquivos que já não têm mídia na biblioteca (exclusões e trocas anteriores). Nenhuma mídia da biblioteca é afetada.', 'Limpar')) return;
+      try {
+        var r = await A.run(btn, 'Limpando…', function () { return api('/api/admin/media/cleanup', {}); });
+        await load();
+        toast(r.removed + ' removido(s).' + (r.failed ? ' ' + r.failed + ' não respondeu(ram); tente de novo depois.' : '') + (r.remaining ? ' ' + r.remaining + ' ainda na fila.' : ''));
+      } catch (e) { /* toast já exibido */ }
     }
     main.append(A.head('Fotos e vídeos', 'Tudo o que você enviar aqui pode ser usado nos produtos, no site e nas promoções. Em fotos com fundo liso, use “Remover fundo”: a original continua guardada.'),
-      dropzone({ kind: 'both', multiple: true, label: 'Enviar fotos ou vídeos', hint: 'Arraste para cá ou clique. Fotos JPG, PNG ou WebP até 8 MB (PNG/WebP com fundo transparente ficam recortados na loja); vídeos MP4 ou WebM até 60 MB.', onDone: draw }), grid);
-    draw();
+      dropzone({ kind: 'both', multiple: true, label: 'Enviar fotos ou vídeos', hint: 'Arraste para cá ou clique. Fotos JPG, PNG ou WebP até 8 MB (PNG/WebP com fundo transparente ficam recortados na loja); vídeos MP4 ou WebM até 60 MB. Arquivo idêntico a um já enviado não é duplicado.', onDone: load }),
+      summary, h('div', { class: 'toolbar lib-tools' }, [h('label', { class: 'lib-all', for: 'lib-all' }, [allBox, h('span', { text: 'Selecionar todas' })]), sortSel]), chips, grid, bar);
+    draw(); load();
   }
 
   /* ----- remover fundo uniforme: prévia antes/depois, ajustes, salvar como nova foto, trocar nos produtos ----- */
-  function cutoutEditor(url, done) {
-    var opts = { tolerance: null, feather: 1, holes: false }, suggested = null, seq = 0, timer = 0, last = null;
+  function cutoutEditor(url, done, eo) {
+    eo = eo || {};
+    // "Ajustar": parte dos ajustes da versão tratada e, por padrão, SUBSTITUI essa versão (sem nova cópia).
+    var cur = eo.target ? data.media.filter(function (m) { return m.url === eo.target; })[0] : null, prev = cur && cur.options;
+    var mode = { v: eo.target ? 'replace' : 'new' };
+    var opts = { tolerance: prev && typeof prev.tolerance === 'number' ? prev.tolerance : null, feather: prev && typeof prev.feather === 'number' ? prev.feather : 1, holes: !!(prev && prev.holes) }, suggested = null, seq = 0, timer = 0, last = null;
     var d = h('dialog', { class: 'acanto-dialog cutout', 'aria-labelledby': 'co-t' });
     var close = h('button', { type: 'button', class: 'dialog-close', 'aria-label': 'Fechar', onclick: function () { d.close(); } }, [svg('close')]);
     var after = h('img', { alt: 'Como fica sem o fundo' }), afterBox = h('div', { class: 'co-pane co-after bg-check', 'aria-busy': 'true' }, [after, h('span', { class: 'co-wait', text: 'Calculando…' })]);
     var status = h('div', { class: 'co-status', role: 'status', 'aria-live': 'polite' });
-    var tol = h('input', { type: 'range', min: '2', max: '80', step: '1', value: '18' }), tolOut = h('output', { text: 'automática' });
-    var fea = h('input', { type: 'range', min: '0', max: '4', step: '0.5', value: '1' }), feaOut = h('output', { text: '1 px' });
-    var holes = A.toggle('Remover também vãos internos', false, 'Áreas fechadas com a cor do fundo, como o vão de uma alça ou de um aro. Deixe desligado se o produto tem partes dessa cor.');
+    var tol = h('input', { type: 'range', min: '2', max: '80', step: '1', value: String(opts.tolerance || 18) }), tolOut = h('output', { text: opts.tolerance ? String(opts.tolerance) : 'automática' });
+    var fea = h('input', { type: 'range', min: '0', max: '4', step: '0.5', value: String(opts.feather) }), feaOut = h('output', { text: opts.feather + ' px' });
+    var holes = A.toggle('Remover também vãos internos', opts.holes, 'Áreas fechadas com a cor do fundo, como o vão de uma alça ou de um aro. Deixe desligado se o produto tem partes dessa cor.');
     var auto = h('button', { type: 'button', class: 'link-btn', text: 'Usar a sugerida', onclick: function () { opts.tolerance = null; if (suggested) tol.value = suggested; tolOut.textContent = 'automática'; schedule(); } });
     var bgSeg = h('div', { class: 'segment co-bgs', role: 'radiogroup', 'aria-label': 'Ver o resultado sobre' });
     [['check', 'Xadrez'], ['dark', 'Grafite'], ['light', 'Claro']].forEach(function (x, i) {
@@ -829,7 +975,20 @@
       r.addEventListener('change', function () { afterBox.className = 'co-pane co-after bg-' + x[0]; });
       bgSeg.append(r, h('label', { for: id, text: x[1] }));
     });
-    var save = h('button', { type: 'button', class: 'btn', text: 'Salvar como nova foto', disabled: true });
+    var save = h('button', { type: 'button', class: 'btn', text: eo.target ? 'Substituir versão sem fundo' : 'Salvar como nova foto', disabled: true });
+    var scope = h('div', { class: 'co-scope', 'aria-live': 'polite' }), modeBox = h('div', { class: 'co-mode' });
+    if (eo.target) {
+      [['replace', 'Substituir a versão sem fundo', 'Mesmo arquivo, atualizado em todos os lugares que já usam esta versão. A original continua guardada.'], ['new', 'Salvar como nova cópia', 'A versão atual fica como está; a nova entra na biblioteca.']].forEach(function (x, i) {
+        var id = 'comode' + x[0], r = h('input', { type: 'radio', name: 'comode', id: id, checked: i === 0 });
+        r.addEventListener('change', function () { mode.v = x[0]; save.textContent = x[0] === 'replace' ? 'Substituir versão sem fundo' : 'Salvar como nova cópia'; scope.hidden = x[0] !== 'replace'; });
+        modeBox.append(h('label', { class: 'co-mode-opt', for: id }, [r, h('span', {}, [h('b', { text: x[1] }), h('small', { text: x[2] })])]));
+        if (i === 0) modeBox.append(scope);
+      });
+      A.api('/api/admin/media/usage?media=' + encodeURIComponent(eo.target)).then(function (u) {
+        var used = u.refs.filter(function (r) { return r.block; });
+        scope.replaceChildren(used.length ? h('p', { class: 'hint' }, ['A substituição vale na hora em: ', h('b', { text: used.map(function (r) { return r.label; }).join(' · ') })]) : h('p', { class: 'hint', text: 'Esta versão ainda não está em uso em nenhum lugar.' }));
+      }).catch(function () {});
+    }
     var keep = h('button', { type: 'button', class: 'btn ghost', text: 'Manter a original', onclick: function () { d.close(); } });
     var pick = h('input', { type: 'file', accept: 'image/png,image/webp', class: 'sr-only', id: 'co-up' });
     var upl = h('label', { for: 'co-up', class: 'link-btn', text: 'Enviar uma versão já recortada (PNG/WebP)' });
@@ -838,13 +997,13 @@
         h('figure', { class: 'co-fig' }, [afterBox, h('figcaption', {}, ['Depois', bgSeg])])]),
       status,
       h('div', { class: 'co-controls' }, [
-        h('div', { class: 'afield' }, [h('label', { for: 'co-tol' }, ['Tolerância ', tolOut]), tol, h('small', { class: 'hint' }, ['Quanto a cor pode variar e ainda contar como fundo. Aumente se sobrou fundo; diminua se partes claras do produto sumiram. ', auto])]),
+        h('div', { class: 'afield' }, [h('label', { for: 'co-tol' }, ['Tolerância ', tolOut]), tol, h('small', { class: 'hint' }, ['Aumente se sobrou fundo; diminua se partes claras do produto sumiram. ', auto])]),
         h('div', { class: 'afield' }, [h('label', { for: 'co-fea' }, ['Suavização da borda ', feaOut]), fea]),
         holes.el])]);
     tol.id = 'co-tol'; fea.id = 'co-fea';
     d.append(close, h('h2', { id: 'co-t', text: 'Remover fundo' }),
       h('p', { class: 'muted', text: 'Só sai a cor das bordas que estiver ligada a elas: partes do produto da mesma cor, no meio da foto, ficam. Nada muda na loja até você salvar e escolher onde usar.' }),
-      body, h('div', { class: 'co-alt' }, [pick, upl]), h('div', { class: 'cf-actions' }, [keep, save]));
+      body, modeBox, h('div', { class: 'cf-actions co-actions' }, [pick, upl, h('span', { class: 'bar-gap' }), keep, save]));
 
     function quality(st) {
       var label = { boa: 'Recorte limpo', atencao: 'Confira antes de usar', ruim: 'Recorte de baixa qualidade' }[st.quality];
@@ -876,8 +1035,14 @@
       (warn ? A.confirmDialog('Salvar mesmo assim?', 'O recorte foi avaliado como de baixa qualidade. A original continua na biblioteca.', 'Salvar') : Promise.resolve(true)).then(function (go) {
         if (!go) return;
         A.run(save, 'Salvando…', async function () {
-          var r = await A.api('/api/admin/media/cutout/save', { media: url, options: opts });
-          data.media.unshift({ url: r.url, kind: 'image', createdAt: new Date().toISOString(), source: url, edited: true });
+          var body = { media: url, options: opts, mode: mode.v }; if (mode.v === 'replace') body.target = eo.target;
+          var r = await A.api('/api/admin/media/cutout/save', body);
+          if (r.mode === 'replace') {
+            var n = r.usage.refs.filter(function (x) { return x.block; }).length;
+            toast(r.unchanged ? 'Nenhuma diferença para a versão atual: nada foi gravado.' : 'Versão sem fundo atualizada' + (n ? ' em ' + n + (n === 1 ? ' lugar' : ' lugares') : '') + '. Nenhuma cópia nova foi criada.');
+            d.close(); done(); return;
+          }
+          if (r.reused) toast('Essa versão já existia na biblioteca: nada foi duplicado.');
           done(); useVersion(d, url, r.url, r.usage);
         }).catch(function () {});
       });

@@ -4,7 +4,8 @@ const DEFAULTS = {
   siteSection: () => ({ live: null, position: 0, hidden: false, publishedAt: null }),
   promotion: () => ({ live: null, position: 0, publishedAt: null }),
   contentVersion: () => ({}),
-  media: () => ({ kind: 'image', mime: 'image/webp', size: 0 }),
+  media: () => ({ kind: 'image', mime: 'image/webp', size: 0, rev: 0 }),
+  storageOrphan: () => ({}),
   product: () => ({ published: false, available: true, featured: false, position: 0, badge: '', gallery: '[]', videoId: '' }),
   audit: () => ({}), category: () => ({}), contentBlock: () => ({ published: false })
 };
