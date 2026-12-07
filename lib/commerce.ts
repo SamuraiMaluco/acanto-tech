@@ -4,7 +4,7 @@
 import { z } from 'zod';
 import { db } from './db';
 import { decode, publicProduct, CATEGORY_TYPES } from './catalog';
-import { inWindow, navItemSchema, heroSchema, HERO_DEFAULT, type Section } from './site-schema';
+import { inWindow, navItemSchema, heroSchema, HERO_DEFAULT, photoStageSchema, PHOTO_STAGE_DEFAULT, type Section } from './site-schema';
 import type { ActivePromo, PromoItem } from './pricing';
 import { finalPrice } from './pricing';
 
@@ -32,7 +32,8 @@ export const settingsSchema = z.object({
   installments: z.object({ count: z.number().int().min(0).max(24).default(18), factor: z.number().min(1).max(3).default(1.187) }).strict().default({ count: 18, factor: 1.187 }),
   terms: z.array(z.object({ id: slug, label: req(60), text: text(240).default('') }).strict()).max(16).default(DEFAULT_TERMS),
   quickNav: z.object({ enabled: z.boolean().default(true), items: z.array(navItemSchema).max(16).default([]) }).strict().default({ enabled: true, items: [] }),
-  hero: heroSchema.default(HERO_DEFAULT)
+  hero: heroSchema.default(HERO_DEFAULT),
+  photoStage: photoStageSchema.default(PHOTO_STAGE_DEFAULT)
 }).strict().superRefine((s, ctx) => {
   if (new Set(s.payments.map(p => p.id)).size !== s.payments.length) ctx.addIssue({ code: 'custom', message: 'Forma de pagamento repetida' });
   if (new Set(s.terms.map(t => t.id)).size !== s.terms.length) ctx.addIssue({ code: 'custom', message: 'Condição comercial repetida' });
@@ -70,7 +71,7 @@ export function liveHeroSlides(hero: Settings['hero'], refs: PublicRefs | null, 
 }
 export function publicSettings(s: Settings, show: boolean, refs: PublicRefs | null = null, now = Date.now()) {
   const hero = heroSchema.safeParse(s.hero).success ? s.hero : HERO_DEFAULT as Settings['hero'];
-  return { headline: s.headline, description: s.description, intro: s.intro, motion: s.motion, priceLabel: s.priceLabel, payments: s.payments, installments: show ? s.installments : { count: 0, factor: 1 }, terms: s.terms, quickNav: { enabled: s.quickNav.enabled, items: s.quickNav.items.filter(i => inWindow(i)) },
+  return { headline: s.headline, description: s.description, intro: s.intro, motion: s.motion, photoStage: s.photoStage, priceLabel: s.priceLabel, payments: s.payments, installments: show ? s.installments : { count: 0, factor: 1 }, terms: s.terms, quickNav: { enabled: s.quickNav.enabled, items: s.quickNav.items.filter(i => inWindow(i)) },
     hero: { ...hero, slides: liveHeroSlides(hero, refs, now) } };
 }
 

@@ -17,6 +17,12 @@ const vimeo = z.string().regex(/^\d{6,12}$/);
 export const SLOTS = ['topo', 'meio', 'catalogo', 'final'] as const;
 export const PALETTE = ['#f7d046', '#ff5a36', '#2fbf71', '#5b8def', '#f5f5f7'] as const; // cores autorizadas
 const accent = z.enum(PALETTE).default('#f7d046');
+// Fundo das fotos de produto (cards, prateleiras, galeria, carrossel). Cores livres, mas só como #rrggbb.
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+export const PHOTO_STAGES = ['graphite', 'glow', 'transparent', 'light', 'gradient', 'color'] as const;
+export const photoBgSchema = z.object({ style: z.enum(PHOTO_STAGES).default('graphite'), c1: hexColor.default('#2a2a30'), c2: hexColor.default('#0d0d10') }).strict();
+export const photoStageSchema = photoBgSchema.extend({ hero: z.boolean().default(false) }).strict();
+export const PHOTO_STAGE_DEFAULT = { style: 'graphite' as const, c1: '#2a2a30', c2: '#0d0d10', hero: false };
 const visibility = z.enum(['all', 'desktop', 'mobile']).default('all');
 
 export const linkSchema = z.discriminatedUnion('kind', [
@@ -163,6 +169,8 @@ export const componentSchema = z.discriminatedUnion('type', [
     exclude: z.array(slug).max(200).default([]),
     hidden: z.array(slug).max(200).default([]),
     priceDisplay: z.enum(['auto', 'current', 'from', 'consult', 'hide']).default('auto'),
+    // Fundo das fotos só nesta prateleira (null = o mesmo da loja).
+    photoBg: photoBgSchema.nullable().default(null),
     discount: shelfDiscountSchema.default({ enabled: false, mode: 'percent', value: 0, condition: '', conditionLabel: '', name: '', applyTo: 'listed', listed: [], excludeProducts: [], excludeVariants: [], startsAt: null, endsAt: null, show: { badge: true, strike: true, saved: false, countdown: false } })
   }),
   c('quicknav', { title: text(80).default(''), items: z.array(navItemSchema).min(1).max(16), style: z.enum(['icons', 'photos', 'chips']).default('icons') }),

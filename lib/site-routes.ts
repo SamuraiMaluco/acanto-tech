@@ -25,7 +25,7 @@ const EDITOR_KEY = 'home.editor.working';
 const MAX_WORKING = 800_000;
 type Working = { sections: { id: string; payload: any; hidden: boolean }[]; removed: string[]; settings?: Record<string, unknown> };
 // Partes das configurações que o editor da página pode mudar (topo, abertura, movimento, navegação rápida). Preços e pagamento ficam fora.
-const PAGE_SETTINGS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero'] as const;
+const PAGE_SETTINGS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero', 'photoStage'] as const;
 function looksLikeWorking(w: any): w is Working {
   const id = (x: unknown) => typeof x === 'string' && /^(tmp-)?[a-z0-9-]{1,80}$/.test(x);
   return w && Array.isArray(w.sections) && w.sections.length <= 300 && w.sections.every((x: any) => x && id(x.id) && typeof x.hidden === 'boolean' && x.payload && typeof x.payload === 'object' && !Array.isArray(x.payload))

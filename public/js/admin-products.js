@@ -792,15 +792,148 @@
   /* ---------- fotos e vídeos ---------- */
   function media(main) {
     var grid = h('div', { class: 'media-grid big' });
+    function byUrl(u) { return data.media.filter(function (m) { return m.url === u; })[0]; }
     function draw() {
       grid.replaceChildren.apply(grid, data.media.length ? data.media.map(function (m) {
-        var v = m.kind === 'video';
-        return h('figure', { class: 'media-item' }, [v ? h('video', { src: m.url, preload: 'metadata', muted: true, controls: true }) : h('img', { src: m.url, alt: '', loading: 'lazy' }), h('figcaption', { class: 'muted small', text: (v ? 'Vídeo · ' : '') + A.when(m.createdAt) })]);
+        var v = m.kind === 'video', tools = h('div', { class: 'mi-tools' });
+        if (!v && !m.edited) tools.append(h('button', { type: 'button', class: 'btn small', onclick: function () { cutoutEditor(m.url, draw); } }, ['Remover fundo']));
+        if (m.edited && m.source) {
+          tools.append(h('button', { type: 'button', class: 'btn ghost small', title: 'Os produtos que usam esta versão voltam a usar a foto original', onclick: function () { restoreOriginal(m.url, m.source, draw); } }, ['Voltar para a original']));
+          if (byUrl(m.source)) tools.append(h('button', { type: 'button', class: 'link-btn', text: 'Ajustar de novo', onclick: function () { cutoutEditor(m.source, draw); } }));
+        }
+        return h('figure', { class: 'media-item lib-item' + (m.edited ? ' is-cutout' : '') }, [
+          h('div', { class: 'mi-pic' }, [v ? h('video', { src: m.url, preload: 'metadata', muted: true, controls: true }) : h('img', { src: m.url, alt: '', loading: 'lazy' })]),
+          h('figcaption', { class: 'muted small' }, [m.edited ? h('span', { class: 'pill', text: 'Sem fundo' }) : '', (v ? 'Vídeo · ' : '') + A.when(m.createdAt)]),
+          v ? '' : tools]);
       }) : [h('p', { class: 'muted', text: 'Nada enviado ainda.' })]);
     }
-    main.append(A.head('Fotos e vídeos', 'Tudo o que você enviar aqui pode ser usado nos produtos, no site e nas promoções.'),
+    main.append(A.head('Fotos e vídeos', 'Tudo o que você enviar aqui pode ser usado nos produtos, no site e nas promoções. Em fotos com fundo liso, use “Remover fundo”: a original continua guardada.'),
       dropzone({ kind: 'both', multiple: true, label: 'Enviar fotos ou vídeos', hint: 'Arraste para cá ou clique. Fotos JPG, PNG ou WebP até 8 MB (PNG/WebP com fundo transparente ficam recortados na loja); vídeos MP4 ou WebM até 60 MB.', onDone: draw }), grid);
     draw();
+  }
+
+  /* ----- remover fundo uniforme: prévia antes/depois, ajustes, salvar como nova foto, trocar nos produtos ----- */
+  function cutoutEditor(url, done) {
+    var opts = { tolerance: null, feather: 1, holes: false }, suggested = null, seq = 0, timer = 0, last = null;
+    var d = h('dialog', { class: 'acanto-dialog cutout', 'aria-labelledby': 'co-t' });
+    var close = h('button', { type: 'button', class: 'dialog-close', 'aria-label': 'Fechar', onclick: function () { d.close(); } }, [svg('close')]);
+    var after = h('img', { alt: 'Como fica sem o fundo' }), afterBox = h('div', { class: 'co-pane co-after bg-check', 'aria-busy': 'true' }, [after, h('span', { class: 'co-wait', text: 'Calculando…' })]);
+    var status = h('div', { class: 'co-status', role: 'status', 'aria-live': 'polite' });
+    var tol = h('input', { type: 'range', min: '2', max: '80', step: '1', value: '18' }), tolOut = h('output', { text: 'automática' });
+    var fea = h('input', { type: 'range', min: '0', max: '4', step: '0.5', value: '1' }), feaOut = h('output', { text: '1 px' });
+    var holes = A.toggle('Remover também vãos internos', false, 'Áreas fechadas com a cor do fundo, como o vão de uma alça ou de um aro. Deixe desligado se o produto tem partes dessa cor.');
+    var auto = h('button', { type: 'button', class: 'link-btn', text: 'Usar a sugerida', onclick: function () { opts.tolerance = null; if (suggested) tol.value = suggested; tolOut.textContent = 'automática'; schedule(); } });
+    var bgSeg = h('div', { class: 'segment co-bgs', role: 'radiogroup', 'aria-label': 'Ver o resultado sobre' });
+    [['check', 'Xadrez'], ['dark', 'Grafite'], ['light', 'Claro']].forEach(function (x, i) {
+      var id = 'cobg' + x[0], r = h('input', { type: 'radio', name: 'cobg', id: id, class: 'sr-only', checked: i === 0 });
+      r.addEventListener('change', function () { afterBox.className = 'co-pane co-after bg-' + x[0]; });
+      bgSeg.append(r, h('label', { for: id, text: x[1] }));
+    });
+    var save = h('button', { type: 'button', class: 'btn', text: 'Salvar como nova foto', disabled: true });
+    var keep = h('button', { type: 'button', class: 'btn ghost', text: 'Manter a original', onclick: function () { d.close(); } });
+    var pick = h('input', { type: 'file', accept: 'image/png,image/webp', class: 'sr-only', id: 'co-up' });
+    var upl = h('label', { for: 'co-up', class: 'link-btn', text: 'Enviar uma versão já recortada (PNG/WebP)' });
+    var body = h('div', { class: 'co-body' }, [
+      h('div', { class: 'co-panes' }, [h('figure', { class: 'co-fig' }, [h('div', { class: 'co-pane' }, [h('img', { src: url, alt: 'Foto original' })]), h('figcaption', { text: 'Antes' })]),
+        h('figure', { class: 'co-fig' }, [afterBox, h('figcaption', {}, ['Depois', bgSeg])])]),
+      status,
+      h('div', { class: 'co-controls' }, [
+        h('div', { class: 'afield' }, [h('label', { for: 'co-tol' }, ['Tolerância ', tolOut]), tol, h('small', { class: 'hint' }, ['Quanto a cor pode variar e ainda contar como fundo. Aumente se sobrou fundo; diminua se partes claras do produto sumiram. ', auto])]),
+        h('div', { class: 'afield' }, [h('label', { for: 'co-fea' }, ['Suavização da borda ', feaOut]), fea]),
+        holes.el])]);
+    tol.id = 'co-tol'; fea.id = 'co-fea';
+    d.append(close, h('h2', { id: 'co-t', text: 'Remover fundo' }),
+      h('p', { class: 'muted', text: 'Só sai a cor das bordas que estiver ligada a elas: partes do produto da mesma cor, no meio da foto, ficam. Nada muda na loja até você salvar e escolher onde usar.' }),
+      body, h('div', { class: 'co-alt' }, [pick, upl]), h('div', { class: 'cf-actions' }, [keep, save]));
+
+    function quality(st) {
+      var label = { boa: 'Recorte limpo', atencao: 'Confira antes de usar', ruim: 'Recorte de baixa qualidade' }[st.quality];
+      status.className = 'co-status q-' + st.quality;
+      status.replaceChildren(h('b', { text: label }), h('span', { text: ' · fundo ' + st.background + ', ' + Math.round(st.removed * 100) + '% da foto removida.' }),
+        st.notes.length ? h('ul', {}, st.notes.map(function (n) { return h('li', { text: n }); })) : '',
+        st.quality === 'ruim' ? h('p', { class: 'hint', text: 'Você pode manter a foto original ou enviar uma versão já recortada.' }) : '');
+    }
+    async function preview() {
+      var my = ++seq; afterBox.setAttribute('aria-busy', 'true'); save.disabled = true;
+      try {
+        var r = await A.api('/api/admin/media/cutout/preview', { media: url, options: opts });
+        if (my !== seq || !d.open) return;
+        last = r; after.src = r.image; suggested = r.stats.suggested;
+        if (opts.tolerance === null) { tol.value = r.stats.tolerance; tolOut.textContent = r.stats.tolerance + ' (automática)'; }
+        quality(r.stats); save.disabled = false;
+      } catch (e) {
+        if (my !== seq) return;
+        status.className = 'co-status q-ruim'; status.replaceChildren(h('b', { text: e.message }));
+        if (/transparente/.test(e.message)) save.disabled = true;
+      } finally { if (my === seq) afterBox.removeAttribute('aria-busy'); }
+    }
+    function schedule() { clearTimeout(timer); timer = setTimeout(preview, 320); }
+    tol.addEventListener('input', function () { opts.tolerance = +tol.value; tolOut.textContent = tol.value; schedule(); });
+    fea.addEventListener('input', function () { opts.feather = +fea.value; feaOut.textContent = fea.value + ' px'; schedule(); });
+    holes.input.addEventListener('change', function () { opts.holes = holes.input.checked; schedule(); });
+    save.addEventListener('click', function () {
+      var warn = last && last.stats.quality === 'ruim';
+      (warn ? A.confirmDialog('Salvar mesmo assim?', 'O recorte foi avaliado como de baixa qualidade. A original continua na biblioteca.', 'Salvar') : Promise.resolve(true)).then(function (go) {
+        if (!go) return;
+        A.run(save, 'Salvando…', async function () {
+          var r = await A.api('/api/admin/media/cutout/save', { media: url, options: opts });
+          data.media.unshift({ url: r.url, kind: 'image', createdAt: new Date().toISOString(), source: url, edited: true });
+          done(); useVersion(d, url, r.url, r.usage);
+        }).catch(function () {});
+      });
+    });
+    pick.addEventListener('change', function () {
+      if (!pick.files.length) return;
+      A.run(save, 'Enviando…', async function () {
+        var u = (await A.uploadFiles(pick.files, 'image', url))[0];
+        var usage = await A.api('/api/admin/media/usage?media=' + encodeURIComponent(url));
+        done(); useVersion(d, url, u, usage);
+      }).catch(function () {});
+    });
+    d.addEventListener('close', function () { seq++; clearTimeout(timer); d.remove(); });
+    document.body.append(d); d.showModal(); preview();
+  }
+
+  /** Depois de salvar: escolher em quais produtos a nova versão entra (nada muda sem confirmação). */
+  function useVersion(d, from, to, usage) {
+    d.replaceChildren(h('button', { type: 'button', class: 'dialog-close', 'aria-label': 'Fechar', onclick: function () { d.close(); } }, [svg('close')]), h('h2', { id: 'co-t', text: 'Foto salva na biblioteca' }));
+    var preview = h('div', { class: 'co-saved' }, [h('div', { class: 'co-pane bg-dark' }, [h('img', { src: to, alt: 'Nova versão sem fundo' })]),
+      h('p', { class: 'muted', text: 'A original continua guardada. Para voltar atrás depois, use “Voltar para a original” na biblioteca.' })]);
+    d.append(preview);
+    if (!usage.products.length) {
+      d.append(h('p', { text: 'Nenhum produto usa a foto original. Escolha a nova versão ao editar um produto.' }),
+        usage.elsewhere ? h('p', { class: 'hint', text: 'A original aparece em ' + usage.elsewhere + ' lugar(es) do site; troque lá pelo editor do site, se quiser.' }) : '',
+        h('div', { class: 'cf-actions' }, [h('button', { type: 'button', class: 'btn', text: 'Concluir', onclick: function () { d.close(); } })]));
+      return;
+    }
+    var checks = usage.products.map(function (p) { var t = A.toggle(p.name, true, p.where.join(' · ') + (p.published ? '' : ' · rascunho')); t.id = p.id; return t; });
+    var go = h('button', { type: 'button', class: 'btn', text: 'Trocar nos produtos marcados' });
+    go.addEventListener('click', function () {
+      var ids = checks.filter(function (c) { return c.input.checked; }).map(function (c) { return c.id; });
+      if (!ids.length) { A.toast('Marque pelo menos um produto, ou escolha “Agora não”.', 'warn'); return; }
+      A.run(go, 'Trocando…', async function () {
+        var r = await A.api('/api/admin/media/replace', { from: from, to: to, productIds: ids });
+        await A.loadAll(); d.close();
+        A.toast(r.count + (r.count === 1 ? ' produto passou' : ' produtos passaram') + ' a usar a foto sem fundo.', null, { label: 'Desfazer', run: function () { A.api('/api/admin/media/replace', { from: to, to: from, productIds: ids }).then(function () { A.loadAll(); A.toast('Foto original de volta.'); }); } });
+      }).catch(function () {});
+    });
+    d.append(h('h3', { class: 'co-h3', text: 'Usar nos produtos?' }), h('p', { class: 'muted', text: 'Estes produtos usam a foto original. A troca vale na loja assim que você confirmar.' }),
+      h('div', { class: 'co-list' }, checks.map(function (c) { return c.el; })),
+      usage.elsewhere ? h('p', { class: 'hint', text: 'A original também aparece em ' + usage.elsewhere + ' lugar(es) do site; troque lá pelo editor do site, se quiser.' }) : '',
+      h('div', { class: 'cf-actions' }, [h('button', { type: 'button', class: 'btn ghost', text: 'Agora não', onclick: function () { d.close(); } }), go]));
+  }
+
+  /** Volta a foto original nos produtos que usam esta versão tratada. A versão continua na biblioteca. */
+  async function restoreOriginal(version, original, done) {
+    var usage = await A.api('/api/admin/media/usage?media=' + encodeURIComponent(version)).catch(function (e) { A.toast(e.message, 'error'); return null; });
+    if (!usage) return;
+    if (!usage.products.length) { A.toast('Nenhum produto usa esta versão. A original continua na biblioteca, pronta para usar.'); return; }
+    var names = usage.products.map(function (p) { return p.name; }).join(', ');
+    if (!await A.confirmDialog('Voltar para a foto original?', 'Os produtos a seguir voltam a usar a foto com o fundo original: ' + names + '. A versão sem fundo continua na biblioteca.', 'Voltar para a original')) return;
+    try {
+      var r = await A.api('/api/admin/media/replace', { from: version, to: original, productIds: usage.products.map(function (p) { return p.id; }) });
+      await A.loadAll(); done(); A.toast(r.count + (r.count === 1 ? ' produto voltou' : ' produtos voltaram') + ' para a foto original.');
+    } catch (e) { A.toast(e.message, 'error'); }
   }
 
   window.AcantoAdminPages = { dashboard: dashboard, products: function (main, id) { if (id) productWizard(main, id); else productsList(main); }, prices: quickPrices, media: media };

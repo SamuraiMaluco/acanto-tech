@@ -22,6 +22,7 @@ process.env.BETTER_AUTH_SECRET ||= 'mock-'.repeat(10);
 const { GET } = await import('../app/api/[...path]/route.ts');
 const { siteRoute } = await import('../lib/site-routes.ts');
 const { sniffVideo, processImage } = await import('../lib/storage.ts');
+const { mediaRoute } = await import('../lib/media-tools.ts');
 const { commerceAdmin } = await import('../lib/commerce-admin.ts');
 const { loadCommerce, buildPurchase } = await import('../lib/commerce.ts');
 const { productSchema, decode } = await import('../lib/catalog.ts');
@@ -88,6 +89,11 @@ http.createServer(async (req, res) => {
       try {
         const r = await siteRoute(p, req.method, request, 'mock-admin', (d, s = 200) => Response.json(d, { status: s }), (s, e) => Response.json({ error: e }, { status: s }), async (a, r) => audit(a, r));
         if (r) return toRes(res, r);
+        // Ferramentas da biblioteca (remover fundo, trocar nos produtos) com o disco no lugar do R2.
+        const diskIO = { read: async (id) => { const f = path.join(mediaDir, id.replace(/[^a-f0-9-]/g, '')); return fs.existsSync(f) ? fs.readFileSync(f) : null; },
+          save: async (png, meta) => { const id = randomUUID(), data = (await processImage(png)).body; fs.writeFileSync(path.join(mediaDir, id), data); store.media.push({ id, kind: 'image', mime: 'image/webp', size: data.length, createdAt: new Date(), sourceId: meta.sourceId, edit: meta.edit }); audit('media.cutout', id); return '/api/media/' + id; } };
+        const rm = await mediaRoute(p, req.method, new Request('http://x' + req.url, { method: req.method, body: body && body.length ? body : undefined }), (d, s = 200) => Response.json(d, { status: s }), (s, e) => Response.json({ error: e }, { status: s }), async (a, r) => audit(a, r), { io: diskIO });
+        if (rm) return toRes(res, rm);
         const r2 = await commerceAdmin(p, req.method, new Request('http://x' + req.url, { method: req.method, body: body && body.length ? body : undefined }), (d, s = 200) => Response.json(d, { status: s }), (s, e) => Response.json({ error: e }, { status: s }), async (a, r) => audit(a, r), 'mock-admin');
         if (r2) return toRes(res, r2);
         if (p === 'admin/products' && req.method === 'POST') {
@@ -98,7 +104,7 @@ http.createServer(async (req, res) => {
       } catch (e) { return send(res, 400, { error: e.name === 'ZodError' ? (e.issues[0].code === 'custom' ? e.issues[0].message : 'Dados inválidos; confira os campos') : 'Não foi possível concluir', field: e.issues?.[0]?.path?.join('.') || '' }); }
       if (p === 'admin/catalog') return send(res, 200, { categories: store.category, products: [...store.product].sort((a, b) => a.position - b.position).map(decode) });
       if (p === 'admin/content') return send(res, 200, req.method === 'GET' ? store.contentBlock.map(r => JSON.parse(r.payload)) : { ok: true });
-      if (p === 'admin/media') return send(res, 200, [...store.media].sort((a, b) => b.createdAt - a.createdAt).map(m => ({ url: '/api/media/' + m.id, kind: m.kind, size: m.size, createdAt: m.createdAt })));
+      if (p === 'admin/media') return send(res, 200, [...store.media].sort((a, b) => b.createdAt - a.createdAt).map(m => ({ url: '/api/media/' + m.id, kind: m.kind, size: m.size, createdAt: m.createdAt, source: m.sourceId ? '/api/media/' + m.sourceId : null, edited: !!m.sourceId })));
       if (p === 'admin/audit') return send(res, 200, store.audit.slice(0, 100));
       if (p === 'admin/upload' || p === 'admin/upload-video') {
         const f = multipartFile(body, req.headers['content-type'] || ''), video = p.endsWith('video');
@@ -107,7 +113,9 @@ http.createServer(async (req, res) => {
         if (!video) { try { data = (await processImage(f.data)).body; } catch { mime = null; } }
         if (!mime) return send(res, 400, { error: video ? 'Envie um vídeo MP4 (H.264) ou WebM' : 'Imagem inválida' });
         const id = randomUUID(); fs.writeFileSync(path.join(mediaDir, id), data);
-        store.media.push({ id, kind: video ? 'video' : 'image', mime, size: data.length, createdAt: new Date() }); audit('media.upload', id);
+        const srcField = (body.toString('latin1').match(/name="source"\r\n\r\n(\/api\/media\/[a-f0-9-]{36})/) || [])[1];
+        const srcRow = srcField && store.media.find(m => m.id === srcField.split('/').pop());
+        store.media.push({ id, kind: video ? 'video' : 'image', mime, size: data.length, createdAt: new Date(), ...(srcRow ? { sourceId: srcRow.sourceId || srcRow.id, edit: '{"tool":"import"}' } : {}) }); audit('media.upload', id);
         return send(res, 200, { url: '/api/media/' + id, kind: video ? 'video' : 'image' });
       }
       if (p === 'admin/products/quick') { const b = JSON.parse(body); for (const it of b.items) { const r = store.product.find(x => x.id === it.id); if (!r) return send(res, 400, { error: 'Produto não encontrado.' }); if (typeof it.priceCents === 'number') r.priceCents = it.priceCents; if (typeof it.available === 'boolean') r.available = it.available; } audit('product.quick', String(b.items.length)); return send(res, 200, { ok: true, count: b.items.length }); }

@@ -206,7 +206,7 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
 .card-img { position: relative; background: var(--shelf); box-shadow: var(--shelf-edge); border-radius: var(--r-md); aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
 .card-img svg, .card-img img, .card-img .art-fallback { width: 74%; height: 74%; object-fit: contain; transition: transform var(--dur-slow) var(--ease-out); }
 .card-img img { width: 100%; height: 100%; object-fit: cover; }
-.card:hover .card-img { transform: translateY(var(--lift)); box-shadow: 0 18px 40px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(247, 208, 70, .22); }
+.card:hover .card-img { transform: translateY(var(--lift)); box-shadow: var(--shelf-hover, 0 18px 40px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(247, 208, 70, .22)); }
 .card:hover .card-img svg, .card:hover .card-img img[data-fit="cutout"] { transform: scale(1.04); }
 .card:active .card-img { transform: scale(.985); }
 .card-body { display: flex; flex-direction: column; gap: 2px; padding: 0 2px; }
@@ -810,3 +810,16 @@ img[data-probe]:not([data-fit]) { opacity: 0; animation: probe-reveal 0s 1.5s fo
 /* seções claras (fundo "palco" no editor): mantém o card branco e suaviza a sombra */
 .bsec.bg-stage .card-img { box-shadow: none; }
 .bsec.bg-stage .card-img img[data-fit="cutout"] { filter: drop-shadow(0 12px 14px rgba(0, 0, 0, .16)); }
+
+/* ---------- fundo das fotos escolhido no editor (variáveis vindas de sections.js › stageVars) ----------
+   Grafite é o padrão acima; transparente, escuro com brilho, claro, degradê e cor própria só trocam
+   --shelf, --shelf-edge, --cutout-shadow e --shelf-hover, na página inteira ou numa prateleira. */
+.stage-light .stage > img[data-fit="cutout"], .stage-light .spot-stage > img[data-fit="cutout"] { filter: drop-shadow(0 18px 20px rgba(0, 0, 0, .18)); }
+.stage-light .card:hover .card-img { box-shadow: 0 18px 40px rgba(0, 0, 0, .18), inset 0 0 0 1px rgba(247, 208, 70, .5); }
+/* carrossel do topo com palco (opção "usar também no carrossel"): a foto ganha o mesmo fundo dos cards */
+.carousel.hero-stage .slide-art > img[data-probe] { aspect-ratio: 1; height: auto; object-fit: contain; padding: 7%; background: var(--shelf); border-radius: var(--r-lg); box-shadow: var(--shelf-edge), 0 30px 60px rgba(0, 0, 0, .35); }
+.carousel.hero-stage .slide-art > img[data-fit="cutout"] { filter: none; }
+.carousel.hero-stage .slide-art > img[data-fit="flat"] { background: var(--edge, var(--shelf)); padding: 0; }
+.carousel.hero-stage .slide-art > img[data-fit="photo"] { padding: 0; object-fit: cover; }
+@media (min-width: 900px) { .carousel.hero-stage .slide-art > img[data-probe] { width: min(290px, 100%); max-width: none; max-height: none; } .carousel.h-compact.hero-stage .slide-art > img[data-probe] { width: min(220px, 100%); } .carousel.h-tall.hero-stage .slide-art > img[data-probe] { width: min(400px, 100%); } }
+@media (max-width: 899px) { .carousel.hero-stage .slide-art > img[data-probe] { width: 118px; max-width: none; max-height: none; border-radius: var(--r-sm); padding: 6%; } }

@@ -103,6 +103,33 @@ window.AcantoSections = (function () {
     wrap.append(t, prev, next);
     return wrap;
   }
+  /* Fundo das fotos de produto: transforma a escolha do editor em variáveis CSS (--shelf e companhia).
+     Aplicado na página (configuração da loja) ou só numa prateleira. Cores chegam validadas (#rrggbb). */
+  var STAGE_PROPS = ['--shelf', '--shelf-edge', '--cutout-shadow', '--shelf-hover'];
+  function stageVars(cfg) {
+    if (!cfg || !cfg.style || cfg.style === 'graphite') return null; // padrão do CSS
+    var hex = /^#[0-9a-f]{6}$/i, c1 = hex.test(cfg.c1) ? cfg.c1 : '#2a2a30', c2 = hex.test(cfg.c2) ? cfg.c2 : c1;
+    var lum = function (c) { var n = parseInt(c.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+    var light = cfg.style === 'light' || ((cfg.style === 'color' || cfg.style === 'gradient') && (lum(c1) + lum(cfg.style === 'gradient' ? c2 : c1)) / 2 > 0.6);
+    var v = {
+      _light: light,
+      '--shelf-edge': light ? 'inset 0 0 0 1px rgba(0, 0, 0, .06)' : 'inset 0 0 0 1px rgba(255, 255, 255, .055)',
+      '--cutout-shadow': light ? 'drop-shadow(0 14px 14px rgba(0, 0, 0, .18))' : 'drop-shadow(0 16px 16px rgba(0, 0, 0, .5))'
+    };
+    if (cfg.style === 'glow') v['--shelf'] = 'radial-gradient(58% 52% at 50% 38%, rgba(255, 255, 255, .17), transparent 72%), radial-gradient(80% 50% at 50% 100%, rgba(247, 208, 70, .07), transparent 70%), #0c0c0e';
+    else if (cfg.style === 'transparent') { v['--shelf'] = 'transparent'; v['--shelf-edge'] = 'none'; v['--shelf-hover'] = 'none'; }
+    else if (cfg.style === 'light') v['--shelf'] = 'radial-gradient(70% 60% at 50% 34%, #ffffff, transparent 75%), linear-gradient(180deg, #f5f5f7, #e6e6ea)';
+    else if (cfg.style === 'gradient') v['--shelf'] = 'linear-gradient(160deg, ' + c1 + ', ' + c2 + ')';
+    else if (cfg.style === 'color') v['--shelf'] = c1;
+    return v;
+  }
+  function applyStage(node, cfg) {
+    var v = stageVars(cfg);
+    STAGE_PROPS.forEach(function (k) { node.style.removeProperty(k); });
+    if (v) Object.keys(v).forEach(function (k) { if (k.charAt(0) === '-') node.style.setProperty(k, v[k]); });
+    node.classList.toggle('stage-light', !!(v && v._light));
+  }
+
   function productsHTML(ids, ctx) { return ids.map(ctx.byId).filter(Boolean); }
   function cardsInto(container, list, ctx, mode) { container.innerHTML = list.map(function (p) { return ctx.card(p, mode); }).join(''); } // card() escapa todo o conteúdo
   /** Produtos de uma prateleira. Na loja o servidor já manda a lista pronta; na prévia (rascunho) a seleção automática é feita aqui. */
@@ -276,6 +303,7 @@ window.AcantoSections = (function () {
         head.append(strip);
       }
       if (head.children.length) g.append(head);
+      if (c.photoBg) applyStage(g, c.photoBg);
       if (c.layout === 'grid') { var grid = el('div', 'custom-grid'); cardsInto(grid, list, ctx, mode); g.append(grid); }
       else if (c.layout === 'carousel') { g.append(scroller(list.map(function (p) { return spotlight(p, ctx, 'left', '', '', mode); }), c.title || 'Produtos', 'spot-track')); }
       else { var w = scroller([], c.title || 'Produtos'); cardsInto(w.querySelector('.track'), list, ctx, mode); g.append(w); }
@@ -486,5 +514,5 @@ window.AcantoSections = (function () {
     });
     if (o.init) Object.keys(o.slots).forEach(function (k) { o.init(o.slots[k]); });
   }
-  return { render: render, rich: rich, videoBlock: videoBlock, slideshow: slideshow, button: button, linkHref: linkHref };
+  return { render: render, rich: rich, videoBlock: videoBlock, slideshow: slideshow, button: button, linkHref: linkHref, stageVars: stageVars, applyStage: applyStage };
 })();

@@ -5,7 +5,7 @@ import {categorySchema,productSchema,decode,publicProduct,parseExtra} from '../.
 import {loadCommerce,publicOffers,publicSettings,resolveShelf,buildPurchase,loadSettings} from '../../../lib/commerce';
 import {appOrigin} from '../../../lib/origin';
 import {commerceAdmin} from '../../../lib/commerce-admin';
-import {upload,uploadVideo,readMedia,VIDEO_MAX} from '../../../lib/storage';
+import {upload,uploadVideo,readMedia,storeImage,VIDEO_MAX} from '../../../lib/storage';
 import {publicPromotions} from '../../../lib/site';
 import {siteRoute} from '../../../lib/site-routes';
 import {activeBlocks,blockSchema,offerPrice} from '../../../lib/content';
@@ -14,6 +14,7 @@ import {createHash} from 'node:crypto';
 import {isTrustedOrigin} from '../../../lib/origin';
 import {productTitle,productDescription,storeInfo,siteOrigin,indexing,requestHost} from '../../../lib/seo';
 import {forgetRemoved} from '../../../lib/product-lifecycle';
+import {mediaRoute} from '../../../lib/media-tools';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -36,7 +37,7 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
    const products=c.products.map(x=>{const pub=publicProduct({...x,priceCents:offerPrice(x.priceCents,x.id,blocks)},show);return {...pub,seoTitle:productTitle(decode(x),storeInfo().name).title,originalPrice:pub.priceHidden?0:x.priceCents/100,basePrice:pub.priceHidden?0:x.priceCents/100};});
    const priced=new Set(products.filter(x=>!x.priceHidden).map(x=>x.id)),pubList=products.map(x=>({id:x.id,cat:x.cat,brand:x.brand,cond:x.cond,available:x.available,publishedAt:x.publishedAt}));
    // Prateleiras chegam com a lista final de produtos; a configuração do desconto não sai (as ofertas já trazem o resultado).
-   const sections=(c.sections as any[]).map(s=>({...s,components:s.components.map((k:any)=>k.type!=='products'?k:{id:k.id,type:k.type,span:k.span,align:k.align,animation:k.animation,visibility:k.visibility,startsAt:k.startsAt,endsAt:k.endsAt,title:k.title,subtitle:k.subtitle,layout:k.layout,priceDisplay:k.priceDisplay,productIds:resolveShelf(k,pubList,c.cats).filter(id=>!k.hidden.includes(id)),offerId:k.discount?.enabled?'prateleira-'+s.id+'-'+k.id:''})}));
+   const sections=(c.sections as any[]).map(s=>({...s,components:s.components.map((k:any)=>k.type!=='products'?k:{id:k.id,type:k.type,span:k.span,align:k.align,animation:k.animation,visibility:k.visibility,startsAt:k.startsAt,endsAt:k.endsAt,title:k.title,subtitle:k.subtitle,layout:k.layout,priceDisplay:k.priceDisplay,photoBg:k.photoBg??null,productIds:resolveShelf(k,pubList,c.cats).filter(id=>!k.hidden.includes(id)),offerId:k.discount?.enabled?'prateleira-'+s.id+'-'+k.id:''})}));
    const promotions=publicPromotions(c.promos as any,show).map((pr:any)=>({...pr,items:pr.items.map((i:any)=>priced.has(i.productId)||i.mode==='percent'?i:{...i,value:0})}));
    return json({categories:c.cats,serverTime:Date.now(),blocks:blocks.map(b=>({...b,discounts:{}})),sections,promotions,offers:publicOffers(c.offers,priced),products,showPrices:show,settings:publicSettings(c.settings,show,{products:new Set(products.map((x:any)=>x.id)),sections:new Set(sections.map((x:any)=>x.id)),promotions:new Set(promotions.map((x:any)=>x.id)),cats:new Set(c.cats.map((x:any)=>x.id)),brands:new Set(products.map((x:any)=>String(x.brand||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')).filter(Boolean))})});
   }
@@ -82,7 +83,8 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
   if(p==='admin/content/delete'&&method==='POST'){const {id}=await req.json();if(typeof id!=='string'||!/^[a-z0-9-]{1,80}$/.test(id))return fail(400,'ID inválido');const old=await db.contentBlock.findUnique({where:{id}});if(!old)return fail(404,'Conteúdo não encontrado');await db.contentBlock.delete({where:{id}});await audit(s.user.id,'content.delete',id);return json({ok:true,deleted:JSON.parse(old.payload)});}
   {const r=await siteRoute(p,method,req,s.user.id,json,fail,(a,res)=>audit(s.user.id,a,res));if(r)return r as any;}
   {const r=await commerceAdmin(p,method,req,json,fail,(a,res)=>audit(s.user.id,a,res),s.user.id);if(r)return r as any;}
-  if(p==='admin/media'&&method==='GET')return json((await db.media.findMany({orderBy:{createdAt:'desc'},take:500})).map((m:any)=>({url:`/api/media/${m.id}`,kind:m.kind,size:m.size,createdAt:m.createdAt})));
+  {const r=await mediaRoute(p,method,req,json,fail,(a,res)=>audit(s.user.id,a,res),{limit:()=>rate('cutout:'+s.user.id,30)});if(r)return r as any;}
+  if(p==='admin/media'&&method==='GET')return json((await db.media.findMany({orderBy:{createdAt:'desc'},take:500})).map((m:any)=>({url:`/api/media/${m.id}`,kind:m.kind,size:m.size,createdAt:m.createdAt,source:m.sourceId?`/api/media/${m.sourceId}`:null,edited:!!m.sourceId})));
   if(p==='admin/upload-video'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos envios seguidos. Aguarde um minuto.');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>VIDEO_MAX)return fail(400,'Vídeo MP4 ou WebM de até 60 MB');const url=await uploadVideo(Buffer.from(await file.arrayBuffer()));await audit(s.user.id,'media.upload-video',url);return json({url,kind:'video'});}
   if(p==='admin/audit'&&method==='GET')return json((await db.audit.findMany({orderBy:{createdAt:'desc'},take:100})).map((a:any)=>({action:a.action,resource:a.resource,createdAt:a.createdAt})));
   if(p==='admin/catalog' &&method==='GET')return json({categories:await db.category.findMany(),products:(await db.product.findMany({orderBy:{position:'asc'}})).map(decode)});
@@ -110,7 +112,9 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
    await audit(s.user.id,'product.quick',String(b.items.length));return json({ok:true,count:b.items.length});
   }
   if(p==='admin/archive'&&method==='POST'){const {id}=await req.json();if(typeof id!=='string')return fail(400,'ID inválido');if(!/^[a-z0-9-]{1,80}$/.test(id))return fail(400,'ID inválido');await db.product.update({where:{id},data:{published:false}});await audit(s.user.id,'product.archive',id);return json({ok:true});}
-  if(p==='admin/upload'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos uploads');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>8*1024*1024)return fail(400,'Imagem de até 8 MB');const url=await upload(Buffer.from(await file.arrayBuffer()));await audit(s.user.id,'media.upload',url);return json({url});}
+  if(p==='admin/upload'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos uploads');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>8*1024*1024)return fail(400,'Imagem de até 8 MB');// "source": versão recortada de uma foto da biblioteca, feita fora (fica ligada à original para poder trocar nos produtos).
+   const src=form.get('source');let sourceId:string|undefined;if(typeof src==='string'&&src){if(!/^\/api\/media\/[a-f0-9-]{36}$/.test(src))return fail(400,'Foto original inválida');const o=await db.media.findUnique({where:{id:src.split('/').pop()!}});if(!o||o.kind!=='image')return fail(404,'Foto original não encontrada');sourceId=o.sourceId||o.id;}
+   const buf=Buffer.from(await file.arrayBuffer());const url=sourceId?await storeImage(buf,{sourceId,edit:JSON.stringify({tool:'import'})}):await upload(buf);await audit(s.user.id,'media.upload',url);return json({url,source:sourceId?'/api/media/'+sourceId:null});}
   return fail(404,'Rota não encontrada');
  }catch(e:any){if(e instanceof Error&&e.name==='ZodError'){const i=(e as any).issues?.[0];const custom=i&&i.code==='custom'&&i.message;return json({error:custom||'Dados inválidos; confira os campos',field:i?.path?.join('.')||''},400);}
   if(e instanceof Error&&e.message&&/^(Imagem inválida|Vídeo de até|Envie um vídeo|Storage não configurado)/.test(e.message))return fail(400,e.message==='Storage não configurado'?'Armazenamento de mídias (R2) não configurado no servidor.':e.message);console.error('API error',p,e instanceof Error?e.name:'unknown');return fail(400,'Não foi possível concluir a operação');}

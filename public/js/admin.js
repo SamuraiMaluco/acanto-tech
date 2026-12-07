@@ -99,7 +99,7 @@
   };
   var ACTION = { 'product.quick': 'Preços e estoque atualizados', 'product.discount': 'Desconto de produto alterado', 'product.discount-off': 'Desconto de produto desligado', 'settings.save': 'Configurações da loja salvas',
     'shelf.add': 'Produto colocado em prateleira', 'shelf.remove': 'Produto tirado de prateleira', 'product.bulk.discount': 'Desconto aplicado em vários produtos', 'product.bulk.discountOff': 'Descontos desligados em vários produtos',
-    'product.bulk.available': 'Disponibilidade alterada em vários produtos', 'product.bulk.publish': 'Visibilidade alterada em vários produtos', 'product.bulk.category': 'Categoria alterada em vários produtos', 'product.bulk.priceVisibility': 'Exibição de preço alterada em vários produtos', 'site.publish': 'Site publicado', 'category.save': 'Categoria salva', 'section.publish': 'Espaço publicado', 'section.draft': 'Espaço salvo como rascunho', 'section.unpublish': 'Espaço despublicado', 'section.hide': 'Espaço ocultado', 'section.show': 'Espaço exibido', 'section.reorder': 'Ordem dos espaços alterada', 'section.duplicate': 'Espaço duplicado', 'section.delete': 'Espaço excluído', 'section.restore': 'Versão de espaço restaurada', 'promotion.publish': 'Promoção publicada', 'promotion.draft': 'Promoção salva como rascunho', 'promotion.unpublish': 'Promoção encerrada', 'promotion.duplicate': 'Promoção duplicada', 'promotion.delete': 'Promoção excluída', 'promotion.restore': 'Versão de promoção restaurada', 'media.upload-video': 'Vídeo enviado', 'product.publish': 'Produto publicado/salvo', 'product.draft': 'Produto salvo como rascunho', 'product.save': 'Produto salvo', 'product.archive': 'Produto despublicado', 'category.save': 'Categoria salva', 'content.publish': 'Conteúdo publicado', 'content.draft': 'Conteúdo salvo como rascunho', 'content.save': 'Conteúdo salvo', 'content.delete': 'Conteúdo excluído', 'media.upload': 'Imagem enviada', 'admin.unlock': 'Painel desbloqueado' };
+    'product.bulk.available': 'Disponibilidade alterada em vários produtos', 'product.bulk.publish': 'Visibilidade alterada em vários produtos', 'product.bulk.category': 'Categoria alterada em vários produtos', 'product.bulk.priceVisibility': 'Exibição de preço alterada em vários produtos', 'site.publish': 'Site publicado', 'category.save': 'Categoria salva', 'section.publish': 'Espaço publicado', 'section.draft': 'Espaço salvo como rascunho', 'section.unpublish': 'Espaço despublicado', 'section.hide': 'Espaço ocultado', 'section.show': 'Espaço exibido', 'section.reorder': 'Ordem dos espaços alterada', 'section.duplicate': 'Espaço duplicado', 'section.delete': 'Espaço excluído', 'section.restore': 'Versão de espaço restaurada', 'promotion.publish': 'Promoção publicada', 'promotion.draft': 'Promoção salva como rascunho', 'promotion.unpublish': 'Promoção encerrada', 'promotion.duplicate': 'Promoção duplicada', 'promotion.delete': 'Promoção excluída', 'promotion.restore': 'Versão de promoção restaurada', 'media.upload-video': 'Vídeo enviado', 'product.publish': 'Produto publicado/salvo', 'product.draft': 'Produto salvo como rascunho', 'product.save': 'Produto salvo', 'product.archive': 'Produto despublicado', 'category.save': 'Categoria salva', 'content.publish': 'Conteúdo publicado', 'content.draft': 'Conteúdo salvo como rascunho', 'content.save': 'Conteúdo salvo', 'content.delete': 'Conteúdo excluído', 'media.upload': 'Imagem enviada', 'media.cutout': 'Fundo removido de uma foto (nova versão)', 'media.replace': 'Foto trocada nos produtos', 'admin.unlock': 'Painel desbloqueado' };
   function blockStatus(b) {
     var now = Date.now();
     if (!b.published) return ['Rascunho', 'draft'];
@@ -117,16 +117,16 @@
   function iconBtn(name, label, onclick, cls) { return h('button', { type: 'button', class: 'icon-btn-a ' + (cls || ''), 'aria-label': label, title: label, onclick: onclick }, [svg(name)]); }
   function pill(text, cls) { return h('span', { class: 'pill ' + cls, text: text }); }
 
-  async function uploadFiles(files, kind) {
+  async function uploadFiles(files, kind, source) {
     var urls = [], video = kind === 'video';
     for (var i = 0; i < files.length; i++) {
       if (video && files[i].size > 60 * 1024 * 1024) throw new Error('O vídeo ' + files[i].name + ' passa de 60 MB. Exporte em 1080p MP4 (H.264) para reduzir.');
       if (!video && files[i].size > 8 * 1024 * 1024) throw new Error('A imagem ' + files[i].name + ' passa de 8 MB.');
-      var f = new FormData(); f.append('file', files[i]);
+      var f = new FormData(); f.append('file', files[i]); if (source && !video) f.append('source', source);
       var r = await fetch(video ? '/api/admin/upload-video' : '/api/admin/upload', { method: 'POST', body: f, credentials: 'same-origin' });
       var d = {}; try { d = await r.json(); } catch (e) { /* vazio */ }
       if (!r.ok) throw new Error((d.error || 'Falha no envio') + ' (' + files[i].name + ')');
-      urls.push(d.url); data.media.unshift({ url: d.url, kind: video ? 'video' : 'image', createdAt: new Date().toISOString() });
+      urls.push(d.url); data.media.unshift({ url: d.url, kind: video ? 'video' : 'image', createdAt: new Date().toISOString(), source: d.source || null, edited: !!d.source });
     }
     return urls;
   }

@@ -41,13 +41,56 @@
     popup: { label: 'Pop-up', group: 'Página inteira', hint: 'Janela com imagem ou vídeo.', make: function () { return { title: '', text: '', image: '', videoSource: 'none', src: '', videoId: '', button: null, frequency: 'session' }; } }
   };
   function shelfDefaults(layout) {
-    return { title: '', subtitle: '', productIds: [], layout: layout, feed: { mode: 'manual', cat: '', brand: '', cond: '', onlyAvailable: false, recentDays: 0, limit: 12 }, exclude: [], hidden: [], priceDisplay: 'auto',
+    return { title: '', subtitle: '', productIds: [], layout: layout, feed: { mode: 'manual', cat: '', brand: '', cond: '', onlyAvailable: false, recentDays: 0, limit: 12 }, exclude: [], hidden: [], priceDisplay: 'auto', photoBg: null,
       discount: { enabled: false, mode: 'percent', value: 10, condition: '', conditionLabel: '', name: '', applyTo: 'listed', listed: [], excludeProducts: [], excludeVariants: [], startsAt: null, endsAt: null, show: { badge: true, strike: true, saved: false, countdown: false } } };
   }
   function navItem(label, icon, link) { return { id: uid(), label: label, icon: icon || 'grid', image: '', link: link || { kind: 'explore' }, startsAt: null, endsAt: null }; }
+  /* Fundo das fotos de produto: escolha visual (amostras), cores próprias para degradê/cor. */
+  var STAGE_OPTS = [['graphite', 'Grafite', 'Padrão: cinza-escuro com brilho suave no alto.'], ['glow', 'Escuro com brilho', 'Quase preto, com luz no centro e um reflexo amarelo discreto.'], ['transparent', 'Transparente', 'Sem caixa: o produto recortado fica direto sobre a página.'],
+    ['light', 'Claro', 'Cinza bem claro, como foto de estúdio.'], ['gradient', 'Degradê', 'Duas cores à sua escolha, em diagonal.'], ['color', 'Cor própria', 'Uma cor só, à sua escolha.']];
+  function stagePicker(cfg, onChange, opt) {
+    opt = opt || {};
+    var box = h('div', { class: 'stage-pick' });
+    function sw(style) {
+      var t = h('span', { class: 'stg-sw stg-' + style, 'aria-hidden': 'true' }, [h('i')]);
+      if (style === 'gradient') t.style.background = 'linear-gradient(160deg, ' + A.hex(cfg ? cfg.c1 : '#2a2a30') + ', ' + A.hex(cfg ? cfg.c2 : '#0d0d10') + ')';
+      if (style === 'color') t.style.background = A.hex(cfg ? cfg.c1 : '#2a2a30');
+      return t;
+    }
+    function draw() {
+      box.replaceChildren();
+      var name = 'stg' + uid(), g = h('div', { class: 'stg-grid', role: 'radiogroup', 'aria-label': opt.label || 'Fundo das fotos' });
+      var list = (opt.inherit ? [['', 'Igual ao da loja', 'Usa o fundo escolhido em “Fotos dos produtos”.']] : []).concat(STAGE_OPTS);
+      list.forEach(function (x) {
+        var on = x[0] === '' ? !cfg : !!cfg && cfg.style === x[0], id = name + (x[0] || 'loja');
+        var r = h('input', { type: 'radio', name: name, id: id, class: 'sr-only', checked: on });
+        r.addEventListener('change', function () {
+          cfg = x[0] === '' ? null : Object.assign({ c1: '#2a2a30', c2: '#0d0d10' }, cfg || {}, { style: x[0] });
+          if (cfg && x[0] === 'color' && (!cfg.c1 || cfg.c1 === '#2a2a30')) cfg.c1 = '#1b2233';
+          if (cfg && x[0] === 'gradient' && cfg.c1 === '#2a2a30' && cfg.c2 === '#0d0d10') { cfg.c1 = '#3a3428'; cfg.c2 = '#0b0b0d'; }
+          onChange(cfg); draw();
+        });
+        g.append(r, h('label', { for: id, class: 'stg-opt', title: x[2] }, [x[0] ? sw(x[0]) : h('span', { class: 'stg-sw stg-inherit', 'aria-hidden': 'true' }, [h('i')]), h('span', { text: x[1] })]));
+      });
+      box.append(g);
+      var cur = list.filter(function (x) { return cfg ? x[0] === cfg.style : x[0] === ''; })[0];
+      if (cur) box.append(h('p', { class: 'hint', text: cur[2] }));
+      if (cfg && (cfg.style === 'gradient' || cfg.style === 'color')) {
+        var row = h('div', { class: 'stg-colors' });
+        [['c1', cfg.style === 'gradient' ? 'Cor de cima' : 'Cor'], ['c2', 'Cor de baixo']].forEach(function (k, i) {
+          if (i === 1 && cfg.style !== 'gradient') return;
+          var inp = h('input', { type: 'color', value: A.hex(cfg[k[0]]) });
+          inp.addEventListener('input', function () { cfg[k[0]] = inp.value; onChange(cfg); var t = box.querySelector('.stg-opt input:checked + label .stg-sw, input:checked + .stg-opt .stg-sw'); if (t) t.replaceWith(sw(cfg.style)); });
+          row.append(h('label', { class: 'stg-color' }, [inp, h('span', { text: k[1] })]));
+        });
+        box.append(row);
+      }
+    }
+    draw(); return box;
+  }
   function shelfFill(c) {
     // Prateleiras antigas (antes desta versão) ganham os campos novos com valores que não mudam nada.
-    var d = shelfDefaults(c.layout); ['subtitle', 'feed', 'exclude', 'hidden', 'priceDisplay', 'discount'].forEach(function (k) { if (c[k] === undefined) c[k] = d[k]; });
+    var d = shelfDefaults(c.layout); ['subtitle', 'feed', 'exclude', 'hidden', 'priceDisplay', 'discount', 'photoBg'].forEach(function (k) { if (c[k] === undefined) c[k] = d[k]; });
     c.discount.show = Object.assign({}, d.discount.show, c.discount.show || {}); return c;
   }
   function typeKey(c) { return c.type === 'products' ? ({ shelf: 'shelf', carousel: 'carousel', grid: 'grid' }[c.layout] || 'shelf') : c.type; }
@@ -355,6 +398,8 @@
       h('p', { class: 'hint', text: 'Automática: a prateleira se atualiza sozinha com os produtos publicados que combinam (ex.: todos os consoles, todos os seminovos, novidades).' })]), feedBox);
     drawFeed();
     out.push(fSelect(c, 'priceDisplay', 'Preço nos cartões', [['auto', 'Preço e oferta (padrão)'], ['current', 'Só o preço atual'], ['from', '“A partir de”'], ['consult', '“Consultar preço”'], ['hide', 'Sem preço']], ch, 'Só muda a apresentação aqui. Preço que é privado continua privado.'));
+    out.push(h('details', { class: 'opt-more' + (c.photoBg ? ' has-value' : ''), open: !!c.photoBg }, [h('summary', { text: 'Fundo das fotos nesta prateleira' + (c.photoBg ? ' (personalizado)' : '') }),
+      stagePicker(c.photoBg || null, function (v) { c.photoBg = v ? { style: v.style, c1: v.c1, c2: v.c2 } : null; ch(); }, { inherit: true, label: 'Fundo das fotos nesta prateleira' })]));
     // Desconto coletivo
     var d = c.discount, dBox = h('div', { class: 'stack' }), table = h('div', { class: 'disc-table' });
     function drawTable() {
@@ -857,6 +902,7 @@
       if (panelMode === 'add') return drawLibrary(true);
       if (panelMode === 'hero') return drawHero();
       if (panelMode === 'carousel') return drawCarousel();
+      if (panelMode === 'photos') return drawPhotos();
       if (panelMode === 'product' && w.sections[sel]) return drawProduct();
       if (panelMode === 'section' && w.sections[sel]) return drawSection();
       panelMode = 'page';
@@ -870,6 +916,7 @@
       FIXED.forEach(function (label, i) {
         if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'hero' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'hero'; drawPanel(); refreshPreview(); pv.focus('inicio'); } }, [svg('pencil'), h('span', { text: label })]));
         if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'carousel' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'carousel'; tab = 'conteudo'; drawPanel(); refreshPreview(); pv.focus('carousel'); } }, [svg('pencil'), h('span', { text: 'Carrossel do topo' })]));
+        if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'photos' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'photos'; drawPanel(); refreshPreview(); pv.focus('catalogo'); } }, [svg('pencil'), h('span', { text: 'Fotos dos produtos' })]));
         else if (label) list.append(h('div', { class: 've-fixed' }, [svg('lock'), h('span', { text: label })]));
         var slot = SLOTS[i]; if (!slot) return;
         var rows = w.sections.map(function (x, k) { return [x, k]; }).filter(function (p) { return p[0].payload.slot === slot[0]; });
@@ -928,6 +975,18 @@
           } }, [thumb(k), h('b', { text: T[k].label }), h('small', { text: T[k].hint }), h('small', { class: 'lib-ex', text: EXAMPLES[k] })]);
         })));
       });
+    }
+    /* ----- Fotos dos produtos: fundo dos cards, prateleiras, galeria e (opcional) carrossel do topo ----- */
+    function drawPhotos() {
+      var st = pageSettings(), cfg = Object.assign({ style: 'graphite', c1: '#2a2a30', c2: '#0d0d10', hero: false }, st.photoStage || {});
+      var save = function () { setPage('photoStage', { style: cfg.style, c1: cfg.c1, c2: cfg.c2, hero: !!cfg.hero }); refreshPreview(); };
+      var heroT = A.toggle('Usar também no carrossel do topo', !!cfg.hero, 'A foto do produto ganha o mesmo fundo, em um quadro arredondado. Desligado, o produto recortado flutua sobre o brilho do slide.');
+      heroT.input.addEventListener('change', function () { cfg.hero = heroT.input.checked; save(); });
+      panel.append(h('div', { class: 've-head' }, [h('button', { type: 'button', class: 'back-link', onclick: function () { panelMode = 'page'; drawPanel(); } }, [svg('left'), 'Página']), h('h2', { text: 'Fotos dos produtos' }),
+        h('p', { class: 'muted', text: 'Fundo atrás das fotos nos cards, prateleiras, destaques e na galeria do produto. Vale para a loja toda quando você publicar; cada prateleira pode ter o seu.' })]),
+        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Fundo' }), stagePicker(cfg, function (v) { cfg = Object.assign(cfg, v); save(); })]),
+        h('section', { class: 'wiz-sec' }, [heroT.el]),
+        h('p', { class: 'hint', text: 'Funciona melhor com fotos sem fundo (PNG/WebP recortados ou tratados em “Fotos e vídeos › Remover fundo”). Fotos com fundo próprio continuam com o fundo delas.' }));
     }
     /* ----- Topo da loja: título, descrição, abertura, movimento e navegação rápida ----- */
     function drawHero() {

@@ -99,6 +99,11 @@ model Media {
   mime String @default("image/webp")
   size Int @default(0)
   createdAt DateTime @default(now())
+  // Foto tratada (ex.: fundo removido): aponta para a original, que nunca é alterada nem apagada.
+  sourceId String?
+  // Ajustes usados no tratamento (JSON), para refazer a partir da original.
+  edit String?
+  @@index([sourceId])
 }
 model AdminGrant {
   sessionId String @id

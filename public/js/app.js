@@ -663,7 +663,7 @@
           '<div class="slide-art">' + artOf(b[3], 3) + '</div></article>';
       }).join('');
     }
-    box.className = 'carousel h-' + H.height + (H.dots ? '' : ' no-dots') + (H.autoplay ? '' : ' manual');
+    box.className = 'carousel h-' + H.height + (H.dots ? '' : ' no-dots') + (H.autoplay ? '' : ' manual') + (SET.photoStage && SET.photoStage.hero ? ' hero-stage' : '');
     box.style.setProperty('--car-int', H.interval + 's');
     box.innerHTML = html + (n > 1 ? '<div class="car-ctl">' + slides.map(function (p, i) {
       return '<button type="button" class="dot' + (i ? '' : ' on') + '" data-i="' + i + '" aria-label="Mostrar destaque ' + (i + 1) + '"' + (i ? '' : ' aria-current="true"') + '><i></i></button>';
@@ -1088,7 +1088,13 @@
   /* ---------- movimento: revelar imagens ao rolar (texto, preço e botões ficam parados) ---------- */
   var revealIO = null;
   function motionPreset() { return reduced ? 'off' : (SET.motion || 'fluid'); }
+  /** Fundo das fotos de produto escolhido no editor (vale na loja toda; prateleiras podem ter o seu). */
+  function applyStage() {
+    var S = window.AcantoSections, cfg = SET.photoStage || null;
+    if (S && S.applyStage) S.applyStage(document.documentElement, cfg);
+  }
   function applyMotion() {
+    applyStage();
     var m = motionPreset(), root = document.documentElement;
     ['off', 'subtle', 'fluid', 'cinematic'].forEach(function (k) { root.classList.toggle('motion-' + k, k === m); });
     if (m === 'off' || !('IntersectionObserver' in window)) { if (revealIO) revealIO.disconnect(); revealIO = null; $$('.rv').forEach(function (e) { e.classList.add('in'); }); return; }
