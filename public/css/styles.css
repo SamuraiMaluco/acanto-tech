@@ -823,3 +823,10 @@ img[data-probe]:not([data-fit]) { opacity: 0; animation: probe-reveal 0s 1.5s fo
 .carousel.hero-stage .slide-art > img[data-fit="photo"] { padding: 0; object-fit: cover; }
 @media (min-width: 900px) { .carousel.hero-stage .slide-art > img[data-probe] { width: min(290px, 100%); max-width: none; max-height: none; } .carousel.h-compact.hero-stage .slide-art > img[data-probe] { width: min(220px, 100%); } .carousel.h-tall.hero-stage .slide-art > img[data-probe] { width: min(400px, 100%); } }
 @media (max-width: 899px) { .carousel.hero-stage .slide-art > img[data-probe] { width: 118px; max-width: none; max-height: none; border-radius: var(--r-sm); padding: 6%; } }
+
+/* ---------- catálogo completo dentro de um espaço do editor (posição livre) ----------
+   Sem fundo e com espaçamento normal, fica idêntico ao lugar fixo de antes; o catálogo mantém o próprio respiro. */
+.bsec.bsec-catalog { padding: 0; }
+.bsec.bsec-catalog.bg-panel, .bsec.bsec-catalog.bg-deep, .bsec.bsec-catalog.bg-stage, .bsec.bsec-catalog.bg-brand { margin-top: 56px; padding-bottom: 72px; }
+.bsec-catalog.sp-compact .catalog { padding-top: 56px; }
+.bsec-catalog.sp-airy .catalog { padding-top: 128px; padding-bottom: 40px; }

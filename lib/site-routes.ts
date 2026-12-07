@@ -1,7 +1,7 @@
 // Rotas administrativas do construtor ("Personalizar site") e das promoções.
 // Só são chamadas depois que route.ts confirmou: origem confiável, sessão, e-mail autorizado e código TOTP.
 import { db } from './db';
-import { sectionSchema, promotionSchema } from './site-schema';
+import { sectionSchema, promotionSchema, hasCatalog } from './site-schema';
 import { checkReferences, addVersion, newId } from './site';
 import { loadSettings, settingsSchema, SETTINGS_KEY } from './commerce';
 
@@ -56,6 +56,13 @@ async function editorRoute(path: string, method: string, req: Request, actor: st
       const problem = await checkReferences(r.data as any); if (problem) return Response.json({ error: `“${r.data.name}”: ${problem}`, section: i, component: -1 }, { status: 400 });
       parsed.push({ id: x.id, data: r.data, hidden: x.hidden });
     }
+    // Catálogo completo: no máximo um, sempre visível, e o que já existe não pode ser excluído.
+    const catIdx = parsed.map((x, i) => (hasCatalog(x.data) ? i : -1)).filter(i => i > -1);
+    if (catIdx.length > 1) return Response.json({ error: 'O catálogo completo só pode aparecer uma vez na página.', section: catIdx[1], component: -1 }, { status: 400 });
+    if (catIdx.length && parsed[catIdx[0]].hidden) return Response.json({ error: CATALOG_KEEP, section: catIdx[0], component: -1 }, { status: 400 });
+    { const stored = (await db.siteSection.findMany() as any[]).filter(rowHasCatalog);
+      if (stored.some(r => w.removed.includes(r.id)) || (stored.length && !catIdx.length && stored.some(r => w.sections.every((x: any) => x.id !== r.id))))
+        return Response.json({ error: CATALOG_KEEP, section: -1, component: -1 }, { status: 400 }); }
     // Desconto de prateleira só com forma de pagamento que a loja oferece.
     const current = await loadSettings();
     for (const [i, x] of parsed.entries()) for (const [ci, c] of (x.data.components as any[]).entries())
@@ -109,6 +116,12 @@ async function editorRoute(path: string, method: string, req: Request, actor: st
   return null;
 }
 
+/* Catálogo completo: obrigatório e único. Pode mudar de lugar e de fundo; não pode sair, repetir nem sumir. */
+const CATALOG_KEEP = 'O catálogo completo é obrigatório: dá para mudar de lugar e de aparência, mas não excluir, ocultar ou duplicar.';
+const rowHasCatalog = (r: any) => !!r && (hasCatalog(r.draft) || hasCatalog(r.live));
+async function otherCatalogRow(exceptId?: string) {
+  const rows = await db.siteSection.findMany(); return (rows as any[]).find(r => r.id !== exceptId && rowHasCatalog(r)) || null;
+}
 export async function siteRoute(path: string, method: string, req: Request, actor: string, ok: Ok, fail: Fail, audit: (a: string, r: string) => Promise<void>): Promise<Response | null> {
   const e = await editorRoute(path, method, req, actor, ok, fail, audit); if (e) return e;
   const m = path.match(/^admin\/(sections|promotions)(?:\/(save|publish|unpublish|hide|reorder|duplicate|delete|versions|restore))?$/);
@@ -131,6 +144,7 @@ export async function siteRoute(path: string, method: string, req: Request, acto
     const payload = k.schema.parse(b.payload);
     const problem = await checkReferences(payload as any); if (problem) return fail(400, problem);
     let id: string = b.id;
+    if (k.kind === 'section' && hasCatalog(payload) && await otherCatalogRow(typeof id === 'string' ? id : undefined)) return fail(400, 'O catálogo completo só pode aparecer uma vez na página.');
     if (id !== undefined && (typeof id !== 'string' || !idRe.test(id))) return fail(400, 'ID inválido');
     const existing = id ? await table.findUnique({ where: { id } }) : null;
     if (id && !existing) return fail(404, `${k.label} não encontrado(a). Ele pode ter sido excluído.`);
@@ -148,6 +162,9 @@ export async function siteRoute(path: string, method: string, req: Request, acto
   const id = b.id;
   if (action !== 'reorder' && action !== 'restore' && (typeof id !== 'string' || !idRe.test(id))) return fail(400, 'ID inválido');
 
+  if (k.kind === 'section' && (action === 'unpublish' || action === 'duplicate' || action === 'delete' || (action === 'hide' && b.hidden === true))) {
+    if (rowHasCatalog(await table.findUnique({ where: { id } }))) return fail(400, CATALOG_KEEP);
+  }
   if (action === 'unpublish') {
     const row = await table.findUnique({ where: { id } }); if (!row) return fail(404, 'Não encontrado');
     const r = await table.update({ where: { id }, data: { live: null, publishedAt: null } });
@@ -186,6 +203,7 @@ export async function siteRoute(path: string, method: string, req: Request, acto
     if (!v || v.kind !== k.kind) return fail(404, 'Versão não encontrada');
     const payload = k.schema.parse(JSON.parse(v.payload));
     const problem = await checkReferences(payload as any); if (problem) return fail(400, problem + ' Restaure outra versão ou edite antes.');
+    if (k.kind === 'section' && hasCatalog(payload) && await otherCatalogRow(v.refId)) return fail(400, 'O catálogo completo já está em outro espaço. Restaure outra versão.');
     const existing = await table.findUnique({ where: { id: v.refId } }), json = JSON.stringify(payload);
     const last = await table.aggregate({ _max: { position: true } });
     const r = existing ? await table.update({ where: { id: v.refId }, data: { draft: json } }) : await table.create({ data: { id: v.refId, draft: json, live: null, position: (last._max.position ?? -1) + 1 } });

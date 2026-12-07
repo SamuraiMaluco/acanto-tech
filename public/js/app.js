@@ -734,6 +734,40 @@
     carouselCtl = { destroy: function () { ac.abort(); clearInterval(timer); if (io) io.disconnect(); } };
   }
 
+  /* Ordem do catálogo completo escolhida no editor (componente "catalog" de um espaço). Sem escolha, tudo
+     segue como antes: categorias e produtos na ordem do cadastro. Nada aqui muda id, URL ou slug. */
+  function catalogCfg() {
+    for (var i = 0; i < SECTIONS.length; i++) { var c = (SECTIONS[i].components || []).filter(function (x) { return x.type === 'catalog'; })[0]; if (c) return c; }
+    return null;
+  }
+  function byList(list, ids, key) {
+    var at = {}; (ids || []).forEach(function (id, i) { if (at[id] === undefined) at[id] = i; });
+    // Estável: quem está na lista vem na ordem dela; quem não está (novo) vem depois, na ordem original.
+    return list.map(function (x, i) { var k = at[key(x)]; return { x: x, a: k === undefined ? Infinity : k, i: i }; })
+      .sort(function (p, q) { return p.a - q.a || p.i - q.i; }).map(function (o) { return o.x; });
+  }
+  function orderCats(cats, cfg) { return cfg && cfg.catOrder && cfg.catOrder.length ? byList(cats, cfg.catOrder, function (c) { return c.id; }) : cats; }
+  /** Preço público mostrado no card; produto sem preço público fica sem valor (nunca usa preço privado). */
+  function publicTotal(p) { var info = priceInfo(p); return info.hidden || !(info.total > 0) ? null : info.total; }
+  function orderProducts(list, cfg, cat) {
+    var sort = cfg && (cfg.sorts || []).filter(function (s) { return s.cat === cat; })[0];
+    if (!sort) return list;
+    var base = list.map(function (p, i) { return { p: p, i: i }; }), t = function (p) { return Date.parse(p.publishedAt || '') || 0; };
+    var cmp = {
+      recent: function (a, b) { return t(b.p) - t(a.p) || a.i - b.i; },
+      oldest: function (a, b) { return t(a.p) - t(b.p) || a.i - b.i; },
+      alpha: function (a, b) { return a.p.name.localeCompare(b.p.name, 'pt-BR', { numeric: true, sensitivity: 'base' }) || a.i - b.i; },
+      'price-asc': null, 'price-desc': null
+    };
+    if (sort.mode === 'manual') return byList(list, sort.ids, function (p) { return p.id; });
+    if (sort.mode === 'price-asc' || sort.mode === 'price-desc') {
+      var dir = sort.mode === 'price-asc' ? 1 : -1;
+      base.forEach(function (o) { o.v = publicTotal(o.p); });
+      // Sem preço público (consultar): no fim, na ordem original.
+      return base.sort(function (a, b) { return (a.v === null) - (b.v === null) || (a.v !== null && b.v !== null ? (a.v - b.v) * dir : 0) || a.i - b.i; }).map(function (o) { return o.p; });
+    }
+    return cmp[sort.mode] ? base.sort(cmp[sort.mode]).map(function (o) { return o.p; }) : list;
+  }
   function renderCatalog() {
     var box = $('#catalog-rows');
     box.removeAttribute('aria-busy');
@@ -751,8 +785,9 @@
         '<p class="cta"><a class="btn wa" target="_blank" rel="noopener" href="' + wa('Olá! Vim pelo site da ' + S.name + '. Procuro um aparelho, quais modelos vocês têm hoje?') + '">' + WA_ICON + 'Perguntar no WhatsApp</a></p></div>';
       return;
     }
-    box.innerHTML = liveCats().map(function (c) {
-      var list = inCat(c.id);
+    var cfg = catalogCfg();
+    box.innerHTML = orderCats(liveCats(), cfg).map(function (c) {
+      var list = orderProducts(inCat(c.id), cfg, c.id);
       var conds = list.map(function (p) { return p.cond; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
       return '<div class="row" id="cat-' + esc(c.id) + '"><div class="row-head"><h3>' + esc(c.name) + '</h3><span class="muted small">' + plural(list.length, 'modelo', 'modelos') + '</span>' +
         (conds.length > 1 ? '<div class="chips" role="group" aria-label="Filtrar ' + esc(c.name) + ' por condição"><button type="button" class="chip on" data-f="" aria-pressed="true">Todos</button>' +
@@ -1140,11 +1175,21 @@
     return fetch('/api/me', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (me) { if (me && me.user) { LOGGED = true; syncFav({ add: FAVS }); } });
   }).catch(function () {});
 
+  function placeCatalog(cat) {
+    if (!cat) return;
+    var anchor = document.querySelector('[data-catalog-anchor]'), home = $('#slot-catalogo');
+    if (anchor) { if (cat.parentNode !== anchor) anchor.append(cat); }
+    else if (home && cat.nextElementSibling !== home) home.before(cat);
+  }
   function renderBuilder() {
     if (!window.AcantoSections) return;
+    // O catálogo completo é um só elemento (#catalogo): guardado antes de os espaços serem refeitos e encaixado
+    // depois no espaço escolhido no editor; sem esse espaço, volta ao lugar de sempre (antes de "depois do catálogo").
+    var catalogEl = $('#catalogo');
     window.AcantoSections.render({ slots: { topo: $('#slot-topo'), meio: $('#slot-meio'), catalogo: $('#slot-catalogo'), final: $('#slot-final') }, announce: $('#announce'),
       sections: SECTIONS, promotions: PROMOS, card: card, art: art, byId: byId, wa: wa, waIcon: WA_ICON, priceInfo: priceInfo, priceLine: priceLine, offerById: offerById, offset: SERVER_OFFSET, preview: !!window.ACANTO_PREVIEW, edit: !!window.ACANTO_EDIT, init: initTracks,
       products: PRODUCTS, cats: CATS, recentIds: recentIds, navHTML: navHTML, linkHref: linkHref });
+    placeCatalog(catalogEl);
     reveal(document);
     if (window.ACANTO_PREVIEW) window.dispatchEvent(new Event('acanto:rendered'));
   }

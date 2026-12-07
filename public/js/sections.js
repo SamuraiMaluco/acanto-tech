@@ -408,7 +408,19 @@ window.AcantoSections = (function () {
   }
 
   function placeholder(text) { var d = el('div', 've-placeholder'); d.append(el('p', '', text)); return d; }
+  /* Catálogo completo: o espaço só marca ONDE ele fica e com qual fundo; o catálogo em si (busca, filtros,
+     categorias, cards) é o mesmo da loja e é encaixado aqui pelo app.js. Sem .wrap extra: visual idêntico. */
+  function catalogSection(s, c) {
+    var sec = el('section', ['bsec', 'bsec-catalog', 'bg-' + s.background, 'sp-' + s.spacing].join(' '));
+    sec.id = 'sec-' + s.id; sec.dataset.section = s.id; sec.dataset.catalog = '1';
+    if (c.photoBg) applyStage(sec, c.photoBg);
+    var anchor = el('div', 'catalog-anchor'); anchor.dataset.catalogAnchor = '1'; sec.append(anchor);
+    sec.setAttribute('aria-label', 'Todos os produtos');
+    return sec;
+  }
   function renderSection(s, ctx) {
+    var cat = s.components.filter(function (c) { return c.type === 'catalog'; })[0];
+    if (cat) return catalogSection(s, cat);
     var sec = el('section', ['bsec', 'bg-' + s.background, 'sp-' + s.spacing, 'w-' + s.width, 'vis-' + s.visibility].join(' '));
     sec.id = 'sec-' + s.id; sec.dataset.section = s.id;
     var grid = el('div', (s.width === 'wide' ? 'wrap wide' : 'wrap') + ' bgrid');

@@ -787,3 +787,26 @@ button.mi-body { background: none; border: 0; padding: 0; color: inherit; font: 
 .ve-notice { display: grid; gap: 6px; margin: 4px 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); border: 1px solid rgba(247, 208, 70, .35); }
 .ve-notice p { margin: 0; }
 .ve-notice .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+
+/* ---------- catálogo completo: componente obrigatório com posição livre ---------- */
+.ve-row.ve-row-catalog { box-shadow: inset 0 0 0 1px rgba(247, 208, 70, .28); }
+.ve-row.ve-row-catalog.on { box-shadow: inset 0 0 0 1px var(--accent); }
+.ve-row.ve-row-catalog.drop-before { box-shadow: inset 0 0 0 1px rgba(247, 208, 70, .28), 0 -3px 0 var(--accent); }
+.req-pill { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.cat-pos { display: flex; flex-wrap: wrap; gap: 8px; }
+.cat-order { display: grid; gap: 6px; }
+.cat-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 2px; padding: 2px 2px 2px 4px; border-radius: 10px; background: var(--panel-2); }
+.cat-row.open { border-radius: 10px 10px 0 0; }
+.cat-row.dragging, .cat-prods li.dragging { opacity: .4; }
+.cat-row.drop-before, .cat-prods li.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+.cat-row .grip, .cat-prods .grip { cursor: grab; color: var(--muted); display: grid; place-items: center; padding: 0 2px; }
+.cat-main { display: grid; text-align: left; background: none; border: 0; color: var(--text); padding: 8px 6px; min-width: 0; border-radius: 8px; cursor: pointer; }
+.cat-main:hover { background: var(--panel); }
+.cat-main b { font-size: 14px; } .cat-main small { color: var(--muted); font-size: 12px; }
+.cat-body { display: grid; gap: 8px; margin: -6px 0 4px; padding: 12px; border-radius: 0 0 10px 10px; background: var(--panel-2); border-top: 1px solid var(--line); }
+.cat-body select { width: 100%; }
+.cat-body .hint { margin: 0; }
+.cat-prods { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; counter-reset: cp; }
+.cat-prods li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 2px; padding: 2px 2px 2px 4px; border-radius: 8px; background: var(--panel); font-size: 13.5px; counter-increment: cp; }
+.cat-prods .cp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 4px; }
+.cat-prods .cp-name::before { content: counter(cp) ". "; color: var(--muted); }

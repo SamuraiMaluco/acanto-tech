@@ -187,6 +187,17 @@ export const componentSchema = z.discriminatedUnion('type', [
   c('compare', { title: text(160).default(''), columns: z.array(req(60)).min(2).max(4), rows: z.array(z.object({ label: req(80), values: z.array(text(120)).max(4) }).strict()).min(1).max(30) }),
   c('testimonials', { title: text(160).default(''), items: z.array(z.object({ quote: req(400), author: req(80), detail: text(80).default('') }).strict()).min(1).max(12) }),
   c('faq', { title: text(160).default(''), items: z.array(z.object({ q: req(200), a: req(1200) }).strict()).min(1).max(30) }),
+  // Catálogo completo ("Todos os produtos"): obrigatório e único, alimentado sozinho pelos produtos publicados.
+  // Ser componente permite mudar de lugar e de fundo como os demais; as regras abaixo e em site-routes.ts
+  // impedem excluir, duplicar, ocultar ou agendar.
+  // catOrder: ordem das categorias (as que faltarem, inclusive novas, entram no fim, na ordem do cadastro).
+  // sorts: ordem dos produtos por categoria; 'manual' guarda a lista (produtos novos entram no fim).
+  // Só ids: nada de nome, URL ou slug muda. Preço usado para ordenar é sempre o público, calculado na loja.
+  c('catalog', {
+    photoBg: photoBgSchema.nullable().default(null),
+    catOrder: z.array(slug).max(200).default([]),
+    sorts: z.array(z.object({ cat: slug, mode: z.enum(['manual', 'recent', 'oldest', 'alpha', 'price-asc', 'price-desc']), ids: z.array(slug).max(500).default([]) }).strict()).max(200).default([])
+  }),
   c('button', { button }),
   c('divider', { style: z.enum(['line', 'space']).default('line') }),
   c('announcement', { text: req(160), link: linkSchema.nullable().default(null) }),
@@ -198,6 +209,7 @@ export const componentSchema = z.discriminatedUnion('type', [
     if (v.source === 'youtube' && !youtube.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do YouTube inválido' });
     if (v.source === 'vimeo' && !vimeo.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do Vimeo inválido' });
   }
+  if (v.type === 'catalog' && (v.visibility !== 'all' || v.startsAt || v.endsAt)) ctx.addIssue({ code: 'custom', message: 'O catálogo completo aparece sempre, em qualquer tela' });
   if (v.type === 'popup') {
     if (v.videoSource === 'youtube' && !youtube.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do YouTube inválido' });
     if (v.videoSource === 'upload' && !v.src) ctx.addIssue({ code: 'custom', message: 'Envie o vídeo' });
@@ -217,7 +229,15 @@ export const sectionSchema = z.object({
   startsAt: iso,
   endsAt: iso,
   components: z.array(componentSchema).max(40)
-}).strict().refine(s => !s.startsAt || !s.endsAt || s.startsAt < s.endsAt, { message: 'Período inválido' });
+}).strict().refine(s => !s.startsAt || !s.endsAt || s.startsAt < s.endsAt, { message: 'Período inválido' })
+  .refine(s => !hasCatalog(s) || (s.components.length === 1 && s.visibility === 'all' && !s.startsAt && !s.endsAt),
+    { message: 'O catálogo completo fica sozinho no seu espaço e aparece sempre' });
+
+/** O espaço tem o catálogo completo? (aceita o payload já analisado ou o JSON cru gravado no banco) */
+export function hasCatalog(payload: unknown): boolean {
+  const p: any = typeof payload === 'string' ? (() => { try { return JSON.parse(payload); } catch { return null; } })() : payload;
+  return !!p && Array.isArray(p.components) && p.components.some((c: any) => c && c.type === 'catalog');
+}
 
 export const promoItemSchema = z.object({
   productId: slug,

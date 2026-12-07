@@ -50,7 +50,7 @@
   /* Modo edição ("Meu site"): a página real com contornos clicáveis. Cada clique vira uma mensagem
      para o painel; nada é salvo daqui. Links e botões da vitrine ficam inertes. */
   function editMode() {
-    var FIXED = ['Topo da loja · clique para editar', '', 'Catálogo completo com filtros · parte fixa', 'Como comprar e Sobre a loja · parte fixa', 'Dúvidas frequentes e rodapé · parte fixa'];
+    var FIXED = ['Topo da loja · clique para editar', '', 'Catálogo completo · componente obrigatório', 'Como comprar e Sobre a loja · parte fixa', 'Dúvidas frequentes e rodapé · parte fixa'];
     var SLOT_ORDER = ['topo', 'meio', 'catalogo', 'final'];
     function send(msg) { window.parent.postMessage(Object.assign({ type: 'acanto-edit' }, msg), location.origin); }
     function btn(label, action, id, text) {
@@ -60,11 +60,16 @@
     }
     function decorate() {
       var home = document.getElementById('home'); if (!home) return;
+      // #catalogo não é refeito a cada desenho (só muda de lugar): limpa barra e marcação da vez anterior.
+      var cat = document.getElementById('catalogo');
+      if (cat) { cat.querySelectorAll(':scope > .ve-toolbar').forEach(function (t) { t.remove(); }); if (cat.parentElement !== home) { delete cat.dataset.section; cat.classList.remove('ve-sec', 've-selected'); } }
       var group = 0;
       Array.prototype.forEach.call(home.children, function (n) {
         if (n.classList.contains('slot')) { group = SLOT_ORDER.indexOf(n.id.replace('slot-', '')) + 1; decorateSlot(n); return; }
         if (n.id === 'custom-content') return;
         if (n.id === 'inicio') { n.classList.add('ve-fixed', 've-hero'); n.dataset.fixedLabel = FIXED[0]; return; }
+        // Catálogo completo no lugar de sempre: não é parte fixa, é componente obrigatório que pode mudar de lugar.
+        if (n.id === 'catalogo') { n.classList.remove('ve-fixed'); delete n.dataset.fixedLabel; n.dataset.section = '__catalog'; return; }
         n.classList.add('ve-fixed'); n.dataset.fixedLabel = FIXED[Math.min(group, 4)] || 'Parte fixa';
       });
       var foot = document.getElementById('footer'); if (foot) { foot.classList.add('ve-fixed'); foot.dataset.fixedLabel = FIXED[4]; }
@@ -79,6 +84,13 @@
         });
         var tb = document.createElement('div'); tb.className = 've-toolbar';
         var name = document.createElement('span'); name.className = 've-tb-name'; name.textContent = (names[id] || 'Espaço') + (sec.classList.contains('ve-hidden') ? ' (oculto)' : '');
+        if (id === '__catalog' || sec.dataset.catalog) {
+          // Obrigatório: só muda de lugar (sem duplicar, ocultar nem excluir).
+          name.textContent = 'Catálogo completo · componente obrigatório';
+          sec.querySelectorAll(':scope > .ve-toolbar').forEach(function (t) { t.remove(); });
+          tb.append(name, btn('Subir', 'up', id, 'Subir'), btn('Descer', 'down', id, 'Descer')); sec.prepend(tb); return;
+        }
+
         tb.append(name, btn('Subir', 'up', id, 'Subir'), btn('Descer', 'down', id, 'Descer'), btn('Duplicar', 'duplicate', id, 'Duplicar'), btn(sec.classList.contains('ve-hidden') ? 'Mostrar' : 'Ocultar', 'hide', id, sec.classList.contains('ve-hidden') ? 'Mostrar' : 'Ocultar'), btn('Excluir', 'remove', id, 'Excluir'));
         sec.prepend(tb);
       });
