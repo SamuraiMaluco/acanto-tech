@@ -954,27 +954,26 @@
     draw(); load();
   }
 
-  /* ----- remover fundo uniforme: prévia antes/depois, ajustes, salvar como nova foto, trocar nos produtos ----- */
+  /* ----- remover fundo uniforme: prévia antes/depois, ajustes, salvar como nova foto, trocar nos produtos -----
+     O servidor calcula a base do recorte (só quando muda tolerância ou "vãos internos"); suavização,
+     refinamento avançado e pincel são aplicados aqui no navegador, na hora. Só "Salvar" grava. */
   function cutoutEditor(url, done, eo) {
     eo = eo || {};
     // "Ajustar": parte dos ajustes da versão tratada e, por padrão, SUBSTITUI essa versão (sem nova cópia).
     var cur = eo.target ? data.media.filter(function (m) { return m.url === eo.target; })[0] : null, prev = cur && cur.options;
     var mode = { v: eo.target ? 'replace' : 'new' };
-    var opts = { tolerance: prev && typeof prev.tolerance === 'number' ? prev.tolerance : null, feather: prev && typeof prev.feather === 'number' ? prev.feather : 1, holes: !!(prev && prev.holes) }, suggested = null, seq = 0, timer = 0, last = null;
+    var num = function (v, d) { return typeof v === 'number' ? v : d; };
+    var opts = { tolerance: prev && typeof prev.tolerance === 'number' ? prev.tolerance : null, feather: num(prev && prev.feather, 1), holes: !!(prev && prev.holes),
+      shrink: num(prev && prev.shrink, 0), smooth: num(prev && prev.smooth, 0), decontam: num(prev && prev.decontam, 0), specks: num(prev && prev.specks, 0) };
+    var suggested = null, seq = 0, timer = 0, last = null, strokes = [], nStrokes = 0, ready = false;
     var d = h('dialog', { class: 'acanto-dialog cutout', 'aria-labelledby': 'co-t' });
     var close = h('button', { type: 'button', class: 'dialog-close', 'aria-label': 'Fechar', onclick: function () { d.close(); } }, [svg('close')]);
-    var after = h('img', { alt: 'Como fica sem o fundo' }), afterBox = h('div', { class: 'co-pane co-after bg-check', 'aria-busy': 'true' }, [after, h('span', { class: 'co-wait', text: 'Calculando…' })]);
+    var view = window.AcantoCutoutView.create({ onStroke: onStroke, onSpecks: onSpecks });
     var status = h('div', { class: 'co-status', role: 'status', 'aria-live': 'polite' });
     var tol = h('input', { type: 'range', min: '2', max: '80', step: '1', value: String(opts.tolerance || 18) }), tolOut = h('output', { text: opts.tolerance ? String(opts.tolerance) : 'automática' });
     var fea = h('input', { type: 'range', min: '0', max: '4', step: '0.5', value: String(opts.feather) }), feaOut = h('output', { text: opts.feather + ' px' });
     var holes = A.toggle('Remover também vãos internos', opts.holes, 'Áreas fechadas com a cor do fundo, como o vão de uma alça ou de um aro. Deixe desligado se o produto tem partes dessa cor.');
     var auto = h('button', { type: 'button', class: 'link-btn', text: 'Usar a sugerida', onclick: function () { opts.tolerance = null; if (suggested) tol.value = suggested; tolOut.textContent = 'automática'; schedule(); } });
-    var bgSeg = h('div', { class: 'segment co-bgs', role: 'radiogroup', 'aria-label': 'Ver o resultado sobre' });
-    [['check', 'Xadrez'], ['dark', 'Grafite'], ['light', 'Claro']].forEach(function (x, i) {
-      var id = 'cobg' + x[0], r = h('input', { type: 'radio', name: 'cobg', id: id, class: 'sr-only', checked: i === 0 });
-      r.addEventListener('change', function () { afterBox.className = 'co-pane co-after bg-' + x[0]; });
-      bgSeg.append(r, h('label', { for: id, text: x[1] }));
-    });
     var save = h('button', { type: 'button', class: 'btn', text: eo.target ? 'Substituir versão sem fundo' : 'Salvar como nova foto', disabled: true });
     var scope = h('div', { class: 'co-scope', 'aria-live': 'polite' }), modeBox = h('div', { class: 'co-mode' });
     if (eo.target) {
@@ -992,18 +991,96 @@
     var keep = h('button', { type: 'button', class: 'btn ghost', text: 'Manter a original', onclick: function () { d.close(); } });
     var pick = h('input', { type: 'file', accept: 'image/png,image/webp', class: 'sr-only', id: 'co-up' });
     var upl = h('label', { for: 'co-up', class: 'link-btn', text: 'Enviar uma versão já recortada (PNG/WebP)' });
+
+    /* ---- Refinamento avançado (recolhido): só para fotos difíceis ---- */
+    function slider(id, label, min, max, step, value, fmt, hint) {
+      var input = h('input', { type: 'range', id: id, min: String(min), max: String(max), step: String(step), value: String(value) }), out = h('output', { for: id, text: fmt(value) });
+      var wrap = h('div', { class: 'afield' }, [h('label', { for: id }, [label + ' ', out]), input, hint ? h('small', { class: 'hint', text: hint }) : null]);
+      return { el: wrap, input: input, out: out, set: function (v) { input.value = String(v); out.textContent = fmt(v); } };
+    }
+    var px = function (v) { return +v ? String(v).replace('.', ',') + ' px' : 'desligado'; };
+    var adv = {
+      shrink: slider('co-shrink', 'Remover contorno', 0, 5, 0.5, opts.shrink, px, 'Recua a borda externa para tirar contorno claro ou halo. Cabos, hastes e pontas finas não são tocados.'),
+      smooth: slider('co-smooth', 'Suavizar bordas', 0, 5, 0.5, opts.smooth, function (v) { return +v ? String(v).replace('.', ',') : 'desligado'; }, 'Arredonda serrilhados do contorno. Age só na transparência: o produto não fica desfocado.'),
+      decontam: slider('co-decontam', 'Remover resíduos de cor', 0, 100, 5, opts.decontam, function (v) { return +v ? v + '%' : 'desligado'; }, 'Tira o tom do fundo que ficou grudado na borda (franja branca ou cinza). Cores do próprio produto ficam.'),
+      specks: slider('co-specks', 'Limpar resíduos isolados', 0, 5, 1, opts.specks, function (v) { return +v ? ['', 'só pontinhos', 'pequenos', 'médios', 'maiores', 'bem maiores'][v] : 'desligado'; }, null)
+    };
+    var speckInfo = h('p', { class: 'hint co-speck-info', 'aria-live': 'polite' });
+    var showMarks = A.toggle('Marcar no resultado', true, 'Círculos vermelhos mostram o que vai sair. Confira antes de salvar.');
+    showMarks.input.addEventListener('change', function () { view.showSpecks(showMarks.input.checked); });
+    var tools = h('div', { class: 'segment co-tools', role: 'radiogroup', 'aria-label': 'Ferramenta' });
+    [['move', 'Mover'], ['e', 'Borracha'], ['r', 'Restaurar']].forEach(function (x, i) {
+      var id = 'cot' + x[0], r = h('input', { type: 'radio', name: 'cot', id: id, class: 'sr-only', checked: i === 0 });
+      r.addEventListener('change', function () { view.setTool(x[0]); toolHint.textContent = TOOL_HINT[x[0]]; });
+      tools.append(r, h('label', { for: id, text: x[1] }));
+    });
+    var TOOL_HINT = { move: 'Arraste para mover a imagem ampliada. Dois cliques ampliam.', e: 'Pinte sobre o que sobrou do fundo: some só da transparência.', r: 'Pinte onde sumiu parte do produto: volta exatamente a foto original.' };
+    var toolHint = h('small', { class: 'hint', text: TOOL_HINT.move });
+    var bSize = slider('co-bsize', 'Tamanho do pincel', 2, 160, 1, 24, function (v) { return v + ' px'; }, null);
+    var bSoft = slider('co-bsoft', 'Suavidade do pincel', 0, 100, 5, 50, function (v) { return v + '%'; }, null);
+    function brush() { view.setBrush(+bSize.input.value, 1 - (+bSoft.input.value) / 100); }
+    [bSize, bSoft].forEach(function (s) { s.input.addEventListener('input', function () { s.out.textContent = s.input.id === 'co-bsize' ? s.input.value + ' px' : s.input.value + '%'; brush(); }); });
+    brush();
+    var undoB = h('button', { type: 'button', class: 'btn ghost small', text: 'Desfazer', disabled: true }), redoB = h('button', { type: 'button', class: 'btn ghost small', text: 'Refazer', disabled: true });
+    var resetB = h('button', { type: 'button', class: 'btn ghost small', text: 'Restaurar ajustes' });
+    var advBox = h('details', { class: 'co-adv' }, [
+      h('summary', {}, [h('b', { text: 'Refinamento avançado' }), h('small', { text: 'Só se sobrar contorno, halo ou pontinhos. Tudo aparece na hora; nada é gravado até salvar.' })]),
+      h('div', { class: 'co-adv-grid' }, [adv.shrink.el, adv.smooth.el, adv.decontam.el,
+        h('div', { class: 'afield co-specks' }, [adv.specks.el, speckInfo, showMarks.el])]),
+      h('div', { class: 'co-manual' }, [h('h3', { class: 'co-h4', text: 'Ajuste manual' }), tools, toolHint,
+        h('div', { class: 'co-adv-grid' }, [bSize.el, bSoft.el]),
+        h('div', { class: 'co-history' }, [undoB, redoB, h('span', { class: 'bar-gap' }), resetB])])
+    ]);
+    advBox.addEventListener('toggle', function () { d.classList.toggle('co-wide', advBox.open); });
+
+    // Com o refinamento aberto (telas largas), a imagem fica fixa à esquerda e os controles rolam à direita.
     var body = h('div', { class: 'co-body' }, [
-      h('div', { class: 'co-panes' }, [h('figure', { class: 'co-fig' }, [h('div', { class: 'co-pane' }, [h('img', { src: url, alt: 'Foto original' })]), h('figcaption', { text: 'Antes' })]),
-        h('figure', { class: 'co-fig' }, [afterBox, h('figcaption', {}, ['Depois', bgSeg])])]),
-      status,
+      h('div', { class: 'co-visual' }, [
+        h('div', { class: 'co-panes' }, [h('figure', { class: 'co-fig co-before' }, [h('div', { class: 'co-pane' }, [h('img', { src: url, alt: 'Foto original' })]), h('figcaption', { text: 'Antes' })]),
+          h('figure', { class: 'co-fig co-after' }, [view.el, h('figcaption', {}, ['Depois', view.backs])])]),
+        view.bar]),
+      h('div', { class: 'co-side' }, [status,
       h('div', { class: 'co-controls' }, [
         h('div', { class: 'afield' }, [h('label', { for: 'co-tol' }, ['Tolerância ', tolOut]), tol, h('small', { class: 'hint' }, ['Aumente se sobrou fundo; diminua se partes claras do produto sumiram. ', auto])]),
         h('div', { class: 'afield' }, [h('label', { for: 'co-fea' }, ['Suavização da borda ', feaOut]), fea]),
-        holes.el])]);
+        holes.el]),
+      advBox])]);
     tol.id = 'co-tol'; fea.id = 'co-fea';
     d.append(close, h('h2', { id: 'co-t', text: 'Remover fundo' }),
       h('p', { class: 'muted', text: 'Só sai a cor das bordas que estiver ligada a elas: partes do produto da mesma cor, no meio da foto, ficam. Nada muda na loja até você salvar e escolher onde usar.' }),
       body, modeBox, h('div', { class: 'cf-actions co-actions' }, [pick, upl, h('span', { class: 'bar-gap' }), keep, save]));
+
+    /* ---- histórico do refinamento (desfazer/refazer): ajustes avançados + pinceladas ---- */
+    var KEYS = ['shrink', 'smooth', 'decontam', 'specks'];
+    function snap() { var o = { n: nStrokes }; KEYS.forEach(function (k) { o[k] = opts[k]; }); return o; }
+    var hist = [], hi = -1;
+    function commit() {
+      var s = snap(), top = hist[hi];
+      if (top && KEYS.every(function (k) { return top[k] === s[k]; }) && top.n === s.n) return;
+      hist = hist.slice(0, hi + 1); hist.push(s); hi = hist.length - 1; syncHist();
+    }
+    function syncHist() { undoB.disabled = hi <= 0; redoB.disabled = hi >= hist.length - 1; resetB.disabled = !nStrokes && KEYS.every(function (k) { return !opts[k]; }); }
+    function apply(s) {
+      KEYS.forEach(function (k) { opts[k] = s[k]; adv[k].set(s[k]); });
+      if (s.n !== nStrokes) { nStrokes = s.n; view.setStrokes(strokes.slice(0, nStrokes)); }
+      view.setAuto(opts); syncHist();
+    }
+    undoB.addEventListener('click', function () { if (hi > 0) { hi--; apply(hist[hi]); } });
+    redoB.addEventListener('click', function () { if (hi < hist.length - 1) { hi++; apply(hist[hi]); } });
+    resetB.addEventListener('click', function () { var z = { n: 0 }; KEYS.forEach(function (k) { z[k] = 0; }); apply(z); commit(); toast('Refinamento zerado. Use “Desfazer” para voltar.'); });
+    function onStroke(s) { strokes = strokes.slice(0, nStrokes); strokes.push(s); nStrokes = strokes.length; commit(); }
+    function onSpecks(info) {
+      speckInfo.textContent = !opts.specks ? 'Desligado: nada é removido.' : info.count ? info.count + (info.count === 1 ? ' grupo pequeno solto vai sair.' : ' grupos pequenos soltos vão sair.') + ' Objetos grandes, acessórios e outras vistas ficam.' : 'Nenhum grupo solto desse tamanho.';
+      showMarks.el.hidden = !opts.specks || !info.count;
+    }
+    KEYS.forEach(function (k) {
+      adv[k].input.addEventListener('input', function () { opts[k] = +adv[k].input.value; adv[k].set(opts[k]); view.setAuto(opts); syncHist(); });
+      adv[k].input.addEventListener('change', commit);
+    });
+    d.addEventListener('keydown', function (e) {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range') return;
+      e.preventDefault(); (e.shiftKey ? redoB : undoB).click();
+    });
 
     function quality(st) {
       var label = { boa: 'Recorte limpo', atencao: 'Confira antes de usar', ruim: 'Recorte de baixa qualidade' }[st.quality];
@@ -1012,30 +1089,38 @@
         st.notes.length ? h('ul', {}, st.notes.map(function (n) { return h('li', { text: n }); })) : '',
         st.quality === 'ruim' ? h('p', { class: 'hint', text: 'Você pode manter a foto original ou enviar uma versão já recortada.' }) : '');
     }
+    /** Base do recorte: só tolerância e vãos internos vão ao servidor; o resto é calculado aqui. */
     async function preview() {
-      var my = ++seq; afterBox.setAttribute('aria-busy', 'true'); save.disabled = true;
+      var my = ++seq; view.busy(true); save.disabled = true;
       try {
-        var r = await A.api('/api/admin/media/cutout/preview', { media: url, options: opts });
+        var r = await A.api('/api/admin/media/cutout/base', { media: url, options: { tolerance: opts.tolerance, holes: opts.holes } });
         if (my !== seq || !d.open) return;
-        last = r; after.src = r.image; suggested = r.stats.suggested;
+        view.setAuto(opts); await view.load(r);
+        if (my !== seq || !d.open) return;
+        last = r; suggested = r.stats.suggested; ready = true;
         if (opts.tolerance === null) { tol.value = r.stats.tolerance; tolOut.textContent = r.stats.tolerance + ' (automática)'; }
         quality(r.stats); save.disabled = false;
       } catch (e) {
         if (my !== seq) return;
         status.className = 'co-status q-ruim'; status.replaceChildren(h('b', { text: e.message }));
-        if (/transparente/.test(e.message)) save.disabled = true;
-      } finally { if (my === seq) afterBox.removeAttribute('aria-busy'); }
+        if (/transparente/.test(e.message)) save.disabled = true; else save.disabled = !ready;
+      } finally { if (my === seq) view.busy(false); }
     }
     function schedule() { clearTimeout(timer); timer = setTimeout(preview, 320); }
     tol.addEventListener('input', function () { opts.tolerance = +tol.value; tolOut.textContent = tol.value; schedule(); });
-    fea.addEventListener('input', function () { opts.feather = +fea.value; feaOut.textContent = fea.value + ' px'; schedule(); });
+    fea.addEventListener('input', function () { opts.feather = +fea.value; feaOut.textContent = fea.value + ' px'; view.setAuto(opts); });
     holes.input.addEventListener('change', function () { opts.holes = holes.input.checked; schedule(); });
+    function payload() {
+      var o = {}; Object.keys(opts).forEach(function (k) { o[k] = opts[k]; });
+      var sz = view.size(); o.paint = nStrokes ? { w: sz.w, h: sz.h, strokes: strokes.slice(0, nStrokes) } : null;
+      return o;
+    }
     save.addEventListener('click', function () {
       var warn = last && last.stats.quality === 'ruim';
       (warn ? A.confirmDialog('Salvar mesmo assim?', 'O recorte foi avaliado como de baixa qualidade. A original continua na biblioteca.', 'Salvar') : Promise.resolve(true)).then(function (go) {
         if (!go) return;
         A.run(save, 'Salvando…', async function () {
-          var body = { media: url, options: opts, mode: mode.v }; if (mode.v === 'replace') body.target = eo.target;
+          var body = { media: url, options: payload(), mode: mode.v }; if (mode.v === 'replace') body.target = eo.target;
           var r = await A.api('/api/admin/media/cutout/save', body);
           if (r.mode === 'replace') {
             var n = r.usage.refs.filter(function (x) { return x.block; }).length;
@@ -1056,7 +1141,14 @@
       }).catch(function () {});
     });
     d.addEventListener('close', function () { seq++; clearTimeout(timer); d.remove(); });
-    document.body.append(d); d.showModal(); preview();
+    document.body.append(d); d.showModal();
+    // Versão já ajustada com o pincel: busca as pinceladas salvas para continuar de onde parou.
+    (prev && prev.painted ? A.api('/api/admin/media/cutout/edit?media=' + encodeURIComponent(eo.target)).then(function (r) {
+      var p = r.options && r.options.paint; if (p && p.strokes) { strokes = p.strokes.slice(); nStrokes = strokes.length; view.setStrokes(strokes); }
+    }).catch(function () { toast('Não deu para carregar o ajuste manual anterior; os demais ajustes foram mantidos.', 'warn'); }) : Promise.resolve()).then(function () {
+      commit(); if (Object.keys(opts).some(function (k) { return KEYS.indexOf(k) >= 0 && opts[k]; }) || nStrokes) advBox.open = true;
+      onSpecks({ count: 0 }); preview();
+    });
   }
 
   /** Depois de salvar: escolher em quais produtos a nova versão entra (nada muda sem confirmação). */

@@ -2,8 +2,29 @@
 // Não é IA: o fundo é a cor predominante nas bordas, e só sai o que é dessa cor E está ligado às bordas
 // (preenchimento por inundação). Um produto branco ou prateado no meio da foto não é tocado, mesmo que
 // tenha a mesma cor do fundo, porque não está conectado à borda. Nada é aplicado sem o dono revisar.
+//
+// O refinamento (remover contorno, suavizar, descontaminar, resíduos isolados e o pincel) fica no módulo
+// compartilhado public/js/cutout-refine.js: o painel faz a prévia no navegador com ele e o servidor gera o
+// arquivo final com o mesmo código, então o que o dono vê é o que é salvo.
 import sharp from 'sharp';
 import { z } from 'zod';
+import Refine from '../public/js/cutout-refine.js';
+
+const L = Refine.LIMITS;
+const stroke = z.object({
+  /** e = borracha, r = restaurar a foto original */
+  m: z.enum(['e', 'r']),
+  /** raio do pincel, em px da foto */
+  r: z.number().min(0.5).max(L.radius),
+  /** dureza 0–1 (1 = borda seca) */
+  h: z.number().min(0).max(1),
+  /** pontos x,y em px da foto, em sequência */
+  p: z.array(z.number().min(-2000).max(4000)).min(2).max(L.points)
+}).strict().refine(s => s.p.length % 2 === 0, 'Traço inválido');
+export const paintSchema = z.object({
+  w: z.number().int().min(1).max(4000), h: z.number().int().min(1).max(4000),
+  strokes: z.array(stroke).max(L.strokes)
+}).strict().refine(p => p.strokes.reduce((a, s) => a + s.p.length, 0) <= L.totalPoints, 'Ajuste manual grande demais. Salve e continue depois.');
 
 export const cutoutOptions = z.object({
   /** Diferença de cor aceita como "fundo" (0–255, média por canal). null = sugerida pela própria foto. */
@@ -11,9 +32,21 @@ export const cutoutOptions = z.object({
   /** Suavização da borda, em pixels da foto final (0 = borda seca). */
   feather: z.number().min(0).max(4).default(1),
   /** Também remove áreas internas fechadas com a cor do fundo (ex.: vão de uma alça). Desligado por padrão. */
-  holes: z.boolean().default(false)
+  holes: z.boolean().default(false),
+  /* ---- Refinamento avançado (tudo neutro por padrão = mesmo resultado de antes) ---- */
+  /** Remover contorno: recua a borda externa em px da foto final, só nas partes largas. */
+  shrink: z.number().min(0).max(L.shrink).multipleOf(0.5).default(0),
+  /** Suavizar bordas (0 = desligado): arredonda serrilhados da máscara. */
+  smooth: z.number().min(0).max(L.smooth).multipleOf(0.5).default(0),
+  /** Descontaminar bordas, 0–100%. */
+  decontam: z.number().int().min(0).max(L.decontam).default(0),
+  /** Remover resíduos isolados: 0 = desligado; 1–5 = tamanho máximo do grupo. */
+  specks: z.number().int().min(0).max(L.specks).default(0),
+  /** Ajuste manual (borracha e restaurar). */
+  paint: paintSchema.nullable().default(null)
 }).strict();
 export type CutoutOptions = z.infer<typeof cutoutOptions>;
+export const DEFAULT_OPTIONS: CutoutOptions = { tolerance: null, feather: 1, holes: false, shrink: 0, smooth: 0, decontam: 0, specks: 0, paint: null };
 
 export type CutoutStats = {
   background: string; tolerance: number; suggested: number;
@@ -43,8 +76,11 @@ const dist = (px: Buffer, i: number, bg: number[]) => {
   return Math.sqrt((r * r + g * g + b * b) / 3);
 };
 
-/** Analisa a foto e devolve RGBA recortado + estatísticas para o dono decidir. */
-export async function removeUniformBackground(input: Buffer, opts: Partial<CutoutOptions> = {}, maxSide = MAX_SIDE, featherScale = 1) {
+/**
+ * Base do recorte: descobre o fundo e calcula a COBERTURA de cada pixel (quanto é produto, 0–255),
+ * mais as estatísticas para o dono decidir. Só tolerância e "vãos internos" mudam a base.
+ */
+export async function cutoutBase(input: Buffer, opts: Partial<CutoutOptions> = {}, maxSide = MAX_SIDE) {
   const o = cutoutOptions.parse(opts);
   const { px, w, h } = await rgba(input, maxSide);
   const n = w * h, border = borderIndexes(w, h);
@@ -111,27 +147,7 @@ export async function removeUniformBackground(input: Buffer, opts: Partial<Cutou
     alpha[i] = Math.round(255 * a * (edge ? Math.min(1, Math.max(0, (dist(px, i, bg) - tol) / ramp + 0.35)) : 1));
   }
 
-  // 4. Suavização: desfoca o alpha e só aceita o resultado onde ele REDUZ a opacidade (a borda recua
-  //    um pouco, nunca cria halo cinza em volta do produto).
-  let soft = alpha;
-  const sigma = o.feather * featherScale;
-  if (sigma >= 0.3) {
-    const blurred = await sharp(Buffer.from(alpha), { raw: { width: w, height: h, channels: 1 } }).blur(sigma).extractChannel(0).raw().toBuffer();
-    if (blurred.length !== n) throw new Error('máscara inesperada');
-    soft = new Uint8Array(n); for (let i = 0; i < n; i++) soft[i] = Math.min(alpha[i], blurred[i]);
-  }
-
-  // 5. Descontaminação: tira a cor do fundo misturada nos pixels semitransparentes da borda.
-  const out = Buffer.alloc(n * 4);
-  for (let i = 0; i < n; i++) {
-    const a = soft[i], o4 = i * 4;
-    if (a === 0) continue; // transparente: RGB zerado (arquivo menor, sem cor escondida)
-    const f = a / 255;
-    for (let c = 0; c < 3; c++) out[o4 + c] = f >= 0.98 ? px[o4 + c] : Math.max(0, Math.min(255, Math.round((px[o4 + c] - (1 - f) * bg[c]) / Math.max(f, 0.15))));
-    out[o4 + 3] = a;
-  }
-
-  // 6. Avaliação para o dono: quanto da borda era fundo, quanto saiu, se o produto encosta na borda.
+  // 4. Avaliação para o dono: quanto da borda era fundo, quanto saiu, se o produto encosta na borda.
   const uniform = opaque.filter(i => dist(px, i, bg) <= tol).length / opaque.length;
   // Dispersão do fundo medida sem depender da tolerância (um degradê "passaria" com tolerância alta).
   const spread = bd[Math.floor(bd.length * 0.85)];
@@ -163,13 +179,27 @@ export async function removeUniformBackground(input: Buffer, opts: Partial<Cutou
   if (touching > 0.25 && quality === 'boa') { quality = 'atencao'; notes.push('O produto encosta na borda da foto; essa parte fica reta.'); }
 
   const stats: CutoutStats = { background: hex(bg), tolerance: tol, suggested, uniform: +uniform.toFixed(3), removed: +share.toFixed(3), touching: +touching.toFixed(3), soft: +gradual.toFixed(3), quality, notes };
-  return { rgba: out, width: w, height: h, stats };
+  return { px, cover: alpha, width: w, height: h, bg, stats };
+}
+
+/** Recorte completo: base + refinamento + ajuste manual. `scale` converte px da foto final para esta resolução. */
+export async function removeUniformBackground(input: Buffer, opts: Partial<CutoutOptions> = {}, maxSide = MAX_SIDE, scale = 1) {
+  const o = cutoutOptions.parse(opts);
+  const b = await cutoutBase(input, o, maxSide);
+  const r = Refine.refine(b.px, b.cover, b.width, b.height, b.bg, o, scale);
+  let rgba = r.rgba;
+  if (o.paint && o.paint.strokes.length) {
+    const layers = Refine.paint(Refine.layers(b.width, b.height), o.paint);
+    rgba = Refine.compose(r.rgba, b.px, layers, new Uint8ClampedArray(rgba.length));
+  }
+  return { rgba: Buffer.from(rgba.buffer, rgba.byteOffset, rgba.byteLength), width: b.width, height: b.height, stats: b.stats, specks: r.specks.count };
 }
 
 export class CutoutError extends Error { constructor(m: string) { super(m); this.name = 'CutoutError'; } }
 
 /** Pré-visualização leve (até 640 px), em WebP com transparência. */
 export async function previewCutout(input: Buffer, opts: Partial<CutoutOptions>) {
+  // (Usada por integrações antigas; o painel agora faz a prévia no navegador a partir de cutoutPackage.)
   const full = await sharp(input, { limitInputPixels: 24_000_000 }).metadata();
   const side = Math.max(full.width || 1, full.height || 1), scale = Math.min(1, 640 / side);
   const r = await removeUniformBackground(input, opts, 640, scale);
@@ -182,6 +212,23 @@ export async function renderCutout(input: Buffer, opts: Partial<CutoutOptions>) 
   const r = await removeUniformBackground(input, opts, MAX_SIDE, 1);
   const png = await sharp(r.rgba, { raw: { width: r.width, height: r.height, channels: 4 } }).png({ compressionLevel: 6 }).toBuffer();
   return { png, stats: r.stats };
+}
+
+/**
+ * Pacote para a prévia no navegador: a foto na resolução de trabalho (a mesma do arquivo final) e a
+ * cobertura em tons de cinza. Com ele o painel refina, aplica o pincel e dá zoom sem voltar ao servidor.
+ */
+export async function cutoutPackage(input: Buffer, opts: Partial<CutoutOptions>) {
+  const b = await cutoutBase(input, opts, MAX_SIDE);
+  const raw = { raw: { width: b.width, height: b.height, channels: 4 as const } };
+  const [photo, cover] = await Promise.all([
+    sharp(b.px, raw).webp({ quality: 92, alphaQuality: 100, smartSubsample: true }).toBuffer(),
+    sharp(Buffer.from(b.cover), { raw: { width: b.width, height: b.height, channels: 1 } }).png({ compressionLevel: 6 }).toBuffer()
+  ]);
+  return {
+    width: b.width, height: b.height, bg: b.bg, stats: b.stats,
+    photo: 'data:image/webp;base64,' + photo.toString('base64'), cover: 'data:image/png;base64,' + cover.toString('base64')
+  };
 }
 
 /* ---- limite de processamento: um recorte por vez no servidor, fila curta ---- */

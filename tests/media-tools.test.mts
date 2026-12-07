@@ -274,3 +274,35 @@ test('servir mídia: ETag pelo conteúdo e 304 sem ler o R2', async () => {
   const r2 = await GET(new Request('https://loja.test/api/media/' + ID(1), { headers: { 'if-none-match': tag } }) as any, { params: Promise.resolve({ path: ['media', ID(1)] }) });
   assert.equal(r2.status, 304);
 });
+
+/* ---------------- refinamento avançado: base para o navegador, pincel salvo, continuar depois ---------------- */
+test('base do refinamento não grava nada; salvar com refinamento e pincel grava UMA mídia; ajustes voltam completos', async () => {
+  const b = await call('admin/media/cutout/base', { media: M(1), options: { tolerance: null, holes: false } });
+  assert.equal(b!.status, 200); assert.equal(b!.body.width, 504); assert.match(b!.body.cover, /^data:image\/png/); assert.match(b!.body.photo, /^data:image\/webp/);
+  assert.equal(store.media.length, 4, 'base não cria mídia'); assert.equal(objects.size, 4);
+  const paint = { w: 504, h: 504, strokes: [{ m: 'e', r: 6, h: 0.5, p: [170, 100, 180, 140] }, { m: 'r', r: 4, h: 1, p: [20, 20] }] };
+  const options = { tolerance: null, feather: 1, holes: false, shrink: 1, smooth: 1, decontam: 40, specks: 1, paint };
+  const r = await call('admin/media/cutout/save', { media: M(1), options, mode: 'new' });
+  assert.equal(r!.status, 200); assert.equal(store.media.length, 5, 'uma mídia nova só');
+  // Biblioteca: resumo sem as pinceladas (lista leve), com a contagem.
+  const lib = await call('admin/media/library');
+  const item = lib!.body.items.find((i: any) => i.url === r!.body.url);
+  assert.equal(item.options.painted, 2); assert.equal(item.options.paint, undefined); assert.equal(item.options.shrink, 1);
+  // Continuar o ajuste: o servidor devolve os ajustes completos, pinceladas incluídas.
+  const e = await call('admin/media/cutout/edit?media=' + encodeURIComponent(r!.body.url));
+  assert.equal(e!.status, 200); assert.deepEqual(e!.body.options.paint, paint); assert.equal(e!.body.source, M(1));
+  assert.equal((await call('admin/media/cutout/edit?media=' + encodeURIComponent(M(1))))!.status, 404, 'original não é versão tratada');
+  // Reajustar e substituir: mesmo endereço, nenhuma cópia; mesmos ajustes de novo = nada gravado.
+  const again = await call('admin/media/cutout/save', { media: M(1), options: { ...options, shrink: 2 }, mode: 'replace', target: r!.body.url });
+  assert.equal(again!.status, 200); assert.equal(again!.body.url, r!.body.url); assert.equal(store.media.length, 5);
+  const same = await call('admin/media/cutout/save', { media: M(1), options: { ...options, shrink: 2 }, mode: 'replace', target: r!.body.url });
+  assert.equal(same!.body.unchanged, true);
+  // Original intocada; pincel inválido recusado.
+  assert.ok(objects.get(storage.keyOf({ id: ID(1), kind: 'image' })));
+  await assert.rejects(call('admin/media/cutout/save', { media: M(1), options: { paint: { w: 504, h: 504, strokes: [{ m: 'e', r: 6, h: 0.5, p: [1, 2, 3] }] } }, mode: 'new' }));
+});
+
+test('base do refinamento respeita o limite de ajustes e a fila do servidor', async () => {
+  const r = await call('admin/media/cutout/base', { media: M(1), options: {} }, async () => false);
+  assert.equal(r!.status, 429);
+});

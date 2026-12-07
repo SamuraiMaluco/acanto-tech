@@ -1,11 +1,12 @@
 // Ferramentas da biblioteca de mídias. Tudo validado aqui, no servidor (o painel só mostra):
 // - remover fundo: prévia → salvar como nova cópia OU substituir a versão tratada (a original nunca muda);
+//   o refinamento avançado e o pincel são pré-visualizados no navegador; só o salvar grava (uma mídia);
 // - onde cada mídia é usada; troca nos produtos com confirmação e volta para a original;
 // - exclusão individual e em massa, só do que não está em uso, banco e R2 em sequência segura;
 // - cópias idênticas por SHA-256 e limpeza do armazenamento por ação do administrador.
 import { z } from 'zod';
 import { db } from './db';
-import { previewCutout, renderCutout, cutoutOptions, oneAtATime, BusyError, CutoutError } from './bg-removal';
+import { previewCutout, renderCutout, cutoutPackage, cutoutOptions, DEFAULT_OPTIONS, oneAtATime, BusyError, CutoutError } from './bg-removal';
 import { readImage, storeImage, replaceImage, deleteMediaFile, hashMissing, cleanupOrphans, StorageError } from './storage';
 import { referenceIndex, blocking, type MediaRef } from './media-refs';
 import { mediaRef } from './site-schema';
@@ -15,7 +16,7 @@ type Fail = (s: number, m: string) => Response;
 const idOf = (url: string) => url.split('/').pop()!;
 
 const cutoutBody = z.object({
-  media: mediaRef, options: cutoutOptions.default({ tolerance: null, feather: 1, holes: false }),
+  media: mediaRef, options: cutoutOptions.default(DEFAULT_OPTIONS),
   // Ao salvar: 'replace' grava uma revisão nova da versão tratada `target`; 'new' cria outra cópia.
   mode: z.enum(['new', 'replace']).default('new'), target: mediaRef.optional()
 }).strict();
@@ -43,6 +44,17 @@ async function related(a: string, b: string) {
   return x.sourceId === y.id || y.sourceId === x.id || (!!x.sourceId && x.sourceId === y.sourceId) || (!!x.sha256 && x.sha256 === y.sha256);
 }
 
+/** Ajustes gravados na versão tratada (completos, com o ajuste manual). */
+function savedOptions(edit: string | null | undefined) {
+  try { const e = JSON.parse(edit || 'null'); return e && e.options ? e.options : null; } catch { return null; }
+}
+/** Na listagem vai um resumo: as pinceladas ficam de fora (podem ser grandes); só a contagem. */
+function listOptions(edit: string | null | undefined) {
+  const o = savedOptions(edit); if (!o) return null;
+  const { paint, ...rest } = o;
+  return { ...rest, painted: paint && Array.isArray(paint.strokes) ? paint.strokes.length : 0 };
+}
+
 /** Biblioteca: cada mídia com uso, versões e cópias idênticas; resumo do armazenamento (só dados reais). */
 export async function library() {
   const [rows, index, pending] = await Promise.all([db.media.findMany({ orderBy: { createdAt: 'desc' }, take: 1000 }), referenceIndex(), db.storageOrphan.count()]);
@@ -53,7 +65,7 @@ export async function library() {
     return {
       url: `/api/media/${m.id}`, kind: m.kind, size: m.size, createdAt: m.createdAt, updatedAt: m.updatedAt || null,
       source: m.sourceId ? `/api/media/${m.sourceId}` : null, edited: !!m.sourceId, versions: versions.get(m.id) || 0,
-      options: (() => { try { const e = JSON.parse(m.edit || 'null'); return e && e.options ? e.options : null; } catch { return null; } })(),
+      options: listOptions(m.edit),
       hashed: !!m.sha256, dupKey: m.sha256 && (bySha.get(m.sha256) || 0) > 1 ? m.sha256.slice(0, 12) : null,
       used: refs.some(r => r.block), refs: refs.map(r => ({ label: r.label, block: r.block }))
     };
@@ -79,7 +91,17 @@ export async function mediaRoute(path: string, method: string, req: Request, ok:
     return ok(await mediaUsage(url));
   }
 
-  if ((path === 'admin/media/cutout/preview' || path === 'admin/media/cutout/save') && method === 'POST') {
+  // Ajustes completos de uma versão tratada (para continuar o refinamento de onde parou).
+  if (path === 'admin/media/cutout/edit' && method === 'GET') {
+    const url = new URL(req.url).searchParams.get('media') || '';
+    if (!mediaRef.safeParse(url).success) return fail(400, 'Mídia inválida');
+    const m = await db.media.findUnique({ where: { id: idOf(url) } });
+    if (!m || m.kind !== 'image' || !m.sourceId) return fail(404, 'Versão tratada não encontrada');
+    const saved = savedOptions(m.edit), parsed = saved ? cutoutOptions.safeParse(saved) : null;
+    return ok({ options: parsed && parsed.success ? parsed.data : null, source: `/api/media/${m.sourceId}` });
+  }
+
+  if ((path === 'admin/media/cutout/preview' || path === 'admin/media/cutout/base' || path === 'admin/media/cutout/save') && method === 'POST') {
     const b = cutoutBody.parse(await req.json());
     if (opts.limit && !await opts.limit()) return fail(429, 'Muitos ajustes seguidos. Aguarde um minuto.');
     let m = await db.media.findUnique({ where: { id: idOf(b.media) } });
@@ -97,6 +119,8 @@ export async function mediaRoute(path: string, method: string, req: Request, ok:
       return await oneAtATime(async () => {
         const input = await readImage(original.id); if (!input) return fail(404, 'Foto não encontrada no armazenamento');
         if (path.endsWith('preview')) return ok(await previewCutout(input, b.options));
+        // Base para a prévia no navegador: só depende de tolerância e vãos internos.
+        if (path.endsWith('base')) return ok(await cutoutPackage(input, b.options));
         const r = await renderCutout(input, b.options);
         const edit = JSON.stringify({ tool: 'remove-background', options: { ...b.options, tolerance: r.stats.tolerance }, background: r.stats.background, quality: r.stats.quality });
         if (target) {
