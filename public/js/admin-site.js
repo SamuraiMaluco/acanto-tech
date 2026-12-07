@@ -798,7 +798,10 @@
     // Itens que esta versão do painel não reconhece (rascunho corrompido) ficam de fora em vez de travar o editor.
     w.sections.forEach(function (x) { x.payload.components = (x.payload.components || []).filter(function (c) { return c && c.type && T[typeKey(c)]; }); });
     // Topo da loja (título, descrição, abertura, movimento, navegação rápida): vai junto com o rascunho e só vale ao publicar.
-    var PAGE_KEYS = ['headline', 'description', 'intro', 'motion', 'quickNav'];
+    // Precisa ser IGUAL a PAGE_SETTINGS em lib/site-routes.ts (o servidor aceita e publica exatamente estas chaves).
+    // Sem 'hero' aqui, depois de publicar (o rascunho é apagado) o editor abria o carrossel vazio, embora a loja
+    // mostrasse os slides publicados, e editar recomeçava do zero. Teste: tests/static.test.cjs.
+    var PAGE_KEYS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero', 'photoStage'];
     function pick(src) { var o = {}; PAGE_KEYS.forEach(function (k) { if (src && src[k] !== undefined) o[k] = clone(src[k]); }); return o; }
     var liveSettings = pick(data.settings || {});
     function pageSettings() { return Object.assign({}, liveSettings, w.settings || {}); }
@@ -1046,6 +1049,24 @@
       var name = x.kind === 'product' ? productName(x.ref) : x.kind === 'category' ? ((data.categories.filter(function (c) { return c.id === x.ref; })[0] || {}).name || '') : x.kind === 'promotion' ? ((data.promotions.filter(function (r) { return r.id === x.ref; })[0] || { draft: {} }).draft.name || '') : x.kind === 'brand' ? x.ref : x.kind === 'shelf' ? ((shelvesList().filter(function (r) { return r[0] === x.ref; })[0] || [])[1] || '') : '';
       return x.title || name || HERO_KIND[x.kind][0];
     }
+    /* Recuperação: rascunho salvo enquanto o editor não carregava o carrossel publicado pode estar sem slides
+       que continuam na loja. O dono decide: trazer esses slides de volta ou descartar as mudanças do carrossel. */
+    function heroRecovery() {
+      var live = (liveSettings.hero && liveSettings.hero.slides) || [], draft = w.settings && w.settings.hero;
+      if (!draft || !live.length) return '';
+      var ids = (draft.slides || []).map(function (x) { return x.id; }), missing = live.filter(function (x) { return ids.indexOf(x.id) < 0; });
+      if (!missing.length) return '';
+      var merge = h('button', { type: 'button', class: 'btn small', onclick: function () {
+        var byId = {}; (draft.slides || []).forEach(function (x) { byId[x.id] = x; });
+        // Ordem da loja para os publicados (com a versão do rascunho quando existir); novos do rascunho no fim.
+        var slides = live.map(function (x) { return clone(byId[x.id] || x); }).concat((draft.slides || []).filter(function (x) { return !live.some(function (l) { return l.id === x.id; }); }).map(clone));
+        setPage('hero', Object.assign({}, clone(liveSettings.hero), { slides: slides })); heroSel = -1; drawPanel(); refreshPreview();
+        toast(missing.length + (missing.length === 1 ? ' slide recuperado.' : ' slides recuperados.') + ' Publique para confirmar.');
+      } }, ['Recuperar ' + missing.length + (missing.length === 1 ? ' slide publicado' : ' slides publicados')]);
+      var revert = h('button', { type: 'button', class: 'btn ghost small', text: 'Descartar mudanças do carrossel', onclick: function () { delete w.settings.hero; changed(); heroSel = -1; drawPanel(); refreshPreview(); } });
+      return h('div', { class: 've-notice' }, [h('b', { text: missing.length + (missing.length === 1 ? ' slide que está na loja não aparece' : ' slides que estão na loja não aparecem') + ' neste rascunho.' }),
+        h('p', { class: 'muted small', text: 'Se você não os removeu de propósito, recupere-os. Nada muda na loja até publicar.' }), h('div', { class: 'row-actions' }, [merge, revert])]);
+    }
     function drawCarousel() {
       var hh = heroCfgEd(), save = function () { setPage('hero', clone(hh)); }, redraw = function () { save(); drawPanel(); };
       var head = h('div', { class: 've-head' }, [h('button', { type: 'button', class: 'back-link', onclick: function () { panelMode = 'hero'; drawPanel(); } }, [svg('left'), 'Topo da loja']), h('h2', { text: 'Carrossel do topo' }),
@@ -1054,7 +1075,7 @@
         return h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === t[0]), text: t[1], onclick: function () { tab = t[0]; drawPanel(); } });
       }));
       var body = h('div', { class: 've-body' });
-      panel.append(head, tabs, body);
+      panel.append(head, heroRecovery(), tabs, body);
       if (heroSel >= hh.slides.length) heroSel = -1;
       var x = heroSel >= 0 ? hh.slides[heroSel] : null;
       if (tab === 'aparencia') {

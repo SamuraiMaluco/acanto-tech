@@ -782,3 +782,8 @@ button.mi-body { background: none; border: 0; padding: 0; color: inherit; font: 
 .lib-item .mi-tools .btn { flex: none; }
 .lib-item .mi-del { width: 32px; height: 32px; flex: none; }
 .lib-item .mi-sub { margin: 8px 10px 0; padding: 0; font-size: 13px; justify-self: start; align-self: flex-start; }
+
+/* aviso de recuperação do carrossel do topo */
+.ve-notice { display: grid; gap: 6px; margin: 4px 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); border: 1px solid rgba(247, 208, 70, .35); }
+.ve-notice p { margin: 0; }
+.ve-notice .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }

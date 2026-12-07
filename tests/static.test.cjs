@@ -41,3 +41,8 @@ test('vídeo do YouTube: carrega só no clique, em modo de privacidade, com saí
   const s=read('public/js/sections.js');assert.match(s,/youtube-nocookie\.com/);assert.match(s,/Assistir no YouTube/);assert.match(s,/play\.addEventListener\('click'/);
   assert.doesNotMatch(s,/innerHTML\s*=\s*[^;]*iframe/);
 });
+test('editor do site carrega todas as configurações de página que o servidor publica (carrossel incluído)',()=>{
+  const server=read('lib/site-routes.ts').match(/const PAGE_SETTINGS = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(s=>s.slice(1,-1)).sort();
+  const panel=read('public/js/admin-site.js').match(/var PAGE_KEYS = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(s=>s.slice(1,-1)).sort();
+  assert.deepEqual(panel,server);assert.ok(panel.includes('hero'));
+});
