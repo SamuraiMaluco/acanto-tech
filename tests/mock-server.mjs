@@ -21,7 +21,7 @@ process.env.BETTER_AUTH_URL = 'http://localhost:' + (process.env.PORT || 4310);
 process.env.BETTER_AUTH_SECRET ||= 'mock-'.repeat(10);
 const { GET } = await import('../app/api/[...path]/route.ts');
 const { siteRoute } = await import('../lib/site-routes.ts');
-const { sniffVideo } = await import('../lib/storage.ts');
+const { sniffVideo, processImage } = await import('../lib/storage.ts');
 const { commerceAdmin } = await import('../lib/commerce-admin.ts');
 const { loadCommerce, buildPurchase } = await import('../lib/commerce.ts');
 const { productSchema, decode } = await import('../lib/catalog.ts');
@@ -102,10 +102,12 @@ http.createServer(async (req, res) => {
       if (p === 'admin/audit') return send(res, 200, store.audit.slice(0, 100));
       if (p === 'admin/upload' || p === 'admin/upload-video') {
         const f = multipartFile(body, req.headers['content-type'] || ''), video = p.endsWith('video');
-        const mime = video ? sniffVideo(f.data) : (f.type.startsWith('image/') ? f.type : null);
+        // Imagem passa pela mesma pipeline de produção (lib/storage.ts › processImage); só o R2 é trocado por disco.
+        let data = f.data, mime = video ? sniffVideo(f.data) : 'image/webp';
+        if (!video) { try { data = (await processImage(f.data)).body; } catch { mime = null; } }
         if (!mime) return send(res, 400, { error: video ? 'Envie um vídeo MP4 (H.264) ou WebM' : 'Imagem inválida' });
-        const id = randomUUID(); fs.writeFileSync(path.join(mediaDir, id), f.data);
-        store.media.push({ id, kind: video ? 'video' : 'image', mime, size: f.data.length, createdAt: new Date() }); audit('media.upload', id);
+        const id = randomUUID(); fs.writeFileSync(path.join(mediaDir, id), data);
+        store.media.push({ id, kind: video ? 'video' : 'image', mime, size: data.length, createdAt: new Date() }); audit('media.upload', id);
         return send(res, 200, { url: '/api/media/' + id, kind: video ? 'video' : 'image' });
       }
       if (p === 'admin/products/quick') { const b = JSON.parse(body); for (const it of b.items) { const r = store.product.find(x => x.id === it.id); if (!r) return send(res, 400, { error: 'Produto não encontrado.' }); if (typeof it.priceCents === 'number') r.priceCents = it.priceCents; if (typeof it.available === 'boolean') r.available = it.available; } audit('product.quick', String(b.items.length)); return send(res, 200, { ok: true, count: b.items.length }); }

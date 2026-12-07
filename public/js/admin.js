@@ -160,7 +160,7 @@
       });
       d.append(h('button', { type: 'button', class: 'dialog-close', 'aria-label': 'Fechar', onclick: function () { d.close(); } }, [svg('close')]),
         h('h2', { id: 'pk-t', text: video ? 'Escolha um vídeo' : multiple ? 'Escolha as fotos' : 'Escolha uma imagem' }),
-        h('p', { class: 'muted small', text: video ? 'MP4 (H.264) ou WebM de até 60 MB. Para celular, prefira vídeos curtos e em 1080p.' : 'JPG, PNG ou WebP de até 8 MB. As fotos são otimizadas automaticamente.' }),
+        h('p', { class: 'muted small', text: video ? 'MP4 (H.264) ou WebM de até 60 MB. Para celular, prefira vídeos curtos e em 1080p.' : 'JPG, PNG ou WebP de até 8 MB. As fotos são otimizadas automaticamente; PNG ou WebP com fundo transparente aparecem recortados na loja.' }),
         h('div', { class: 'pk-bar' }, [file, upl]), grid, multiple ? h('div', { class: 'cf-actions' }, [done]) : null);
       d.addEventListener('close', function () { resolve([]); d.remove(); });
       document.body.append(d); draw(); d.showModal();

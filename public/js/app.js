@@ -83,8 +83,46 @@
   function photoTag(src, p, i, eager, alt) {
     var col = p.colors[i] || p.colors[0] || [''];
     return '<img src="' + esc(src) + '" alt="' + esc(alt || p.name + (col[0] ? ' na cor ' + col[0] : '')) + '" decoding="async"' +
-      (eager ? ' fetchpriority="high"' : ' loading="lazy"') + ' data-fallback="' + esc(p.id) + ':' + i + '">';
+      (eager ? ' fetchpriority="high"' : ' loading="lazy"') + ' data-fallback="' + esc(p.id) + ':' + i + '"' + probeAttr(src) + '>';
   }
+
+  /* ---------- enquadramento das fotos: recorte transparente × fundo embutido ----------
+     Ao carregar, a foto é lida numa miniatura de 24 × 24 e marcada em data-fit:
+       cutout → a borda tem transparência (PNG/WebP recortado): produto flutua sobre o palco grafite, com sombra;
+       flat   → borda de uma cor só (fundo bege, branco…): o palco assume essa cor, a foto inteira aparece sem corte;
+       photo  → foto comum: preenche o espaço, como antes.
+     Só lê imagens da própria loja (/api/media); de outro domínio o canvas ficaria bloqueado, então vira "photo".
+     Até classificar, a foto fica invisível (no máximo ~1,5 s; ver .img[data-probe] no CSS), para não piscar. */
+  var fitCache = {};
+  function probeAttr(src) { return /^\/api\/media\//.test(src || '') || (src || '').indexOf(location.origin + '/api/media/') === 0 ? ' data-probe=""' : ''; }
+  function classify(img) {
+    var src = img.currentSrc || img.src, r = fitCache[src];
+    if (!r) {
+      r = { fit: 'photo' };
+      try {
+        var n = 24, c = document.createElement('canvas'); c.width = c.height = n;
+        var x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, n, n);
+        var d = x.getImageData(0, 0, n, n).data, edge = [], see = 0;
+        for (var k = 0; k < n * n; k++) {
+          var px = k % n, py = (k / n) | 0;
+          if (px && py && px < n - 1 && py < n - 1) continue;
+          var o = k * 4; if (d[o + 3] < 235) see++; edge.push([d[o], d[o + 1], d[o + 2]]);
+        }
+        if (see >= 3) r = { fit: 'cutout' };
+        else {
+          var med = [0, 1, 2].map(function (ch) { var v = edge.map(function (e) { return e[ch]; }).sort(function (a, b) { return a - b; }); return v[v.length >> 1]; });
+          var near = edge.filter(function (e) { return Math.abs(e[0] - med[0]) + Math.abs(e[1] - med[1]) + Math.abs(e[2] - med[2]) < 30; }).length;
+          if (near >= edge.length * 0.8) r = { fit: 'flat', edge: 'rgb(' + med.join(',') + ')' };
+        }
+      } catch (e) { /* canvas indisponível ou imagem de outra origem: segue como foto comum */ }
+      fitCache[src] = r;
+    }
+    if (r.edge && img.parentElement) img.parentElement.style.setProperty('--edge', r.edge);
+    img.setAttribute('data-fit', r.fit);
+  }
+  document.addEventListener('load', function (e) { var img = e.target; if (img instanceof HTMLImageElement && img.hasAttribute('data-probe')) classify(img); }, true);
+  // Se a foto falhar, a ilustração substitui; se só a leitura falhar, a foto aparece como "photo".
+  document.addEventListener('error', function (e) { var img = e.target; if (img instanceof HTMLImageElement && img.hasAttribute('data-probe') && !img.dataset.fallback) img.setAttribute('data-fit', 'photo'); }, true);
   // Imagem indisponível: troca pela ilustração original do produto, sem quebrar o layout.
   document.addEventListener('error', function (e) {
     var img = e.target;
@@ -846,7 +884,7 @@
     var thumbs = galleryItems(p).map(function (it) {
       var on = it.key === current, named = it.colors.length === 1 ? p.colors[it.colors[0]][0] : '';
       return '<button type="button" class="thumb' + (on ? ' on' : '') + '" data-media="' + esc(it.key) + '" aria-label="' + esc(it.src ? 'Foto' + (named ? ' na cor ' + named : '') : 'Ver na cor ' + (p.colors[it.art][0] || String(it.art + 1))) + '" aria-pressed="' + on + '">' +
-        (it.src ? '<img src="' + esc(it.src) + '" alt="" loading="lazy" decoding="async">' : art(p, it.art)) + '</button>';
+        (it.src ? '<img src="' + esc(it.src) + '" alt="" loading="lazy" decoding="async"' + probeAttr(it.src) + '>' : art(p, it.art)) + '</button>';
     }).concat(p.videoId ? ['<button type="button" class="thumb video' + (current === 'video' ? ' on' : '') + '" data-view="-2" aria-label="Assistir ao vídeo" aria-pressed="' + (current === 'video') + '">' + ICON.play + '</button>'] : []);
 
     var others = sibs.filter(function (m) { return m !== p; }).slice(0, 8);

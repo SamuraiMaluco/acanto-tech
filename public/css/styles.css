@@ -7,6 +7,11 @@
   --text: #f5f5f7; --text-2: #c7c7cc; --muted: #8e8e93;
   --accent: #f7d046; --accent-ink: #1a1500; --accent-soft: rgba(247, 208, 70, .1);
   --wa: #25d366; --wa-ink: #04210f; --stage: #f1f1f3; --danger: #ff6b5e;
+  /* palco das fotos de produto: grafite com um brilho sutil no alto, onde o produto recortado "pousa" */
+  --shelf-1: #1d1d21; --shelf-2: #111114;
+  --shelf: radial-gradient(70% 58% at 50% 36%, rgba(255, 255, 255, .075), transparent 72%), linear-gradient(180deg, var(--shelf-1), var(--shelf-2));
+  --shelf-edge: inset 0 0 0 1px rgba(255, 255, 255, .055);
+  --cutout-shadow: drop-shadow(0 16px 16px rgba(0, 0, 0, .5));
   /* forma */
   --r-xs: 6px; --r-sm: 12px; --r-md: 20px; --r-lg: 28px; --r-pill: 999px;
   /* tipo */
@@ -90,7 +95,7 @@ main { min-height: 100vh; min-height: 100svh; }
 .results small { display: block; font-weight: 400; color: var(--muted); }
 .results p { padding: 10px; font-size: 14px; color: var(--text-2); }
 .results .r-ask { display: inline; color: var(--accent); padding: 0; font-weight: 600; }
-.r-img { width: 44px; height: 44px; background: var(--stage); border-radius: 9px; flex: none; display: grid; place-items: center; overflow: hidden; }
+.r-img { width: 44px; height: 44px; background: var(--shelf); border-radius: 9px; flex: none; display: grid; place-items: center; overflow: hidden; }
 .r-img svg, .r-img img { width: 86%; height: 86%; object-fit: contain; }
 .account-link { background: none; border: 1px solid var(--line-2); color: var(--text); border-radius: var(--r-pill); padding: 0 14px; height: 36px; font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; transition: border-color var(--dur-fast); }
 .account-link:hover { border-color: var(--text-2); }
@@ -198,11 +203,11 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
 
 /* Cartão: a fotografia é a protagonista; o texto fica direto na página, sem caixa. */
 .card { flex: 0 0 236px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 14px; }
-.card-img { position: relative; background: var(--stage); border-radius: var(--r-md); aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
+.card-img { position: relative; background: var(--shelf); box-shadow: var(--shelf-edge); border-radius: var(--r-md); aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
 .card-img svg, .card-img img, .card-img .art-fallback { width: 74%; height: 74%; object-fit: contain; transition: transform var(--dur-slow) var(--ease-out); }
 .card-img img { width: 100%; height: 100%; object-fit: cover; }
-.card:hover .card-img { transform: translateY(var(--lift)); box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
-.card:hover .card-img svg { transform: scale(1.04); }
+.card:hover .card-img { transform: translateY(var(--lift)); box-shadow: 0 18px 40px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(247, 208, 70, .22); }
+.card:hover .card-img svg, .card:hover .card-img img[data-fit="cutout"] { transform: scale(1.04); }
 .card:active .card-img { transform: scale(.985); }
 .card-body { display: flex; flex-direction: column; gap: 2px; padding: 0 2px; }
 .card-body h4 { font-size: 17px; letter-spacing: -.01em; line-height: 1.25; }
@@ -257,7 +262,7 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
 .pdp.missing .muted { margin-top: 10px; }
 .pgrid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 48px; margin-top: 34px; align-items: start; }
 .gallery { position: sticky; top: calc(var(--header-h) + 24px); }
-.stage { background: var(--stage); border-radius: var(--r-lg); aspect-ratio: 1 / .86; display: grid; place-items: center; overflow: hidden; }
+.stage { background: var(--shelf); box-shadow: var(--shelf-edge); border-radius: var(--r-lg); aspect-ratio: 1 / .86; display: grid; place-items: center; overflow: hidden; }
 .stage > svg, .stage > .art-fallback { width: 56%; height: auto; max-height: 86%; }
 .stage > img { width: 100%; height: 100%; object-fit: contain; }
 .stage.is-video { background: #000; }
@@ -265,7 +270,7 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
 .stage.swap > * { animation: swap var(--dur-base) var(--ease-out); }
 @keyframes swap { from { opacity: 0; transform: scale(var(--pop)); } }
 .thumbs { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-.thumb { width: 64px; height: 64px; border-radius: var(--r-sm); background: var(--stage); border: 2px solid transparent; padding: 6px; display: grid; place-items: center; overflow: hidden; transition: border-color var(--dur-fast); }
+.thumb { width: 64px; height: 64px; border-radius: var(--r-sm); background: var(--shelf); border: 2px solid transparent; padding: 6px; display: grid; place-items: center; overflow: hidden; transition: border-color var(--dur-fast); }
 .thumb svg, .thumb img { width: 100%; height: 100%; object-fit: contain; }
 .thumb.video { background: #111; color: #fff; font-size: 20px; }
 .thumb.on { border-color: var(--accent); }
@@ -369,7 +374,7 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
 .benefit p { color: var(--text-2); font-size: 15px; max-width: 34ch; }
 .spotlight { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 40px; align-items: center; }
 .spotlight.side-right .spot-stage { order: 2; }
-.spot-stage { background: var(--stage); border-radius: var(--r-lg); aspect-ratio: 1 / .82; display: grid; place-items: center; overflow: hidden; transition: transform var(--dur-base) var(--ease-out); }
+.spot-stage { background: var(--shelf); box-shadow: var(--shelf-edge); border-radius: var(--r-lg); aspect-ratio: 1 / .82; display: grid; place-items: center; overflow: hidden; transition: transform var(--dur-base) var(--ease-out); }
 .spot-stage:hover { transform: translateY(var(--lift)); }
 .spot-stage > svg, .spot-stage > .art-fallback { width: 54%; height: auto; } .spot-stage > img { width: 100%; height: 100%; object-fit: contain; }
 .spot-body h3 { font-size: clamp(28px, 3.4vw, 44px); letter-spacing: -.03em; line-height: 1.05; text-wrap: balance; }
@@ -684,7 +689,7 @@ a.brand:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ssr-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .ssr-list a { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); min-height: 72px; }
 .ssr-list a:hover { border-color: var(--line-2); }
-.ssr-list img { width: 56px; height: 56px; object-fit: contain; border-radius: 10px; background: #f0f0f2; flex: none; }
+.ssr-list img { width: 56px; height: 56px; object-fit: contain; border-radius: 10px; background: var(--shelf-1); flex: none; }
 .ssr-list span { display: grid; gap: 2px; }
 .ssr-list small { color: var(--muted); font-size: var(--fs-xs); }
 .ssr-links ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -764,3 +769,44 @@ a.brand:hover { text-decoration: underline; text-underline-offset: 3px; }
 .carousel { --car-h: 460px; } .carousel.h-compact { --car-h: 380px; } .carousel.h-tall { --car-h: 560px; }
 .slide.no-text .slide-art { width: min(760px, 100%, calc((var(--car-h) - 120px) * 16 / 9)); }
 @media (max-width: 760px) { .slide.no-text .slide-art { width: 100%; } }
+
+/* ---------- fotos de produto: recorte transparente × fundo embutido ----------
+   data-fit vem de public/js/app.js (classify): cutout = PNG/WebP com transparência; flat = fundo de cor
+   única embutido (bege, branco…); photo = foto comum. Sem JS a foto aparece no palco grafite com contain. */
+img[data-probe] { transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-slow) var(--ease-out); }
+img[data-probe]:not([data-fit]) { opacity: 0; animation: probe-reveal 0s 1.5s forwards; }
+@keyframes probe-reveal { to { opacity: 1; } }
+/* trilha do grid com altura definida: height:100% da foto passa a respeitar o palco (foto em retrato não estoura) */
+.stage, .spot-stage { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+/* recorte: o produto flutua centralizado, com folga para não encostar nas bordas, e projeta sombra */
+.card-img img[data-fit="cutout"] { width: 80%; height: 80%; object-fit: contain; filter: var(--cutout-shadow); }
+.stage > img[data-fit="cutout"], .spot-stage > img[data-fit="cutout"] { width: 78%; height: 82%; object-fit: contain; filter: drop-shadow(0 26px 28px rgba(0, 0, 0, .55)); }
+.thumb > img[data-fit="cutout"], .r-img > img[data-fit="cutout"] { object-fit: contain; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .5)); }
+/* fundo embutido de cor única: o palco assume a cor da borda da foto, então não sobra retângulo; a foto inteira aparece, sem corte */
+.card-img:has(> img[data-fit="flat"]), .stage:has(> img[data-fit="flat"]), .spot-stage:has(> img[data-fit="flat"]),
+.thumb:has(> img[data-fit="flat"]), .r-img:has(> img[data-fit="flat"]) { background: var(--edge, var(--shelf-1)); }
+.card-img img[data-fit="flat"] { object-fit: contain; }
+.thumb:has(> img[data-fit="flat"]), .thumb:has(> img[data-fit="photo"]) { padding: 0; }
+.thumb > img[data-fit="photo"], .r-img > img[data-fit="photo"] { width: 100%; height: 100%; object-fit: cover; }
+/* topo da loja: recorte pousa no brilho do slide; foto com fundo vira um quadro arredondado, em vez de um retângulo solto.
+   Só ajusta o que muda; as larguras de cada tela continuam as das regras de .slide-art acima. */
+.slide-art img[data-fit="cutout"] { filter: drop-shadow(0 30px 34px rgba(0, 0, 0, .6)); }
+.slide-art img[data-fit="flat"], .slide-art img[data-fit="photo"] { width: auto; height: auto; filter: none; border-radius: var(--r-lg); box-shadow: 0 30px 60px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .06); }
+@media (min-width: 900px) {
+  .slide-art img[data-fit="cutout"] { max-height: 320px; }
+  .slide-art img[data-fit="flat"], .slide-art img[data-fit="photo"] { max-width: min(400px, 100%); max-height: 280px; }
+  .carousel.h-tall .slide-art img[data-fit="flat"], .carousel.h-tall .slide-art img[data-fit="photo"] { max-height: 400px; }
+  .carousel.h-compact .slide-art img[data-fit] { max-height: 260px; }
+}
+@media (max-width: 899px) {
+  .slide-art img[data-fit="cutout"] { filter: drop-shadow(0 14px 16px rgba(0, 0, 0, .6)); }
+  .slide-art img[data-fit="flat"], .slide-art img[data-fit="photo"] { max-width: 118px; max-height: 170px; border-radius: var(--r-sm); box-shadow: 0 14px 30px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .06); }
+  .carousel.h-compact .slide-art img[data-fit] { max-height: 150px; }
+}
+/* menu rápido: recorte inteiro dentro do círculo/quadro; fundo liso assume a cor da foto */
+.qn-pic img[data-fit="cutout"] { object-fit: contain; padding: 12%; }
+.qn-item.has-pic .qn-pic:has(> img[data-fit="flat"]) { background: var(--edge, var(--stage)); }
+.qn-pic img[data-fit="flat"] { object-fit: contain; }
+/* seções claras (fundo "palco" no editor): mantém o card branco e suaviza a sombra */
+.bsec.bg-stage .card-img { box-shadow: none; }
+.bsec.bg-stage .card-img img[data-fit="cutout"] { filter: drop-shadow(0 12px 14px rgba(0, 0, 0, .16)); }

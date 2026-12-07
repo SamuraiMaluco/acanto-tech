@@ -799,7 +799,7 @@
       }) : [h('p', { class: 'muted', text: 'Nada enviado ainda.' })]);
     }
     main.append(A.head('Fotos e vídeos', 'Tudo o que você enviar aqui pode ser usado nos produtos, no site e nas promoções.'),
-      dropzone({ kind: 'both', multiple: true, label: 'Enviar fotos ou vídeos', hint: 'Arraste para cá ou clique. Fotos JPG, PNG ou WebP até 8 MB; vídeos MP4 ou WebM até 60 MB.', onDone: draw }), grid);
+      dropzone({ kind: 'both', multiple: true, label: 'Enviar fotos ou vídeos', hint: 'Arraste para cá ou clique. Fotos JPG, PNG ou WebP até 8 MB (PNG/WebP com fundo transparente ficam recortados na loja); vídeos MP4 ou WebM até 60 MB.', onDone: draw }), grid);
     draw();
   }
 
