@@ -156,6 +156,22 @@ export const heroSchema = z.object({
 }).strict().superRefine((h, ctx) => { if (new Set(h.slides.map(x => x.id)).size !== h.slides.length) ctx.addIssue({ code: 'custom', message: 'Slide repetido' }); });
 export const HERO_DEFAULT = { autoFill: true, slides: [], autoplay: true, interval: 6, height: 'normal' as const, dots: true };
 
+/** Aparência de UMA prateleira automática do catálogo completo, pela categoria (id estável). Os campos são os
+ *  mesmos da prateleira convencional (formato, preço, fundo das fotos) e do espaço (fundo, espaçamento, largura),
+ *  mais alinhamento e animação dos componentes. Nada aqui escolhe produtos. */
+export const catalogLookSchema = z.object({
+  cat: slug,
+  layout: z.enum(['shelf', 'grid', 'carousel']).default('shelf'),
+  subtitle: text(240).default(''),
+  priceDisplay: z.enum(['auto', 'current', 'from', 'consult', 'hide']).default('auto'),
+  photoBg: photoBgSchema.nullable().default(null),
+  background: z.enum(['none', 'panel', 'deep', 'stage', 'brand']).default('none'),
+  spacing: z.enum(['compact', 'normal', 'airy']).default('normal'),
+  width: z.enum(['contained', 'wide']).default('contained'),
+  align: z.enum(['start', 'center']).default('start'),
+  animation: z.enum(['none', 'fade', 'rise']).default('none')
+}).strict();
+
 export const componentSchema = z.discriminatedUnion('type', [
   c('heading', { title: req(160), subtitle: text(300).default(''), size: z.enum(['md', 'lg', 'xl']).default('lg') }),
   c('text', { body: req(4000) }),
@@ -193,10 +209,13 @@ export const componentSchema = z.discriminatedUnion('type', [
   // catOrder: ordem das categorias (as que faltarem, inclusive novas, entram no fim, na ordem do cadastro).
   // sorts: ordem dos produtos por categoria; 'manual' guarda a lista (produtos novos entram no fim).
   // Só ids: nada de nome, URL ou slug muda. Preço usado para ordenar é sempre o público, calculado na loja.
+  // looks: aparência própria de cada prateleira de categoria (mesmas opções da prateleira convencional).
+  //   Só aparência: quais produtos entram continua automático (categoria + ordem acima). Sem entrada = padrão.
   c('catalog', {
     photoBg: photoBgSchema.nullable().default(null),
     catOrder: z.array(slug).max(200).default([]),
-    sorts: z.array(z.object({ cat: slug, mode: z.enum(['manual', 'recent', 'oldest', 'alpha', 'price-asc', 'price-desc']), ids: z.array(slug).max(500).default([]) }).strict()).max(200).default([])
+    sorts: z.array(z.object({ cat: slug, mode: z.enum(['manual', 'recent', 'oldest', 'alpha', 'price-asc', 'price-desc']), ids: z.array(slug).max(500).default([]) }).strict()).max(200).default([]),
+    looks: z.array(catalogLookSchema).max(200).default([])
   }),
   c('button', { button }),
   c('divider', { style: z.enum(['line', 'space']).default('line') }),
@@ -210,6 +229,7 @@ export const componentSchema = z.discriminatedUnion('type', [
     if (v.source === 'vimeo' && !vimeo.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do Vimeo inválido' });
   }
   if (v.type === 'catalog' && (v.visibility !== 'all' || v.startsAt || v.endsAt)) ctx.addIssue({ code: 'custom', message: 'O catálogo completo aparece sempre, em qualquer tela' });
+  if (v.type === 'catalog' && new Set(v.looks.map((l: any) => l.cat)).size !== v.looks.length) ctx.addIssue({ code: 'custom', message: 'Aparência repetida para a mesma categoria' });
   if (v.type === 'popup') {
     if (v.videoSource === 'youtube' && !youtube.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do YouTube inválido' });
     if (v.videoSource === 'upload' && !v.src) ctx.addIssue({ code: 'custom', message: 'Envie o vídeo' });

@@ -72,6 +72,12 @@
         if (n.id === 'catalogo') { n.classList.remove('ve-fixed'); delete n.dataset.fixedLabel; n.dataset.section = '__catalog'; return; }
         n.classList.add('ve-fixed'); n.dataset.fixedLabel = FIXED[Math.min(group, 4)] || 'Parte fixa';
       });
+      // Prateleiras automáticas do catálogo: cada uma é clicável e abre a aparência só dela.
+      document.querySelectorAll('#catalog-rows .row[data-cat]').forEach(function (row) {
+        row.classList.add('ve-catrow'); row.classList.toggle('ve-selected', editState.catRow === row.dataset.cat);
+        var h = row.querySelector('.row-head h3');
+        row.dataset.catLabel = 'Prateleira automática · ' + (h ? h.textContent : row.dataset.cat) + ' · clique para mudar a aparência';
+      });
       var foot = document.getElementById('footer'); if (foot) { foot.classList.add('ve-fixed'); foot.dataset.fixedLabel = FIXED[4]; }
       document.querySelectorAll('section.promo').forEach(function (n) { n.classList.add('ve-promo'); n.dataset.fixedLabel = 'Promoção · edite em Promoções'; });
       document.querySelectorAll('section[data-section]').forEach(function (sec) {
@@ -108,9 +114,11 @@
       var t = e.target; if (!t.closest) return;
       if (t.closest('.ve-toolbar, .ve-add-here')) return;
       // Controles de carrossel e play de vídeo funcionam na prévia como na loja (navegar não seleciona nada).
-      if (t.closest('.car-ctl, .car-arrow, .ms-btn, .ms-dots, .video-play, .video-toggle, video')) return;
+      if (t.closest('.car-ctl, .car-arrow, .ms-btn, .ms-dots, .video-play, .video-toggle, video, .track-btn')) return;
       e.preventDefault(); e.stopPropagation();
       var sec = t.closest('section[data-section]');
+      var crow = t.closest('#catalog-rows .row[data-cat]');
+      if (crow) return send({ action: 'select', id: sec ? sec.dataset.section : '__catalog', catRow: crow.dataset.cat });
       if (sec) { var c = t.closest('[data-component]'), card = t.closest('.card[data-id], .spotlight[data-id]'); send({ action: 'select', id: sec.dataset.section, component: c ? c.dataset.component : null, product: card ? card.dataset.id : null }); return; }
       if (t.closest('.ve-promo')) return send({ action: 'promo' });
       if (t.closest('#carousel')) return send({ action: 'carousel' });

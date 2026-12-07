@@ -786,25 +786,54 @@
       return;
     }
     var cfg = catalogCfg();
-    box.innerHTML = orderCats(liveCats(), cfg).map(function (c) {
-      var list = orderProducts(inCat(c.id), cfg, c.id);
+    catalogObservers.forEach(function (o) { o.disconnect(); }); catalogObservers = [];
+    box.replaceChildren();
+    orderCats(liveCats(), cfg).forEach(function (c) {
+      var list = orderProducts(inCat(c.id), cfg, c.id), look = lookOf(cfg, c.id);
       var conds = list.map(function (p) { return p.cond; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
-      return '<div class="row" id="cat-' + esc(c.id) + '"><div class="row-head"><h3>' + esc(c.name) + '</h3><span class="muted small">' + plural(list.length, 'modelo', 'modelos') + '</span>' +
+      var head = '<div class="row-head"><h3>' + esc(c.name) + '</h3><span class="muted small">' + plural(list.length, 'modelo', 'modelos') + '</span>' +
         (conds.length > 1 ? '<div class="chips" role="group" aria-label="Filtrar ' + esc(c.name) + ' por condição"><button type="button" class="chip on" data-f="" aria-pressed="true">Todos</button>' +
-          conds.map(function (k) { return '<button type="button" class="chip" data-f="' + esc(k) + '" aria-pressed="false">' + esc(k) + '</button>'; }).join('') + '</div>' : '') +
-        '</div>' + track(list, c.name) + '</div>';
-    }).join('');
+          conds.map(function (k) { return '<button type="button" class="chip" data-f="' + esc(k) + '" aria-pressed="false">' + esc(k) + '</button>'; }).join('') + '</div>' : '') + '</div>';
+      var tmp = document.createElement('div');
+      // Sem aparência própria: exatamente a prateleira de sempre.
+      if (!look) { tmp.innerHTML = '<div class="row" id="cat-' + esc(c.id) + '">' + head + track(list, c.name) + '</div>'; var row0 = tmp.firstChild; row0.dataset.cat = c.id; box.append(row0); return; }
+      // Com aparência própria: mesmo renderizador e mesmas opções das prateleiras convencionais.
+      var row = document.createElement('div');
+      row.className = ['row', 'cat-look', 'lay-' + look.layout, 'bg-' + look.background, 'sp-' + look.spacing, 'w-' + look.width, 'align-' + look.align].join(' ');
+      row.id = 'cat-' + c.id; row.dataset.cat = c.id;
+      tmp.innerHTML = head; row.append(tmp.firstChild);
+      if (look.subtitle) { var sub = document.createElement('p'); sub.className = 'shelf-sub'; sub.textContent = look.subtitle; row.querySelector('.row-head').after(sub); }
+      var ctx = { card: card, art: art, byId: byId, priceInfo: priceInfo, priceLine: priceLine };
+      row.append(window.AcantoSections.shelfBody(list, look.layout, ctx, look.priceDisplay || 'auto', c.name));
+      if (look.photoBg) window.AcantoSections.applyStage(row, look.photoBg);
+      box.append(row); animateRow(row, look.animation);
+    });
     initTracks(box);
     $$('.row', box).forEach(function (row) {
       $$('.chip', row).forEach(function (chip) {
         chip.addEventListener('click', function () {
           $$('.chip', row).forEach(function (c) { var on = c === chip; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
-          $$('.card', row).forEach(function (c) { c.hidden = !!chip.dataset.f && c.dataset.cond !== chip.dataset.f; if (!c.hidden) c.classList.add('enter'); });
-          var t = $('.track', row); t.scrollLeft = 0; t.dispatchEvent(new Event('scroll'));
-          setTimeout(function () { $$('.card.enter', row).forEach(function (c) { c.classList.remove('enter'); }); }, 400);
+          // Cards (prateleira e grade) e destaques (carrossel): a condição vem do próprio produto.
+          $$('.card[data-id], .spotlight[data-id]', row).forEach(function (c) { var p = byId(c.dataset.id); c.hidden = !!chip.dataset.f && !!p && p.cond !== chip.dataset.f; if (!c.hidden) c.classList.add('enter'); });
+          var t = $('.track', row); if (t) { t.scrollLeft = 0; t.dispatchEvent(new Event('scroll')); }
+          setTimeout(function () { $$('.enter', row).forEach(function (c) { c.classList.remove('enter'); }); }, 400);
         });
       });
     });
+  }
+  /** Aparência própria da prateleira da categoria (ou null = padrão). */
+  function lookOf(cfg, cat) {
+    var l = cfg && (cfg.looks || []).filter(function (x) { return x.cat === cat; })[0];
+    if (!l) return null;
+    return { layout: l.layout || 'shelf', subtitle: l.subtitle || '', priceDisplay: l.priceDisplay || 'auto', photoBg: l.photoBg || null, background: l.background || 'none', spacing: l.spacing || 'normal', width: l.width || 'contained', align: l.align || 'start', animation: l.animation || 'none' };
+  }
+  // Animação ao aparecer: as mesmas classes dos componentes; observadores próprios (o catálogo é desenhado à parte).
+  var catalogObservers = [];
+  function animateRow(node, kind) {
+    if (!kind || kind === 'none' || reduced || !('IntersectionObserver' in window) || window.ACANTO_PREVIEW) return;
+    node.classList.add('anim', 'anim-' + kind);
+    var io = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { node.classList.add('in'); io.disconnect(); } }, { rootMargin: '0px 0px -10% 0px' });
+    io.observe(node); catalogObservers.push(io);
   }
 
   /* ---------- página do produto ---------- */

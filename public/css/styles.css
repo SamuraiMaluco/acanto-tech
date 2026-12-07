@@ -830,3 +830,37 @@ img[data-probe]:not([data-fit]) { opacity: 0; animation: probe-reveal 0s 1.5s fo
 .bsec.bsec-catalog.bg-panel, .bsec.bsec-catalog.bg-deep, .bsec.bsec-catalog.bg-stage, .bsec.bsec-catalog.bg-brand { margin-top: 56px; padding-bottom: 72px; }
 .bsec-catalog.sp-compact .catalog { padding-top: 56px; }
 .bsec-catalog.sp-airy .catalog { padding-top: 128px; padding-bottom: 40px; }
+
+/* ---- Prateleiras do catálogo completo com aparência própria ----
+   Mesmos fundos, espaçamentos, larguras, alinhamento e animação dos espaços e das prateleiras convencionais.
+   O fundo vai de ponta a ponta da tela (como num espaço), atrás do conteúdo; o corpo da página corta o excesso. */
+.row.cat-look { position: relative; isolation: isolate; }
+.row.cat-look.sp-compact { margin-top: 32px; } .row.cat-look.sp-airy { margin-top: 96px; }
+.row.cat-look:not(.bg-none) { margin-top: 56px; padding: 44px 0 36px; }
+.row.cat-look.sp-compact:not(.bg-none) { padding: 26px 0 20px; } .row.cat-look.sp-airy:not(.bg-none) { padding: 84px 0 72px; }
+.row.cat-look:not(.bg-none)::before { content: ''; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; pointer-events: none; }
+.row.cat-look.bg-panel::before { background: var(--panel); }
+.row.cat-look.bg-deep::before { background: radial-gradient(80% 120% at 50% 0%, #17130b, #070708 70%); }
+.row.cat-look.bg-stage { color: #111113; --text: #111113; --text-2: #3a3a40; --muted: #5d5d63; --line: #d8d8dc; --line-2: #c5c5ca; --panel: #ffffff; --panel-2: #eaeaee; }
+.row.cat-look.bg-stage::before { background: var(--stage); }
+.row.cat-look.bg-stage .card-img { background: #fff; box-shadow: none; }
+.row.cat-look.bg-stage .card-img img[data-fit="cutout"] { filter: drop-shadow(0 12px 14px rgba(0, 0, 0, .16)); }
+.row.cat-look.bg-brand { color: var(--accent-ink); --text: var(--accent-ink); --text-2: #3d3200; --muted: #5b4a00; --line: rgba(26, 21, 0, .18); --line-2: rgba(26, 21, 0, .3); --panel: rgba(255, 255, 255, .35); }
+.row.cat-look.bg-brand::before { background: var(--accent); }
+.row.cat-look.bg-brand .btn:not(.ghost):not(.wa) { background: var(--accent-ink); color: #fff; border-color: var(--accent-ink); }
+.row.cat-look.bg-brand .badge, .row.cat-look.bg-stage .badge { background: var(--accent-ink); color: var(--accent); }
+.row.cat-look.w-wide { margin-inline: calc((100% - min(1400px, 100vw - 40px)) / 2); }
+.row.cat-look .shelf-sub { margin: -10px 0 18px; color: var(--text-2); max-width: 62ch; }
+.row.cat-look.align-center .row-head { justify-content: center; text-align: center; }
+.row.cat-look.align-center .shelf-sub { text-align: center; margin-inline: auto; }
+.row.cat-look.lay-carousel .spot-track { margin-top: 4px; }
+.row.cat-look.anim { opacity: 0; transform: translateY(18px); transition: opacity var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out); }
+.row.cat-look.anim-fade { transform: none; }
+.row.cat-look.anim.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .row.cat-look.anim { opacity: 1; transform: none; } }
+/* Editor: prateleira automática do catálogo selecionável na prévia */
+.ve-edit .ve-catrow { position: relative; cursor: pointer; outline: 2px dashed transparent; outline-offset: 6px; border-radius: 10px; transition: outline-color .15s; }
+.ve-edit .ve-catrow:hover { outline-color: rgba(247, 208, 70, .55); }
+.ve-edit .ve-catrow.ve-selected { outline: 3px solid var(--accent); }
+.ve-edit .ve-catrow::after { content: attr(data-cat-label); position: absolute; top: -14px; right: 0; z-index: 6; font-size: 12px; font-weight: 600; color: #f5f5f7; background: #111113; border: 1px solid rgba(255, 255, 255, .14); padding: 4px 10px; border-radius: 99px; pointer-events: none; opacity: 0; transition: opacity .15s; white-space: nowrap; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; }
+.ve-edit .ve-catrow:hover::after, .ve-edit .ve-catrow.ve-selected::after { opacity: 1; }

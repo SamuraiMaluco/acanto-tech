@@ -855,11 +855,13 @@
     function previewList() { return w.sections.map(function (x) { return Object.assign({ id: x.id, __hidden: x.hidden }, x.payload); }); }
     // Componentes incompletos aparecem marcados na prévia: a loja só recebe o que passa na publicação.
     function issues() { var o = {}; w.sections.forEach(function (x) { x.payload.components.forEach(function (c) { var m = checkComponent(c); if (m) o[x.id + ':' + c.id] = m; }); }); return o; }
-    function refreshPreview() { pv.update({ sections: previewList(), promotions: livePromos('', null), settings: pageSettings(), edit: { issues: issues(), selected: sel >= 0 && w.sections[sel] ? w.sections[sel].id : panelMode === 'catalog' ? '__catalog' : null, component: sel >= 0 && w.sections[sel] && openComp >= 0 && w.sections[sel].payload.components[openComp] ? w.sections[sel].payload.components[openComp].id : null } }); }
+    function refreshPreview() { pv.update({ sections: previewList(), promotions: livePromos('', null), settings: pageSettings(), edit: { issues: issues(), catRow: panelMode === 'catrow' ? catRow : null, selected: panelMode === 'catrow' ? null : sel >= 0 && w.sections[sel] ? w.sections[sel].id : panelMode === 'catalog' ? '__catalog' : null, component: sel >= 0 && w.sections[sel] && openComp >= 0 && w.sections[sel].payload.components[openComp] ? w.sections[sel].payload.components[openComp].id : null } }); }
 
     /* ----- ações vindas da página (clique na prévia) ----- */
     pv.onEdit(function (m) {
       // Catálogo no lugar de sempre (ainda não é espaço): selecionar abre o painel; mover cria o espaço ali mesmo.
+      // Clique numa prateleira de categoria do catálogo: abre a aparência só dela.
+      if (m.action === 'select' && typeof m.catRow === 'string') return openCatRow(m.catRow);
       if (m.id === '__catalog') { if (m.action === 'select') return openCatalog(); if (m.action === 'move') return moveSection(materializeCatalog(), m.dir); return toast(CATALOG_KEEP, 'warn'); }
       var i = w.sections.findIndex(function (x) { return x.id === m.id; });
       if (m.action === 'select' && i > -1 && isCatalog(w.sections[i])) return openCatalog();
@@ -948,6 +950,7 @@
       if (panelMode === 'hero') return drawHero();
       if (panelMode === 'carousel') return drawCarousel();
       if (panelMode === 'photos') return drawPhotos();
+      if (panelMode === 'catrow' && catRow) return drawCatRow();
       if (panelMode === 'catalog' || (panelMode === 'section' && isCatalog(w.sections[sel]))) return drawCatalog();
       if (panelMode === 'product' && w.sections[sel]) return drawProduct();
       if (panelMode === 'section' && w.sections[sel]) return drawSection();
@@ -1092,6 +1095,7 @@
           var row = h('div', { class: 'cat-row' + (isOpen ? ' open' : ''), draggable: 'true' }, [
             h('span', { class: 'grip', title: 'Arraste para mudar a ordem' }, [svg('grip')]),
             h('button', { type: 'button', class: 'cat-main', 'aria-expanded': String(isOpen), onclick: function () { openCat = isOpen ? '' : cat.id; drawPanel(); } }, [h('b', { text: cat.name }), h('small', { text: n + (n === 1 ? ' produto' : ' produtos') + ' · ' + SORTS.filter(function (o) { return o[0] === mode; })[0][1].toLowerCase() })]),
+            h('button', { type: 'button', class: 'btn ghost small cat-look-btn' + (lookFor(c, cat.id) ? ' on' : ''), 'aria-label': 'Editar aparência de ' + cat.name, title: 'Formato, fundos, espaçamento e animação só desta prateleira', onclick: function () { openCatRow(cat.id); } }, [svg('pencil'), h('span', { text: lookFor(c, cat.id) ? 'Aparência própria' : 'Aparência' })]),
             iconBtn('up', 'Subir ' + cat.name, function () { moveCat(i, -1); }), iconBtn('down', 'Descer ' + cat.name, function () { moveCat(i, 1); })]);
           row.addEventListener('dragstart', function (e) { dragC = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', cat.id); row.classList.add('dragging'); });
           row.addEventListener('dragend', function () { row.classList.remove('dragging'); });
@@ -1128,7 +1132,7 @@
           list.append(inner);
         });
         body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Ordem das categorias' }),
-          h('p', { class: 'hint', text: 'Cada categoria com produto publicado vira uma prateleira sozinha. Categorias novas entram no fim e você pode reposicionar quando quiser.' }), list,
+          h('p', { class: 'hint', text: 'Cada categoria com produto publicado vira uma prateleira sozinha. Categorias novas entram no fim e você pode reposicionar quando quiser. Em “Aparência”, cada prateleira ganha formato e fundos próprios; também dá para clicar nela na página.' }), list,
           info.empty ? h('p', { class: 'hint', text: info.empty + (info.empty === 1 ? ' categoria sem produto publicado não aparece' : ' categorias sem produto publicado não aparecem') + ' na loja até ter produto.' }) : '']));
       } else {
         var cur = { background: x ? x.payload.background : 'none', spacing: x ? x.payload.spacing : 'normal' };
@@ -1147,6 +1151,68 @@
         h('h2', { text: CATALOG }), h('p', {}, [h('span', { class: 'pill req-pill', text: 'Componente obrigatório' })]),
         h('p', { class: 'muted', text: 'Todos os produtos publicados, separados por categoria, com busca e filtros. Produtos e categorias novos entram sozinhos. Aqui você escolhe onde ele fica, a ordem e a aparência; ele não pode ser excluído, ocultado nem duplicado.' })]),
         tabs, body);
+    }
+    /* ----- Prateleira automática de uma categoria: só a aparência (os produtos continuam automáticos) -----
+       Mesmos controles da prateleira convencional (formato, preço, fundo das fotos) e do espaço (fundo,
+       espaçamento, largura), mais alinhamento e animação. Guardado no catálogo, pelo id da categoria. */
+    var catRow = '';
+    function lookFor(c, cat) { return c && (c.looks || []).filter(function (l) { return l.cat === cat; })[0] || null; }
+    var LOOK_DEFAULT = { layout: 'shelf', subtitle: '', priceDisplay: 'auto', photoBg: null, background: 'none', spacing: 'normal', width: 'contained', align: 'start', animation: 'none' };
+    function openCatRow(id) {
+      if (!data.categories.some(function (q) { return q.id === id; })) return;
+      catRow = id; panelMode = 'catrow'; sel = catIndex(); drawPanel(); refreshPreview(); pv.focus('cat-' + id);
+    }
+    function drawCatRow() {
+      var cat = data.categories.filter(function (q) { return q.id === catRow; })[0];
+      if (!cat) { panelMode = 'catalog'; return drawCatalog(); }
+      var k = catIndex(), c0 = k > -1 ? w.sections[k].payload.components[0] : null, look = lookFor(c0, cat.id);
+      var cur = Object.assign({}, LOOK_DEFAULT, clone(look || {}));
+      // Toda mudança grava a aparência desta categoria no catálogo (rascunho), com histórico de desfazer.
+      function save(redraw) {
+        var i = materializeCatalog(), cc = w.sections[i].payload.components[0], v = clone(cur);
+        v.cat = cat.id; v.photoBg = v.photoBg ? { style: v.photoBg.style, c1: v.photoBg.c1, c2: v.photoBg.c2 } : null;
+        cc.looks = (cc.looks || []).filter(function (l) { return l.cat !== cat.id; }).concat([v]);
+        sel = i; changed(true); if (redraw) drawPanel();
+      }
+      var ch = function () { save(false); }, chR = function () { save(true); };
+      var info = catalogCats(), n = info.pub.filter(function (p) { return p.cat === cat.id; }).length;
+      var srt = c0 && (c0.sorts || []).filter(function (q) { return q.cat === cat.id; })[0];
+      // Formato: os mesmos modelos das prateleiras convencionais, com os mesmos desenhos da biblioteca.
+      var fmt = h('div', { class: 'look-formats', role: 'radiogroup', 'aria-label': 'Formato' }, [['shelf', 'Prateleira', 'Cards em rolagem lateral, com setas.'], ['carousel', 'Carrossel', 'Um produto grande por vez, foto e texto lado a lado.'], ['grid', 'Grade', 'Cards em linhas e colunas, todos visíveis.']].map(function (x) {
+        var rid = 'lf-' + x[0], r = h('input', { type: 'radio', name: 'lookfmt', id: rid, class: 'sr-only', checked: cur.layout === x[0] });
+        r.addEventListener('change', function () { cur.layout = x[0]; chR(); });
+        return h('span', {}, [r, h('label', { for: rid, class: 'look-fmt', title: x[2] }, [thumb(x[0]), h('b', { text: x[1] }), h('small', { text: x[2] })])]);
+      }));
+      var bgBox = h('div', { class: 'bg-swatches', role: 'radiogroup', 'aria-label': 'Fundo da prateleira' });
+      [['none', 'Sem fundo'], ['panel', 'Grafite'], ['deep', 'Escuro com brilho'], ['stage', 'Claro'], ['brand', 'Amarelo da marca']].forEach(function (o) {
+        var rid = 'lbg-' + o[0], r = h('input', { type: 'radio', name: 'lbg', id: rid, checked: cur.background === o[0], class: 'sr-only' });
+        r.addEventListener('change', function () { cur.background = o[0]; ch(); });
+        bgBox.append(r, h('label', { for: rid, class: 'bgs bgs-' + o[0] }, [h('i'), h('span', { text: o[1] })]));
+      });
+      var reset = look ? h('button', { type: 'button', class: 'btn ghost small', onclick: function () {
+        var i = materializeCatalog(), cc = w.sections[i].payload.components[0];
+        cc.looks = (cc.looks || []).filter(function (l) { return l.cat !== cat.id; }); sel = i; changed(true); drawPanel();
+        toast('“' + cat.name + '” voltou à aparência padrão.', null, { label: 'Desfazer', run: function () { history(-1); } });
+      } }, [svg('undo'), 'Voltar à aparência padrão']) : null;
+      var body = h('div', { class: 've-body' }, [
+        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Formato' }), fmt]),
+        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Fundos' }), h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fundo da prateleira' }), bgBox]),
+          h('details', { class: 'opt-more' + (cur.photoBg ? ' has-value' : ''), open: !!cur.photoBg }, [h('summary', { text: 'Fundo das fotos nesta prateleira' + (cur.photoBg ? ' (personalizado)' : '') }),
+            stagePicker(cur.photoBg || null, function (v) { cur.photoBg = v ? { style: v.style, c1: v.c1, c2: v.c2 } : null; ch(); }, { inherit: true, label: 'Fundo das fotos nesta prateleira' })])]),
+        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Texto e preço' }),
+          fText(cur, 'subtitle', 'Linha de apoio (opcional)', { max: 240, placeholder: 'Ex.: Lacrados com nota fiscal e garantia' }, ch),
+          fSelect(cur, 'priceDisplay', 'Preço nos cartões', [['auto', 'Preço e oferta (padrão)'], ['current', 'Só o preço atual'], ['from', '“A partir de”'], ['consult', '“Consultar preço”'], ['hide', 'Sem preço']], ch, 'Só muda a apresentação aqui. Preço que é privado continua privado.')]),
+        h('details', { class: 'opt-more' }, [h('summary', { text: 'Espaçamento, largura e alinhamento' }),
+          fSegment(cur, 'spacing', 'Espaçamento', [['compact', 'Compacto'], ['normal', 'Normal'], ['airy', 'Amplo']], ch),
+          fSegment(cur, 'width', 'Largura', [['contained', 'Padrão'], ['wide', 'Larga']], ch),
+          fSegment(cur, 'align', 'Alinhamento do título', [['start', 'Esquerda'], ['center', 'Centro']], ch)]),
+        h('details', { class: 'opt-more' }, [h('summary', { text: 'Animação' }), fSelect(cur, 'animation', 'Ao aparecer na tela', [['none', 'Sem animação'], ['fade', 'Surgir'], ['rise', 'Subir suavemente']], ch)]),
+        h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Produtos' }), h('p', { class: 'hint', text: n + (n === 1 ? ' produto publicado' : ' produtos publicados') + ' · ' + SORTS.filter(function (o) { return o[0] === (srt ? srt.mode : ''); })[0][1].toLowerCase() + '. Entram e saem sozinhos: produto novo nesta categoria aparece aqui com esta aparência.' }),
+          h('button', { type: 'button', class: 'btn ghost small', onclick: function () { openCat = cat.id; panelMode = 'catalog'; tab = 'conteudo'; drawPanel(); refreshPreview(); } }, [svg('down'), 'Ordem dos produtos e das categorias'])]),
+        reset]);
+      panel.append(h('div', { class: 've-head' }, [h('button', { type: 'button', class: 'back-link', onclick: function () { catRow = ''; openCatalog(); } }, [svg('left'), CATALOG]),
+        h('h2', { text: cat.name }), h('p', {}, [h('span', { class: 'pill req-pill', text: 'Prateleira automática' }), look ? h('span', { class: 'pill', text: 'Aparência própria' }) : null]),
+        h('p', { class: 'muted', text: 'Gerada pelo catálogo completo com os produtos publicados desta categoria. Aqui muda só a aparência dela; as outras categorias continuam como estão.' })]), body);
     }
     /* ----- Fotos dos produtos: fundo dos cards, prateleiras, galeria e (opcional) carrossel do topo ----- */
     function drawPhotos() {

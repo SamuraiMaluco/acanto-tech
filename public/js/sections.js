@@ -130,6 +130,13 @@ window.AcantoSections = (function () {
     node.classList.toggle('stage-light', !!(v && v._light));
   }
 
+  /** Corpo de uma prateleira de produtos nos formatos existentes: 'grid' (grade), 'carousel' (um produto grande
+   *  por vez) ou 'shelf' (cards em rolagem lateral). Usado pelas prateleiras convencionais e pelas do catálogo. */
+  function shelfBody(list, layout, ctx, mode, label) {
+    if (layout === 'grid') { var grid = el('div', 'custom-grid'); cardsInto(grid, list, ctx, mode); return grid; }
+    if (layout === 'carousel') return scroller(list.map(function (p) { return spotlight(p, ctx, 'left', '', '', mode); }), label, 'spot-track');
+    var w = scroller([], label); cardsInto(w.querySelector('.track'), list, ctx, mode); return w;
+  }
   function productsHTML(ids, ctx) { return ids.map(ctx.byId).filter(Boolean); }
   function cardsInto(container, list, ctx, mode) { container.innerHTML = list.map(function (p) { return ctx.card(p, mode); }).join(''); } // card() escapa todo o conteúdo
   /** Produtos de uma prateleira. Na loja o servidor já manda a lista pronta; na prévia (rascunho) a seleção automática é feita aqui. */
@@ -304,9 +311,7 @@ window.AcantoSections = (function () {
       }
       if (head.children.length) g.append(head);
       if (c.photoBg) applyStage(g, c.photoBg);
-      if (c.layout === 'grid') { var grid = el('div', 'custom-grid'); cardsInto(grid, list, ctx, mode); g.append(grid); }
-      else if (c.layout === 'carousel') { g.append(scroller(list.map(function (p) { return spotlight(p, ctx, 'left', '', '', mode); }), c.title || 'Produtos', 'spot-track')); }
-      else { var w = scroller([], c.title || 'Produtos'); cardsInto(w.querySelector('.track'), list, ctx, mode); g.append(w); }
+      g.append(shelfBody(list, c.layout, ctx, mode, c.title || 'Produtos'));
       return g;
     },
     quicknav: function (c, ctx) {
@@ -526,5 +531,5 @@ window.AcantoSections = (function () {
     });
     if (o.init) Object.keys(o.slots).forEach(function (k) { o.init(o.slots[k]); });
   }
-  return { render: render, rich: rich, videoBlock: videoBlock, slideshow: slideshow, button: button, linkHref: linkHref, stageVars: stageVars, applyStage: applyStage };
+  return { render: render, rich: rich, videoBlock: videoBlock, slideshow: slideshow, button: button, linkHref: linkHref, stageVars: stageVars, applyStage: applyStage, shelfBody: shelfBody };
 })();
