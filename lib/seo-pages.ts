@@ -52,7 +52,9 @@ function render(h: Head, body: { home?: string; page?: string; bodyClass?: strin
     h.robots ? '' : '<meta name="robots" content="noindex, follow">',
     `<meta property="og:site_name" content="${esc(store.name)}">`, '<meta property="og:locale" content="pt_BR">', '<meta property="og:type" content="website">',
     `<meta property="og:title" content="${esc(h.title)}">`, `<meta property="og:description" content="${esc(h.description)}">`, `<meta property="og:url" content="${esc(h.canonical)}">`,
-    h.image ? `<meta property="og:image" content="${esc(h.image.url)}"><meta property="og:image:alt" content="${esc(h.image.alt)}">` : '',
+    // Sem foto própria (início, categorias, marcas), o compartilhamento usa o ícone da loja em cartão pequeno.
+    h.image ? `<meta property="og:image" content="${esc(h.image.url)}"><meta property="og:image:alt" content="${esc(h.image.alt)}">`
+      : `<meta property="og:image" content="${esc(new URL(h.canonical).origin + '/icons/icon-512.png')}"><meta property="og:image:width" content="512"><meta property="og:image:height" content="512"><meta property="og:image:alt" content="${esc(store.name)}">`,
     `<meta name="twitter:card" content="${h.image ? 'summary_large_image' : 'summary'}">`,
     `<meta name="acanto-home-title" content="${esc(homeTitle)}">`,
     `<script type="application/ld+json">${jsonLd(h.ld)}</script>`

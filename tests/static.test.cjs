@@ -46,3 +46,13 @@ test('editor do site carrega todas as configurações de página que o servidor 
   const panel=read('public/js/admin-site.js').match(/var PAGE_KEYS = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(s=>s.slice(1,-1)).sort();
   assert.deepEqual(panel,server);assert.ok(panel.includes('hero'));
 });
+test('ícone do site: arquivos, tamanhos, manifesto e tags em todas as páginas',()=>{
+  const dim=f=>{const b=fs.readFileSync(path.resolve(f));assert.equal(b.toString('latin1',1,4),'PNG',f);return [b.readUInt32BE(16),b.readUInt32BE(20)]};
+  for(const [f,s] of [['public/icons/icon-32.png',32],['public/icons/icon-48.png',48],['public/apple-touch-icon.png',180],['public/icons/icon-192.png',192],['public/icons/icon-512.png',512],['public/icons/icon-maskable-512.png',512]])assert.deepEqual(dim(f),[s,s],f);
+  const ico=fs.readFileSync(path.resolve('public/favicon.ico'));assert.equal(ico.readUInt16LE(2),1);assert.deepEqual([...Array(ico.readUInt16LE(4))].map((_,i)=>ico[6+i*16]||256).sort((a,b)=>a-b),[16,32,48]);
+  const man=JSON.parse(read('public/site.webmanifest'));assert.equal(man.name,'Acanto Tech');
+  for(const i of man.icons)assert.ok(fs.existsSync(path.resolve('public'+i.src)),i.src);assert.ok(man.icons.some(i=>i.purpose==='maskable'));
+  for(const f of fs.readdirSync('public').filter(f=>f.endsWith('.html'))){const h=read('public/'+f);
+    for(const t of ['href="/favicon.ico"','rel="apple-touch-icon"','rel="manifest"','href="/icons/icon-192.png"'])assert.ok(h.includes(t),f+': '+t);
+    assert.ok(!h.includes('favicon.svg'),f+': favicon antigo');}
+});

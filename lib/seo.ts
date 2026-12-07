@@ -177,7 +177,7 @@ export function productImages(p: { gallery?: string[]; colors?: any[] }, origin:
 }
 
 export function organizationLd(origin: string, store: StoreInfo) {
-  const org: any = { '@type': 'Organization', '@id': origin + '/#organizacao', name: store.name, url: origin + '/', logo: origin + '/favicon.svg' };
+  const org: any = { '@type': 'Organization', '@id': origin + '/#organizacao', name: store.name, url: origin + '/', logo: origin + '/icons/icon-512.png' };
   if (store.instagram) org.sameAs = [store.instagram];
   if (store.whatsapp) org.contactPoint = [{ '@type': 'ContactPoint', telephone: '+' + store.whatsapp, contactType: 'customer service', availableLanguage: 'pt-BR' }];
   if (store.email) org.email = store.email;

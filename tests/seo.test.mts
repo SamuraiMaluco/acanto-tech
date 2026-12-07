@@ -220,3 +220,14 @@ test('prévia "Visibilidade no Google" no painel usa o mesmo gerador', async () 
   const n: any = await (await commerceAdmin('admin/seo/preview', 'POST', req({ name: 'X' }), ok, fail, async () => {}) as Response).json();
   assert.equal(n.siteConfigured, false);
 });
+
+test('ícone do site: compartilhamento das páginas sem foto própria e logo da organização', async () => {
+  process.env.SITE_URL = 'https://acantotech.com';
+  const home = await (await get(pages.homePage, 'https://acantotech.com/')).text();
+  assert.match(home, /<meta property="og:image" content="https:\/\/acantotech\.com\/icons\/icon-512\.png"><meta property="og:image:width" content="512">/);
+  assert.match(home, /<meta name="twitter:card" content="summary">/, 'ícone em cartão pequeno, não em destaque');
+  assert.match(home, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png"/); assert.match(home, /<link rel="manifest" href="\/site\.webmanifest">/);
+  assert.equal(node(ld(home), 'Organization').logo, 'https://acantotech.com/icons/icon-512.png');
+  const prod = await (await get(pages.productPage, 'https://acantotech.com/produtos/iphone-15')).text();
+  assert.doesNotMatch(prod, /icon-512\.png" ?><meta property="og:image:width"/, 'produto continua com a própria foto');
+});
