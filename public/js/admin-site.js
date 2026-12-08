@@ -39,6 +39,8 @@
     divider: { label: 'Divisor', group: 'Ação', hint: 'Linha ou espaço entre blocos.', make: function () { return { style: 'line' }; } },
     // Catálogo completo: obrigatório e único; não aparece em "Adicionar" (grupo fora da biblioteca).
     catalog: { label: 'Catálogo completo', group: 'Sistema', hint: 'Todos os produtos publicados, por categoria.', make: function () { return { photoBg: null, catOrder: [], sorts: [] }; } },
+    howto: { label: 'Como comprar', group: 'Sistema', hint: 'Etapas da compra.', make: function () { return window.AcantoInstitutional.howDefault(); } },
+    about: { label: 'Sobre a loja', group: 'Sistema', hint: 'Diferenciais da loja.', make: function () { return window.AcantoInstitutional.aboutDefault((A.data.settings || {}).terms); } },
     announcement: { label: 'Barra de anúncio', group: 'Página inteira', hint: 'Faixa no topo de todas as páginas.', make: function () { return { text: '', link: null }; } },
     popup: { label: 'Pop-up', group: 'Página inteira', hint: 'Janela com imagem ou vídeo.', make: function () { return { title: '', text: '', image: '', videoSource: 'none', src: '', videoId: '', button: null, frequency: 'session' }; } }
   };
@@ -220,7 +222,7 @@
     if (kind === 'category') return data.categories.map(function (c) { return [c.id, c.name]; });
     if (kind === 'section') return data.sections.map(function (s) { return [s.id, s.draft.name]; });
     if (kind === 'promotion') return data.promotions.map(function (s) { return [s.id, s.draft.name]; });
-    if (kind === 'page') return [['catalogo', 'Catálogo'], ['sobre', 'Sobre a loja'], ['duvidas', 'Dúvidas'], ['privacidade', 'Política de privacidade'], ['trocas', 'Trocas e garantia']];
+    if (kind === 'page') return [['catalogo', 'Catálogo'], ['sobre', 'Sobre a loja'], ['comprar', 'Como comprar'], ['duvidas', 'Dúvidas'], ['privacidade', 'Política de privacidade'], ['trocas', 'Trocas e garantia']];
     return [];
   }
   function fLink(o, k, label, ch, optional) {
@@ -806,7 +808,7 @@
     // Precisa ser IGUAL a PAGE_SETTINGS em lib/site-routes.ts (o servidor aceita e publica exatamente estas chaves).
     // Sem 'hero' aqui, depois de publicar (o rascunho é apagado) o editor abria o carrossel vazio, embora a loja
     // mostrasse os slides publicados, e editar recomeçava do zero. Teste: tests/static.test.cjs.
-    var PAGE_KEYS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero', 'photoStage'];
+    var PAGE_KEYS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero', 'photoStage', 'footer'];
     function pick(src) { var o = {}; PAGE_KEYS.forEach(function (k) { if (src && src[k] !== undefined) o[k] = clone(src[k]); }); return o; }
     var liveSettings = pick(data.settings || {});
     function pageSettings() { return Object.assign({}, liveSettings, w.settings || {}); }
@@ -855,7 +857,7 @@
     function previewList() { return w.sections.map(function (x) { return Object.assign({ id: x.id, __hidden: x.hidden }, x.payload); }); }
     // Componentes incompletos aparecem marcados na prévia: a loja só recebe o que passa na publicação.
     function issues() { var o = {}; w.sections.forEach(function (x) { x.payload.components.forEach(function (c) { var m = checkComponent(c); if (m) o[x.id + ':' + c.id] = m; }); }); return o; }
-    function refreshPreview() { pv.update({ sections: previewList(), promotions: livePromos('', null), settings: pageSettings(), edit: { issues: issues(), catRow: panelMode === 'catrow' ? catRow : null, selected: panelMode === 'catrow' ? null : sel >= 0 && w.sections[sel] ? w.sections[sel].id : panelMode === 'catalog' ? '__catalog' : null, component: sel >= 0 && w.sections[sel] && openComp >= 0 && w.sections[sel].payload.components[openComp] ? w.sections[sel].payload.components[openComp].id : null } }); }
+    function refreshPreview() { pv.update({ sections: previewList(), promotions: livePromos('', null), settings: pageSettings(), edit: { issues: issues(), footer: panelMode === 'footer', catRow: panelMode === 'catrow' ? catRow : null, selected: panelMode === 'catrow' || panelMode === 'footer' ? null : panelMode === 'inst' ? (instIndex(instOpen) > -1 ? w.sections[instIndex(instOpen)].id : '__' + instOpen) : sel >= 0 && w.sections[sel] ? w.sections[sel].id : panelMode === 'catalog' ? '__catalog' : null, component: sel >= 0 && w.sections[sel] && openComp >= 0 && w.sections[sel].payload.components[openComp] ? w.sections[sel].payload.components[openComp].id : null } }); }
 
     /* ----- ações vindas da página (clique na prévia) ----- */
     pv.onEdit(function (m) {
@@ -863,8 +865,11 @@
       // Clique numa prateleira de categoria do catálogo: abre a aparência só dela.
       if (m.action === 'select' && typeof m.catRow === 'string') return openCatRow(m.catRow);
       if (m.id === '__catalog') { if (m.action === 'select') return openCatalog(); if (m.action === 'move') return moveSection(materializeCatalog(), m.dir); return toast(CATALOG_KEEP, 'warn'); }
+      if (m.id === '__howto' || m.id === '__about') { var tt = m.id.slice(2); if (m.action === 'select') return openInst(tt); if (m.action === 'move') return moveSection(materializeInst(tt), m.dir); return toast(INST_KEEP(tt), 'warn'); }
+      if (m.action === 'footer') return openFooter();
       var i = w.sections.findIndex(function (x) { return x.id === m.id; });
       if (m.action === 'select' && i > -1 && isCatalog(w.sections[i])) return openCatalog();
+      if (m.action === 'select' && i > -1 && isInst(w.sections[i])) return openInst(instTypeOf(w.sections[i]));
       if (m.action === 'select' && i > -1) {
         var ci = typeof m.component === 'string' ? w.sections[i].payload.components.findIndex(function (c) { return c.id === m.component; }) : -1;
         if (typeof m.product === 'string' && ci > -1 && w.sections[i].payload.components[ci].type === 'products') { sel = i; openComp = ci; ctxProd = m.product; panelMode = 'product'; drawPanel(); refreshPreview(); return; }
@@ -894,6 +899,23 @@
     }
     /* ----- catálogo completo: componente obrigatório e único, com posição livre ----- */
     var CATALOG = 'Catálogo completo', CATALOG_KEEP = 'O catálogo completo é obrigatório: dá para mudar de lugar e de aparência, mas não excluir, ocultar ou duplicar.';
+    // "Como comprar" e "Sobre a loja": obrigatórios como o catálogo. Enquanto ninguém mexe, ficam no lugar de sempre
+    // sem existir como espaço; na primeira mudança, os dois viram espaços exatamente ali (fim de "Depois do catálogo").
+    var INST = { howto: 'Como comprar', about: 'Sobre a loja' };
+    var INST_KEEP = function (t) { return '“' + INST[t] + '” é obrigatório: dá para mudar de lugar, de texto e de aparência, mas não excluir, ocultar ou duplicar.'; };
+    function instTypeOf(x) { var c = x && x.payload.components.filter(function (q) { return q.type === 'howto' || q.type === 'about'; })[0]; return c ? c.type : ''; }
+    function isInst(x) { return !!instTypeOf(x); }
+    function isSystem(x) { return isCatalog(x) || isInst(x); }
+    function instIndex(t) { return w.sections.findIndex(function (x) { return instTypeOf(x) === t; }); }
+    function materializeInst(t) {
+      ['howto', 'about'].forEach(function (tt) {
+        if (instIndex(tt) > -1) return;
+        var x = { id: 'tmp-' + tt + Math.random().toString(36).slice(2, 8), hidden: false, payload: { name: INST[tt], slot: 'catalogo', background: 'none', spacing: 'normal', width: 'contained', layout: 'stack', visibility: 'all', startsAt: null, endsAt: null, components: [newComponent(tt)] } };
+        var at = w.sections.findIndex(function (s) { return slotN(s.payload.slot) > slotN('catalogo'); }); if (at < 0) at = w.sections.length;
+        w.sections.splice(at, 0, x); if (sel >= at) sel++;
+      });
+      return instIndex(t);
+    }
     function isCatalog(x) { return !!x && x.payload.components.some(function (c) { return c.type === 'catalog'; }); }
     function catIndex() { return w.sections.findIndex(isCatalog); }
     function catComp() { var k = catIndex(); return k > -1 ? w.sections[k].payload.components[0] : null; }
@@ -909,7 +931,7 @@
     }
     // Encaixes vizinhos sem nada fixo entre eles: passar de um para o outro não muda nada na tela, então o
     // mesmo clique continua até haver mudança visível (sem cliques "mortos").
-    function contiguous(a, b) { return (a === 'topo' && b === 'meio') || (a === 'meio' && b === 'catalogo' && catIndex() > -1); }
+    function contiguous(a, b) { return (a === 'topo' && b === 'meio') || (a === 'meio' && b === 'catalogo' && catIndex() > -1) || (a === 'catalogo' && b === 'final' && instIndex('howto') > -1 && instIndex('about') > -1); }
     var BETWEEN = { 'meio|catalogo': ['depois do catálogo completo', 'antes do catálogo completo'], 'catalogo|final': ['depois de “Como comprar e Sobre a loja”', 'antes de “Como comprar e Sobre a loja”'] };
     function moveSection(i, dir) {
       var slotOf = function (k) { return w.sections[k].payload.slot; }, crossed = '';
@@ -933,10 +955,11 @@
       }
       changed(true); drawPanel();
     }
-    function duplicate(i) { if (isCatalog(w.sections[i])) return toast(CATALOG_KEEP, 'warn'); var cp = clone(w.sections[i]); cp.id = 'tmp-' + Math.random().toString(36).slice(2, 9); cp.payload.name = (cp.payload.name + ' (cópia)').slice(0, 80); cp.payload.components.forEach(function (c) { c.id = uid(); }); w.sections.splice(i + 1, 0, cp); changed(true); select(i + 1, -1); toast('Espaço duplicado.'); }
-    function toggleHidden(i) { if (isCatalog(w.sections[i])) return toast(CATALOG_KEEP, 'warn'); w.sections[i].hidden = !w.sections[i].hidden; changed(true); drawPanel(); toast(w.sections[i].hidden ? 'Oculto. Some da loja quando você publicar.' : 'Visível de novo.'); }
+    function duplicate(i) { if (isCatalog(w.sections[i])) return toast(CATALOG_KEEP, 'warn'); if (isInst(w.sections[i])) return toast(INST_KEEP(instTypeOf(w.sections[i])), 'warn'); var cp = clone(w.sections[i]); cp.id = 'tmp-' + Math.random().toString(36).slice(2, 9); cp.payload.name = (cp.payload.name + ' (cópia)').slice(0, 80); cp.payload.components.forEach(function (c) { c.id = uid(); }); w.sections.splice(i + 1, 0, cp); changed(true); select(i + 1, -1); toast('Espaço duplicado.'); }
+    function toggleHidden(i) { if (isCatalog(w.sections[i])) return toast(CATALOG_KEEP, 'warn'); if (isInst(w.sections[i])) return toast(INST_KEEP(instTypeOf(w.sections[i])), 'warn'); w.sections[i].hidden = !w.sections[i].hidden; changed(true); drawPanel(); toast(w.sections[i].hidden ? 'Oculto. Some da loja quando você publicar.' : 'Visível de novo.'); }
     function removeSection(i) {
       if (isCatalog(w.sections[i])) return toast(CATALOG_KEEP, 'warn');
+      if (isInst(w.sections[i])) return toast(INST_KEEP(instTypeOf(w.sections[i])), 'warn');
       var x = w.sections.splice(i, 1)[0]; if (liveById[x.id]) w.removed.push(x.id);
       sel = -1; panelMode = 'page'; changed(true); drawPanel();
       toast('“' + (x.payload.name || 'Espaço') + '” removido.', null, { label: 'Desfazer', run: function () { history(-1); } });
@@ -951,6 +974,8 @@
       if (panelMode === 'carousel') return drawCarousel();
       if (panelMode === 'photos') return drawPhotos();
       if (panelMode === 'catrow' && catRow) return drawCatRow();
+      if (panelMode === 'footer') return drawFooter();
+      if (panelMode === 'inst' || (panelMode === 'section' && isInst(w.sections[sel]))) { if (panelMode === 'section') instOpen = instTypeOf(w.sections[sel]); return drawInst(); }
       if (panelMode === 'catalog' || (panelMode === 'section' && isCatalog(w.sections[sel]))) return drawCatalog();
       if (panelMode === 'product' && w.sections[sel]) return drawProduct();
       if (panelMode === 'section' && w.sections[sel]) return drawSection();
@@ -980,6 +1005,24 @@
       }
       return row;
     }
+    function instRow(t, k) {
+      var virtual = k < 0, x = virtual ? null : w.sections[k];
+      var r = virtual ? null : liveById[x.id], state = virtual ? '' : !r || !r.live ? 'Posição nova' : JSON.stringify(x.payload) !== JSON.stringify(r.live) ? 'Alterado' : '';
+      var go = function (dir) { return function () { moveSection(virtual ? materializeInst(t) : k, dir); }; };
+      var row = h('div', { class: 've-row ve-row-catalog ve-row-inst' + (panelMode === 'inst' && instOpen === t ? ' on' : ''), draggable: 'true', tabindex: '0', 'aria-label': INST[t] + ', componente obrigatório. Alt + setas para mover.' }, [
+        h('span', { class: 'grip', title: 'Arraste para mudar de lugar' }, [svg('grip')]),
+        h('button', { type: 'button', class: 've-row-main', onclick: function () { openInst(t); } }, [h('b', { text: INST[t] }), h('small', { text: 'Componente obrigatório · texto e aparência editáveis' + (state ? ' · ' + state : '') })]),
+        iconBtn('up', 'Subir', go(-1)), iconBtn('down', 'Descer', go(1))]);
+      row.addEventListener('keydown', function (e) { if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); go(e.key === 'ArrowUp' ? -1 : 1)(); } });
+      row.addEventListener('dragstart', function (e) { dragK = virtual ? (t === 'howto' ? -3 : -4) : k; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t); });
+      row.addEventListener('dragend', function () { row.classList.remove('dragging'); });
+      if (!virtual) {
+        row.addEventListener('dragover', function (e) { if (dragK === -1 || dragK === k) return; e.preventDefault(); row.classList.add('drop-before'); });
+        row.addEventListener('dragleave', function () { row.classList.remove('drop-before'); });
+        row.addEventListener('drop', function (e) { e.preventDefault(); e.stopPropagation(); row.classList.remove('drop-before'); dropAt(k, x.payload.slot); });
+      }
+      return row;
+    }
     function drawPage(target) {
       var list = h('div', { class: 've-tree' });
       FIXED.forEach(function (label, i) {
@@ -987,12 +1030,15 @@
         if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'carousel' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'carousel'; tab = 'conteudo'; drawPanel(); refreshPreview(); pv.focus('carousel'); } }, [svg('pencil'), h('span', { text: 'Carrossel do topo' })]));
         if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'photos' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'photos'; drawPanel(); refreshPreview(); pv.focus('catalogo'); } }, [svg('pencil'), h('span', { text: 'Fotos dos produtos' })]));
         else if (i === 2) { if (catIndex() < 0) list.append(catalogRow(-1)); }
+        else if (i === 3) { if (instIndex('howto') < 0) list.append(instRow('howto', -1)); if (instIndex('about') < 0) list.append(instRow('about', -1)); }
+        else if (i === 4) list.append(h('div', { class: 've-fixed' }, [svg('lock'), h('span', { text: 'Dúvidas frequentes' })]), h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'footer' ? ' on' : ''), onclick: function () { openFooter(); } }, [svg('pencil'), h('span', { text: 'Rodapé' })]));
         else if (label) list.append(h('div', { class: 've-fixed' }, [svg('lock'), h('span', { text: label })]));
         var slot = SLOTS[i]; if (!slot) return;
         var rows = w.sections.map(function (x, k) { return [x, k]; }).filter(function (p) { return p[0].payload.slot === slot[0]; });
         var box = h('div', { class: 've-slot', 'data-slot': slot[0] });
         rows.forEach(function (p) {
           if (isCatalog(p[0])) { box.append(catalogRow(p[1])); return; }
+          if (isInst(p[0])) { box.append(instRow(instTypeOf(p[0]), p[1])); return; }
           var x = p[0], k = p[1], r = liveById[x.id], state = !r || !r.live ? 'Novo' : JSON.stringify(x.payload) !== JSON.stringify(r.live) ? 'Alterado' : '';
           var row = h('div', { class: 've-row' + (x.hidden ? ' is-hidden' : ''), draggable: 'true', tabindex: '0', 'aria-label': (x.payload.name || 'Espaço sem nome') + '. Alt + setas para mover.' }, [
             h('span', { class: 'grip', title: 'Arraste para mudar de lugar' }, [svg('grip')]),
@@ -1022,6 +1068,11 @@
     var dragK = -1;
     function dropAt(k, slot) {
       if (dragK === -2) { var m0 = catIndex() < 0; dragK = materializeCatalog(); if (m0 && k >= dragK) k++; }
+      if (dragK === -3 || dragK === -4) {
+        var n0 = w.sections.length, at0 = w.sections.findIndex(function (s) { return slotN(s.payload.slot) > slotN('catalogo'); });
+        dragK = materializeInst(dragK === -3 ? 'howto' : 'about');
+        if (k >= 0 && at0 > -1 && k >= at0) k += w.sections.length - n0;
+      }
       if (dragK < 0) return; var it = w.sections.splice(dragK, 1)[0]; it.payload.slot = slot;
       var at = k < 0 ? (function () { var last = -1; w.sections.forEach(function (s, i) { if (s.payload.slot === slot) last = i; }); return last > -1 ? last + 1 : w.sections.length; })() : (k > dragK ? k - 1 : k);
       w.sections.splice(at, 0, it); dragK = -1; changed(true); drawPanel();
@@ -1150,6 +1201,147 @@
       panel.append(h('div', { class: 've-head' }, [h('button', { type: 'button', class: 'back-link', onclick: function () { sel = -1; panelMode = 'page'; drawPanel(); refreshPreview(); } }, [svg('left'), 'Página']),
         h('h2', { text: CATALOG }), h('p', {}, [h('span', { class: 'pill req-pill', text: 'Componente obrigatório' })]),
         h('p', { class: 'muted', text: 'Todos os produtos publicados, separados por categoria, com busca e filtros. Produtos e categorias novos entram sozinhos. Aqui você escolhe onde ele fica, a ordem e a aparência; ele não pode ser excluído, ocultado nem duplicado.' })]),
+        tabs, body);
+    }
+    /* ----- Rodapé: sempre no fim da página; conteúdo e aparência do dono (rascunho → publicar, desfazer/refazer) -----
+       Privacidade, trocas e garantia, dados legais e a assinatura de quem fez o site ficam sempre. */
+    function openFooter() { sel = -1; panelMode = 'footer'; tab = 'conteudo'; drawPanel(); refreshPreview(); pv.focus('footer'); }
+    function drawFooter() {
+      var I = window.AcantoInstitutional, st = pageSettings(), custom = !!st.footer, cur = clone(st.footer || I.footerDefault());
+      var ch = function () { setPage('footer', clone(cur)); }, chR = function () { setPage('footer', clone(cur)); drawPanel(); };
+      var tabs = h('div', { class: 've-tabs', role: 'tablist' }, [['conteudo', 'Conteúdo'], ['aparencia', 'Aparência']].map(function (q) {
+        return h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === q[0] || (q[0] === 'conteudo' && tab !== 'aparencia')), text: q[1], onclick: function () { tab = q[0]; drawPanel(); } });
+      }));
+      var body = h('div', { class: 've-body' });
+      // Links: os mesmos destinos dos botões do site, mais endereço externo (https://).
+      function linkEditor(it) {
+        var box = h('div', { class: 'stack' }), mode = { v: it.link && it.link.kind === 'url' ? 'url' : 'site' };
+        function draw() {
+          box.replaceChildren(fSegment(mode, 'v', 'Leva para', [['site', 'Página da loja'], ['url', 'Endereço externo']], function () { it.link = mode.v === 'url' ? { kind: 'url', url: 'https://' } : { kind: 'page', page: 'catalogo' }; chR(); }));
+          if (mode.v === 'url') { var u = h('input', { type: 'url', maxlength: '300', value: it.link.url || '', placeholder: 'https://…', 'aria-label': 'Endereço do link' }), note = h('small', { class: 'hint' }); u.addEventListener('input', function () { it.link.url = u.value.trim(); note.textContent = /^https:\/\/\S+\.\S+/.test(it.link.url) ? '' : 'Use um endereço completo que comece com https://'; ch(); }); box.append(u, note); }
+          else box.append(fLink(it, 'link', 'Destino', ch, false));
+        }
+        draw(); return box;
+      }
+      if (tab !== 'aparencia') {
+        body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Identificação' }),
+          fToggle(cur, 'showLogo', 'Mostrar o logotipo Acanto Tech', chR),
+          fText(cur, 'name', 'Nome da empresa (opcional)', { max: 80, placeholder: window.STORE ? window.STORE.name : '', hint: 'Usado no copyright e quando o logotipo está oculto.' }, ch),
+          fText(cur, 'description', 'Descrição institucional (opcional)', { max: 400, multiline: true, rows: 3 }, ch)]));
+        body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Informações da loja' }), h('p', { class: 'hint', text: 'Preencha só o que vale para a loja. Campo vazio não aparece.' }),
+          fText(cur, 'location', 'Cidade', { max: 120, placeholder: 'Ex.: Rio de Janeiro - RJ' }, ch), fText(cur, 'address', 'Endereço comercial público', { max: 200 }, ch),
+          fText(cur, 'hours', 'Horário de atendimento', { max: 120, placeholder: 'Ex.: Seg a Sáb, 9h às 19h' }, ch), fText(cur, 'delivery', 'Entrega', { max: 160, placeholder: 'Ex.: Entrega em todo o Rio' }, ch),
+          fText(cur, 'warranty', 'Garantia', { max: 160 }, ch)]));
+        body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Coluna de compras' }), fToggle(cur, 'showCategories', 'Mostrar as categorias (atualiza sozinha)', chR), cur.showCategories ? fText(cur, 'shopTitle', 'Título da coluna', { max: 40 }, ch) : null]));
+        var socials = h('div', { class: 'items' });
+        cur.socials.forEach(function (sx, n) {
+          var u = h('input', { type: 'url', maxlength: '300', value: sx.url, placeholder: 'https://…', 'aria-label': 'Endereço do perfil' });
+          u.addEventListener('input', function () { sx.url = u.value.trim(); ch(); });
+          socials.append(h('div', { class: 'item foot-social-row' }, [fSelect(sx, 'network', 'Rede', Object.keys(I.SOCIAL).map(function (key) { return [key, I.SOCIAL[key][0]]; }), chR), fld('Endereço', u), iconBtn('close', 'Remover rede ' + (n + 1), function () { cur.socials.splice(n, 1); chR(); }, 'icon-x')]));
+        });
+        if (cur.socials.length < 8) socials.append(h('button', { type: 'button', class: 'btn ghost small', onclick: function () { cur.socials.push({ network: 'instagram', url: 'https://' }); chR(); } }, [svg('plus'), 'Adicionar rede social']));
+        body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Atendimento e redes' }), fText(cur, 'contactTitle', 'Título da coluna', { max: 40 }, ch),
+          fToggle(cur, 'whatsapp', 'Link para o WhatsApp da loja', chR), fText(cur, 'email', 'E-mail comercial (opcional)', { max: 120, placeholder: 'contato@…' }, ch), socials,
+          h('p', { class: 'hint', text: 'A política de privacidade e “Trocas e garantia” ficam sempre nesta coluna.' })]));
+        var colBox = h('div', { class: 'items' });
+        cur.columns.forEach(function (col, n) {
+          var card = h('fieldset', { class: 'item' }, [h('legend', { text: 'Coluna ' + (n + 1) }), fText(col, 'title', 'Título', { max: 40 }, ch)]);
+          col.links.forEach(function (lk, j) {
+            card.append(h('div', { class: 'foot-link' }, [fText(lk, 'label', 'Texto do link ' + (j + 1), { max: 60 }, ch), linkEditor(lk),
+              h('div', { class: 'item-ctl' }, [j ? iconBtn('up', 'Subir link', function () { col.links.splice(j - 1, 0, col.links.splice(j, 1)[0]); chR(); }) : null, iconBtn('close', 'Remover link ' + (j + 1), function () { col.links.splice(j, 1); chR(); }, 'icon-x')])]));
+          });
+          if (col.links.length < 12) card.append(h('button', { type: 'button', class: 'btn ghost small', onclick: function () { col.links.push({ id: uid(), label: 'Novo link', link: { kind: 'page', page: 'catalogo' } }); chR(); } }, [svg('plus'), 'Adicionar link']));
+          card.append(h('div', { class: 'item-ctl' }, [n ? iconBtn('up', 'Subir coluna', function () { cur.columns.splice(n - 1, 0, cur.columns.splice(n, 1)[0]); chR(); }) : null, iconBtn('close', 'Remover coluna ' + (n + 1), function () { cur.columns.splice(n, 1); chR(); }, 'icon-x')]));
+          colBox.append(card);
+        });
+        if (cur.columns.length < 4) colBox.append(h('button', { type: 'button', class: 'btn ghost small', onclick: function () { cur.columns.push({ id: uid(), title: 'Institucional', links: [] }); chR(); } }, [svg('plus'), 'Adicionar coluna']));
+        body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Outras colunas' }), colBox]));
+        body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Informações legais' }),
+          fText(cur, 'legal', 'Texto legal', { max: 600, multiline: true, rows: 4 }, ch),
+          fText(cur, 'copyright', 'Copyright (opcional)', { max: 160, placeholder: '© ' + new Date().getFullYear() + ' ' + (cur.name || (window.STORE || {}).name || '') }, ch),
+          h('p', { class: 'hint', text: 'Razão social e CNPJ, os links legais e a assinatura “Design & Development by thiaguinbe” ficam sempre.' })]));
+        if (custom) body.append(h('button', { type: 'button', class: 'btn ghost small', onclick: function () { setPage('footer', null); drawPanel(); toast('Rodapé voltou ao padrão. Publique para valer na loja.', null, { label: 'Desfazer', run: function () { history(-1); } }); } }, [svg('undo'), 'Voltar ao rodapé padrão']));
+      } else {
+        var bgBox = h('div', { class: 'bg-swatches', role: 'radiogroup', 'aria-label': 'Fundo' });
+        [['none', 'Padrão'], ['panel', 'Grafite'], ['deep', 'Escuro com brilho'], ['stage', 'Claro'], ['brand', 'Amarelo da marca']].forEach(function (o) {
+          var rid = 'fbg-' + o[0], r = h('input', { type: 'radio', name: 'fbg', id: rid, checked: cur.background === o[0], class: 'sr-only' });
+          r.addEventListener('change', function () { cur.background = o[0]; chR(); });
+          bgBox.append(r, h('label', { for: rid, class: 'bgs bgs-' + o[0] }, [h('i'), h('span', { text: o[1] })]));
+        });
+        body.append(h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fundo' }), bgBox]),
+          fSegment(cur, 'columnsLayout', 'Distribuição das colunas', [['auto', 'Automática'], ['2', '2'], ['3', '3'], ['4', '4']], chR),
+          fSegment(cur, 'align', 'Alinhamento', [['start', 'Esquerda'], ['center', 'Centro']], chR),
+          fToggle(cur, 'divider', 'Linha divisória acima do rodapé', chR));
+      }
+      panel.append(h('div', { class: 've-head' }, [h('button', { type: 'button', class: 'back-link', onclick: function () { panelMode = 'page'; drawPanel(); refreshPreview(); } }, [svg('left'), 'Página']),
+        h('h2', { text: 'Rodapé' }), h('p', {}, [h('span', { class: 'pill req-pill', text: 'Sempre no fim da página' }), custom ? null : h('span', { class: 'pill', text: 'Padrão' })]),
+        h('p', { class: 'muted', text: 'Textos, colunas, links, redes e aparência. Vale para a loja toda quando você publicar.' })]), tabs, body);
+    }
+    /* ----- "Como comprar" e "Sobre a loja": conteúdo e aparência no mesmo painel dos outros espaços -----
+       Os campos editam uma cópia; cada mudança grava no rascunho (e na primeira, cria os espaços no lugar de sempre). */
+    var instOpen = 'howto';
+    function openInst(t) { instOpen = t; panelMode = 'inst'; sel = instIndex(t); tab = 'conteudo'; drawPanel(); refreshPreview(); pv.focus(t === 'howto' ? 'como-comprar' : 'sobre'); }
+    function drawInst() {
+      var t = instOpen, k = instIndex(t), x = k > -1 ? w.sections[k] : null, I = window.AcantoInstitutional;
+      var cur = clone(x ? x.payload.components[0] : newComponent(t)), isHow = t === 'howto';
+      function sync(redraw) {
+        var i = materializeInst(t), cc = w.sections[i].payload.components[0];
+        Object.keys(cur).forEach(function (key) { if (key !== 'id' && key !== 'type') cc[key] = clone(cur[key]); });
+        sel = i; changed(!!redraw); if (redraw) drawPanel();
+      }
+      var ch = function () { sync(false); }, chR = function () { sync(true); };
+      function look(fn) { var i = materializeInst(t); fn(w.sections[i].payload); sel = i; changed(true); drawPanel(); }
+      var tabs = h('div', { class: 've-tabs', role: 'tablist' }, [['conteudo', 'Conteúdo'], ['aparencia', 'Aparência']].map(function (q) {
+        return h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === q[0] || (q[0] === 'conteudo' && tab !== 'aparencia')), text: q[1], onclick: function () { tab = q[0]; drawPanel(); } });
+      }));
+      var body = h('div', { class: 've-body' });
+      var list = isHow ? cur.steps : cur.items, max = isHow ? 8 : 12, min = isHow ? 1 : 0, word = isHow ? 'Etapa' : 'Diferencial';
+      if (tab !== 'aparencia') {
+        var pos = function (dir) { return function () { moveSection(instIndex(t) > -1 ? instIndex(t) : materializeInst(t), dir); }; };
+        body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Posição na página' }),
+          h('div', { class: 'cat-pos' }, [h('button', { type: 'button', class: 'btn ghost small', onclick: pos(-1) }, [svg('up'), 'Subir']), h('button', { type: 'button', class: 'btn ghost small', onclick: pos(1) }, [svg('down'), 'Descer'])]),
+          h('p', { class: 'hint', text: 'Também dá para arrastar na estrutura da página. O link “' + (isHow ? 'Como comprar' : 'Sobre') + '” continua levando até aqui, onde quer que fique.' })]));
+        body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Textos' }),
+          fText(cur, 'title', 'Título', { max: 80, placeholder: isHow ? 'Como comprar' : 'Sobre a loja' }, ch),
+          fText(cur, 'subtitle', 'Subtítulo (opcional)', { max: 160, hint: 'Aparece logo depois do título, em cinza.' }, ch),
+          fText(cur, 'description', 'Descrição (opcional)', { max: isHow ? 400 : 600, multiline: true, rows: 3 }, ch)]));
+        var items = h('div', { class: 'items' });
+        list.forEach(function (it, n) {
+          var card = h('fieldset', { class: 'item' }, [h('legend', { text: word + ' ' + (n + 1) }),
+            fText(it, 'title', 'Título', { max: 60 }, ch), fText(it, 'text', 'Texto', { max: 280, multiline: true, rows: 2 }, ch),
+            cur.marker === 'icon' ? fSelect(it, 'icon', 'Ícone', Object.keys(I.ICON_LABELS).map(function (key) { return [key, I.ICON_LABELS[key]]; }), chR) : null,
+            h('div', { class: 'item-ctl' }, [n ? iconBtn('up', 'Subir ' + word.toLowerCase() + ' ' + (n + 1), function () { list.splice(n - 1, 0, list.splice(n, 1)[0]); chR(); }) : null,
+              n < list.length - 1 ? iconBtn('down', 'Descer ' + word.toLowerCase() + ' ' + (n + 1), function () { list.splice(n + 1, 0, list.splice(n, 1)[0]); chR(); }) : null,
+              list.length > min ? iconBtn('close', 'Remover ' + word.toLowerCase() + ' ' + (n + 1), function () { list.splice(n, 1); chR(); }, 'icon-x') : null])]);
+          items.append(card);
+        });
+        if (list.length < max) items.append(h('button', { type: 'button', class: 'btn ghost small', onclick: function () { list.push({ id: uid(), title: isHow ? 'Nova etapa' : 'Novo diferencial', text: '', icon: 'check' }); chR(); } }, [svg('plus'), isHow ? 'Adicionar etapa' : 'Adicionar diferencial']));
+        body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: isHow ? 'Etapas da compra' : 'Diferenciais' }),
+          isHow ? null : h('p', { class: 'hint', text: 'Mantenha só o que a loja realmente cumpre.' }),
+          fSegment(cur, 'marker', isHow ? 'Numeração e ícones' : 'Ícones', isHow ? [['number', 'Números'], ['icon', 'Ícones'], ['none', 'Sem marcador']] : [['icon', 'Com ícone'], ['none', 'Sem ícone']], chR), items]));
+        if (!isHow) body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Foto e contato' }),
+          fMedia(cur, 'image', 'Foto (opcional)', 'image', chR, 'Da biblioteca de mídias. Aparece entre o texto e os diferenciais.'),
+          cur.image ? fText(cur, 'imageAlt', 'Descrição da foto (acessibilidade)', { max: 160 }, ch) : null,
+          fToggle(cur, 'showContact', 'Mostrar endereço e horário da loja, se houver', chR)]));
+        body.append(h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Botão' }), fButton(cur, 'button', 'Mostrar um botão', chR, true)]));
+      } else {
+        var sp = x ? x.payload : { background: 'none', spacing: 'normal', width: 'contained' };
+        var bgBox = h('div', { class: 'bg-swatches', role: 'radiogroup', 'aria-label': 'Fundo' });
+        [['none', 'Sem fundo'], ['panel', 'Grafite'], ['deep', 'Escuro com brilho'], ['stage', 'Claro'], ['brand', 'Amarelo da marca']].forEach(function (o) {
+          var rid = 'ibg-' + o[0], r = h('input', { type: 'radio', name: 'ibg', id: rid, checked: sp.background === o[0], class: 'sr-only' });
+          r.addEventListener('change', function () { look(function (p) { p.background = o[0]; }); });
+          bgBox.append(r, h('label', { for: rid, class: 'bgs bgs-' + o[0] }, [h('i'), h('span', { text: o[1] })]));
+        });
+        var spc = { spacing: sp.spacing, width: sp.width };
+        body.append(h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fundo' }), bgBox]),
+          fSegment(cur, 'columns', 'Distribuição', [['auto', 'Automática'], ['2', '2 colunas'], ['3', '3 colunas'], ['4', '4 colunas']], chR),
+          fSegment(cur, 'align', 'Alinhamento', [['start', 'Esquerda'], ['center', 'Centro']], chR),
+          fSegment(spc, 'spacing', 'Espaçamento', [['compact', 'Compacto'], ['normal', 'Normal'], ['airy', 'Amplo']], function () { look(function (p) { p.spacing = spc.spacing; }); }),
+          fSegment(spc, 'width', 'Largura', [['contained', 'Padrão'], ['wide', 'Larga']], function () { look(function (p) { p.width = spc.width; }); }));
+      }
+      panel.append(h('div', { class: 've-head' }, [h('button', { type: 'button', class: 'back-link', onclick: function () { sel = -1; panelMode = 'page'; drawPanel(); refreshPreview(); } }, [svg('left'), 'Página']),
+        h('h2', { text: INST[t] }), h('p', {}, [h('span', { class: 'pill req-pill', text: 'Componente obrigatório' }), x ? null : h('span', { class: 'pill', text: 'Texto padrão' })]),
+        h('p', { class: 'muted', text: isHow ? 'Explica para o cliente como a compra funciona. Você muda textos, etapas, ícones, lugar e aparência; ele não pode ser excluído, ocultado nem duplicado.' : 'Apresenta a loja e o que ela garante. Você muda textos, diferenciais, foto, lugar e aparência; ele não pode ser excluído, ocultado nem duplicado.' })]),
         tabs, body);
     }
     /* ----- Prateleira automática de uma categoria: só a aparência (os produtos continuam automáticos) -----

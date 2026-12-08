@@ -4,7 +4,7 @@
 import { z } from 'zod';
 import { db } from './db';
 import { decode, publicProduct, CATEGORY_TYPES } from './catalog';
-import { inWindow, navItemSchema, heroSchema, HERO_DEFAULT, photoStageSchema, PHOTO_STAGE_DEFAULT, type Section } from './site-schema';
+import { inWindow, navItemSchema, heroSchema, HERO_DEFAULT, photoStageSchema, PHOTO_STAGE_DEFAULT, footerSchema, type Section } from './site-schema';
 import type { ActivePromo, PromoItem } from './pricing';
 import { finalPrice } from './pricing';
 
@@ -33,7 +33,9 @@ export const settingsSchema = z.object({
   terms: z.array(z.object({ id: slug, label: req(60), text: text(240).default('') }).strict()).max(16).default(DEFAULT_TERMS),
   quickNav: z.object({ enabled: z.boolean().default(true), items: z.array(navItemSchema).max(16).default([]) }).strict().default({ enabled: true, items: [] }),
   hero: heroSchema.default(HERO_DEFAULT),
-  photoStage: photoStageSchema.default(PHOTO_STAGE_DEFAULT)
+  photoStage: photoStageSchema.default(PHOTO_STAGE_DEFAULT),
+  // Rodapé personalizado pelo dono; null = o rodapé de sempre (montado com os dados da loja).
+  footer: footerSchema.nullable().default(null)
 }).strict().superRefine((s, ctx) => {
   if (new Set(s.payments.map(p => p.id)).size !== s.payments.length) ctx.addIssue({ code: 'custom', message: 'Forma de pagamento repetida' });
   if (new Set(s.terms.map(t => t.id)).size !== s.terms.length) ctx.addIssue({ code: 'custom', message: 'Condição comercial repetida' });
@@ -72,7 +74,7 @@ export function liveHeroSlides(hero: Settings['hero'], refs: PublicRefs | null, 
 export function publicSettings(s: Settings, show: boolean, refs: PublicRefs | null = null, now = Date.now()) {
   const hero = heroSchema.safeParse(s.hero).success ? s.hero : HERO_DEFAULT as Settings['hero'];
   return { headline: s.headline, description: s.description, intro: s.intro, motion: s.motion, photoStage: s.photoStage, priceLabel: s.priceLabel, payments: s.payments, installments: show ? s.installments : { count: 0, factor: 1 }, terms: s.terms, quickNav: { enabled: s.quickNav.enabled, items: s.quickNav.items.filter(i => inWindow(i)) },
-    hero: { ...hero, slides: liveHeroSlides(hero, refs, now) } };
+    hero: { ...hero, slides: liveHeroSlides(hero, refs, now) }, footer: s.footer && footerSchema.safeParse(s.footer).success ? s.footer : null };
 }
 
 /* ---------------------------------------------------------------- prateleiras automáticas */
@@ -177,7 +179,7 @@ export type PurchaseResult =
   | { ok: false; status: number; error: string; code: 'missing' | 'unavailable' | 'invalid' | 'changed'; total?: number | null; previous?: number | null; offer?: string | null; offerName?: string | null; alternatives?: { id: string; name: string }[] };
 
 /** Revalida tudo no servidor e monta a mensagem. Nunca confia em preço vindo do navegador: "seen" só serve para avisar mudança. */
-export function buildPurchase(input: PurchaseInput, ctx: { product: any | null; others: any[]; settings: Settings; show: boolean; offers: Offer[]; legacy?: number; catName: string; userName?: string; origin: string; storeName?: string }): PurchaseResult {
+export function buildPurchase(input: PurchaseInput, ctx: { product: any | null; others: any[]; settings: Settings; show: boolean; offers: Offer[]; legacy?: number; catName: string; origin: string; storeName?: string }): PurchaseResult {
   const raw = ctx.product;
   if (!raw || !raw.published) return { ok: false, status: 404, code: 'missing', error: 'Este produto saiu do catálogo.' };
   const v = decode(raw);
@@ -223,7 +225,6 @@ export function buildPurchase(input: PurchaseInput, ctx: { product: any | null; 
     else add(input.qty > 1 ? 'Valor unitário anunciado' : 'Valor anunciado', brl(r.total));
     if (input.qty > 1) add('Total anunciado', brl(r.total * input.qty));
   }
-  if (ctx.userName) add('Meu nome', ctx.userName);
   add('Link do produto', `${ctx.origin}/produtos/${v.id}`);
   lines.push('', 'Gostaria de confirmar a disponibilidade e prosseguir com a compra.');
   return { ok: true, lines, total, offer: offer ? offer.id : null };

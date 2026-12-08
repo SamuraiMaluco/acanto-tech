@@ -39,7 +39,7 @@ function model(name, store) {
     async count({ where } = {}) { return rows.filter(x => match(x, where)).length; },
     async aggregate({ _max }) { const out = {}; for (const k of Object.keys(_max)) { const vals = rows.map(r => r[k]).filter(v => v !== null && v !== undefined); out[k] = vals.length ? Math.max(...vals) : null; } return { _max: out }; },
     async create({ data }) { const now = tick(); const r = { ...(DEFAULTS[name] ? DEFAULTS[name]() : {}), createdAt: now, updatedAt: now, ...data }; if (!r.id) r.id = 'v' + (++seq).toString(36).padStart(6, '0'); rows.push(r); return { ...r }; },
-    async update({ where, data }) { const r = rows.find(x => match(x, where)); if (!r) throw Object.assign(new Error('Record not found'), { code: 'P2025' }); Object.assign(r, data, { updatedAt: tick() }); return { ...r }; },
+    async update({ where, data }) { const r = rows.find(x => match(x, where)); if (!r) throw Object.assign(new Error('Record not found'), { code: 'P2025' }); Object.assign(r, applyOps(r, data), { updatedAt: tick() }); return { ...r }; },
     async updateMany({ where, data }) { let n = 0; for (const r of rows) if (match(r, where)) { Object.assign(r, data, { updatedAt: tick() }); n++; } return { count: n }; },
     async upsert({ where, create, update }) { const r = rows.find(x => match(x, where)); return r ? api.update({ where, data: update }) : api.create({ data: create }); },
     async delete({ where }) { const i = rows.findIndex(x => match(x, where)); if (i < 0) throw new Error('Record not found'); return rows.splice(i, 1)[0]; },
@@ -47,6 +47,8 @@ function model(name, store) {
   };
   return api;
 }
+// { campo: { increment: n } } como no Prisma (limites de taxa).
+function applyOps(row, data) { const out = {}; for (const [k, v] of Object.entries(data || {})) out[k] = v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date) && 'increment' in v ? (row[k] || 0) + v.increment : v; return out; }
 const shared = globalThis.__acantoFakeStore || (globalThis.__acantoFakeStore = {});
 export class PrismaClient {
   constructor() {

@@ -172,7 +172,7 @@
   /* ---------- acesso ---------- */
   function gateScreen(title, text, actions) {
     app.className = 'adm-gate';
-    app.replaceChildren(h('div', { class: 'gate-card' }, [h('a', { class: 'logo', href: '/' }, ['acanto', h('b', { text: 'tech' })]), h('h1', { text: title }), h('p', { class: 'muted', text: text })].concat(actions)));
+    app.replaceChildren(h('div', { class: 'gate-card' }, [h('a', { class: 'logo', href: '/' }, ['Acanto', h('b', { text: 'Tech' })]), h('h1', { text: title }), h('p', { class: 'muted', text: text })].concat(actions)));
   }
   async function start() {
     try { data.me = await api('/api/me'); } catch (e) { gateScreen('Sem conexão', e.message, [h('button', { class: 'btn', text: 'Tentar novamente', onclick: start })]); return; }
@@ -206,7 +206,7 @@
   }
 
   /* ---------- estrutura ---------- */
-  var NAV = [['painel', 'Início'], ['produtos', 'Produtos'], ['precos', 'Preços e estoque'], ['promocoes', 'Promoções'], ['site', 'Meu site'], ['midia', 'Fotos e vídeos'], ['historico', 'Histórico']];
+  var NAV = [['painel', 'Início'], ['produtos', 'Produtos'], ['precos', 'Preços e estoque'], ['promocoes', 'Promoções'], ['site', 'Meu site'], ['midia', 'Fotos e vídeos'], ['privacidade', 'Privacidade'], ['historico', 'Histórico']];
   var main;
   function shell() {
     app.className = 'adm';
@@ -214,7 +214,7 @@
     var nav = h('nav', { class: 'adm-nav', 'aria-label': 'Seções do painel' }, navItems.map(function (n) { return h('a', { href: '#/' + n[0], 'data-sec': n[0], text: n[1] }); }));
     main = h('main', { class: 'adm-main', id: 'adm-main', tabindex: '-1' });
     app.replaceChildren(
-      h('aside', { class: 'adm-side' }, [h('a', { class: 'logo', href: '#/painel' }, ['acanto', h('b', { text: 'tech' })]), nav,
+      h('aside', { class: 'adm-side' }, [h('a', { class: 'logo', href: '#/painel' }, ['Acanto', h('b', { text: 'Tech' })]), nav,
         h('a', { class: 'btn ghost view-store', href: '/', target: '_blank', rel: 'noopener', text: 'Ver minha loja' }),
         h('div', { class: 'adm-foot' }, [h('span', { class: 'muted small', text: data.me.user.email }), h('button', { type: 'button', class: 'link-btn', text: 'Sair', onclick: async function () { await api('/api/auth/sign-out', {}); location.reload(); } })])]),
       main);
@@ -232,9 +232,9 @@
     main.replaceChildren();
     var S = window.AcantoAdminSite || {}, P = window.AcantoAdminPages || {};
     var ext = { painel: P.dashboard, produtos: P.products, precos: P.prices, midia: P.media, site: S.sections, promocoes: S.promotions };
-    if (sec === 'categorias' || sec === 'conteudo' || sec === 'historico') ext[sec] = null;
+    if (sec === 'categorias' || sec === 'conteudo' || sec === 'historico' || sec === 'privacidade') ext[sec] = null;
     if (ext[sec]) { ext[sec](main, id); main.focus({ preventScroll: true }); window.scrollTo(0, 0); return; }
-    ({ categorias: viewCategories, conteudo: id ? function () { viewBlock(id); } : viewBlocks, historico: viewHistory }[sec] || function () { P.dashboard(main); })();
+    ({ categorias: viewCategories, conteudo: id ? function () { viewBlock(id); } : viewBlocks, historico: viewHistory, privacidade: viewPrivacy }[sec] || function () { P.dashboard(main); })();
     main.focus({ preventScroll: true }); window.scrollTo(0, 0);
   }
   function head(title, sub, actions) { return h('header', { class: 'adm-head' }, [h('div', {}, [h('h1', { text: title }), sub ? h('p', { class: 'muted', text: sub }) : null]), h('div', { class: 'adm-actions' }, actions || [])]); }
@@ -275,7 +275,8 @@
         run(save, 'Salvando…', async function () { await api('/api/admin/categories', body); await loadAll(); toast(isNew ? 'Categoria criada.' : 'Categoria salva.'); route(); });
       });
       var count = data.products.filter(function (p) { return p.cat === c.id; }).length;
-      return h('div', { class: 'cat-line' }, [n, s, par, t, h('span', { class: 'muted small', text: isNew ? '' : count + (count === 1 ? ' produto' : ' produtos') }), save]);
+      var del = isNew ? null : h('button', { type: 'button', class: 'icon-x cat-del', 'aria-label': 'Excluir a categoria ' + c.name, title: 'Excluir categoria', onclick: function () { deleteCategory(c, del); } }, [svg('trash')]);
+      return h('div', { class: 'cat-line' }, [n, s, par, t, h('span', { class: 'muted small', text: isNew ? '' : count + (count === 1 ? ' produto' : ' produtos') }), h('span', { class: 'cat-acts' }, [save, del])]);
     }
     var ordered = [];
     roots().forEach(function (r) { ordered.push(r); data.categories.filter(function (x) { return x.parentId === r.id; }).forEach(function (x) { ordered.push(x); }); });
@@ -284,6 +285,98 @@
     main.append(head('Categorias', 'Crie as categorias que a loja vende, de qualquer marca: smartphones, notebooks, consoles, monitores, acessórios… Subcategorias ficam "dentro de" uma principal. Categorias sem produto publicado ficam ocultas na loja.'),
       h('div', { class: 'cat-line cat-head', 'aria-hidden': 'true' }, [h('span', { text: 'Nome' }), h('span', { text: 'Nome curto' }), h('span', { text: 'Onde fica' }), h('span', { text: 'Ilustração sem foto' }), h('span'), h('span')]), list,
       h('section', { class: 'adm-card' }, [h('h2', { text: 'Nova categoria' }), line({ name: '', short: '', type: 'other', parentId: null }, true)]));
+  }
+
+  /* Exclusão de categoria: mostra o impacto real (produtos em todos os estados, subcategorias, links e prateleiras)
+     e só exclui com destino para os produtos e para as referências. Nenhum produto é apagado. */
+  function deleteCategory(c, btn) {
+    run(btn, '…', async function () {
+      var r = await api('/api/admin/categories/impact', { id: c.id });
+      var pr = r.products, blocking = r.dependencies.filter(function (d) { return d.blocking; }), auto = r.dependencies.filter(function (d) { return !d.blocking; });
+      var d = h('dialog', { class: 'acanto-dialog confirm cat-delete', 'aria-labelledby': 'cd-t' });
+      var body = h('div', { class: 'cd-body' }), needsTarget = pr.total > 0 || blocking.length > 0;
+      var sel = h('select', { id: 'cd-to', required: true }, [h('option', { value: '', text: 'Escolha a categoria…' })].concat(r.targets.map(function (x) { return h('option', { value: x.id, text: x.name }); })));
+      var go = h('button', { type: 'button', class: 'btn danger', text: 'Excluir categoria', disabled: needsTarget || r.children.length > 0 });
+      var states = [[pr.published, 'publicado', 'publicados'], [pr.hidden, 'oculto', 'ocultos'], [pr.draft, 'rascunho', 'rascunhos'], [pr.archived, 'arquivado', 'arquivados']].filter(function (x) { return x[0]; }).map(function (x) { return x[0] + ' ' + (x[0] === 1 ? x[1] : x[2]); });
+      if (r.children.length) body.append(h('p', { class: 'note warn' }, ['Esta categoria tem subcategorias: ', h('b', { text: r.children.map(function (x) { return x.name; }).join(', ') }), '. Mude o “Onde fica” delas (ou exclua) antes.']));
+      if (pr.total) body.append(h('p', {}, [h('b', { text: pr.total + (pr.total === 1 ? ' produto está' : ' produtos estão') + ' nesta categoria' }), ' (' + states.join(', ') + '). Nenhum é excluído: eles vão, com fotos, variantes, fichas e preços, para a categoria que você escolher.']));
+      else body.append(h('p', { text: 'Nenhum produto nesta categoria.' }));
+      if (blocking.length) body.append(h('p', { text: 'Também aponta para ela (passa a apontar para a categoria escolhida):' }), h('ul', { class: 'cd-deps' }, blocking.map(function (x) { return h('li', {}, [h('b', { text: x.where }), ' · ' + x.what]); })));
+      if (auto.length) body.append(h('p', { class: 'hint', text: 'A posição e a aparência dela no catálogo completo saem sozinhas.' }));
+      if (needsTarget && !r.children.length) body.append(h('div', { class: 'field' }, [h('label', { for: 'cd-to', text: pr.total ? 'Mover produtos e links para' : 'Substituir nos links e prateleiras por' }), sel]));
+      body.append(h('p', { class: 'hint', text: needsTarget ? 'O endereço antigo da categoria passa a levar para a escolhida (redirecionamento permanente, bom para o Google).' : 'O endereço antigo da categoria passa a responder que ela não existe mais (código 410), sem levar o visitante para outro lugar sem aviso.' }));
+      sel.addEventListener('change', function () { go.disabled = !sel.value; });
+      go.addEventListener('click', function () {
+        run(go, 'Excluindo…', async function () {
+          var res = await api('/api/admin/categories/delete', { id: c.id, confirm: true, moveTo: sel.value || null });
+          d.close(); await loadAll();
+          toast('Categoria excluída.' + (res.moved ? ' ' + res.moved + (res.moved === 1 ? ' produto foi' : ' produtos foram') + ' para “' + sel.options[sel.selectedIndex].text + '”.' : ''));
+          route();
+        }).catch(function () {});
+      });
+      d.append(h('h2', { id: 'cd-t', text: 'Excluir “' + c.name + '”?' }), body, h('div', { class: 'cf-actions' }, [h('button', { type: 'button', class: 'btn ghost', text: 'Cancelar', onclick: function () { d.close(); } }), go]));
+      d.addEventListener('close', function () { d.remove(); });
+      document.body.append(d); d.showModal(); (needsTarget && !r.children.length ? sel : go).focus();
+    }).catch(function () {});
+  }
+
+  /* ---------- política de privacidade ----------
+     Texto em marcação simples (## título, "- " item, parágrafos). A prévia é montada com elementos e textContent:
+     nada do texto vira HTML. Rascunho → publicar, com histórico; a página nunca fica sem política. */
+  function legalPreview(box, body) {
+    box.replaceChildren(); var list = null;
+    function inline(parent, text) {
+      text.split(/(https:\/\/[^\s<>"']+[^\s<>"'.,;:!?)]|\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b)/i).forEach(function (part, i) {
+        if (!part) return;
+        if (i % 2) { var a = h('a', { href: /^https:/.test(part) ? part : 'mailto:' + part, target: '_blank', rel: 'noopener', text: part }); parent.append(a); }
+        else parent.append(document.createTextNode(part));
+      });
+    }
+    body.replace(/\r/g, '').split('\n').forEach(function (raw) {
+      var line = raw.trim();
+      if (!line) { list = null; return; }
+      if (line.indexOf('## ') === 0) { list = null; var t = h('h2'); inline(t, line.slice(3)); box.append(t); return; }
+      if (line.indexOf('- ') === 0) { if (!list) { list = h('ul'); box.append(list); } var li = h('li'); inline(li, line.slice(2)); list.append(li); return; }
+      list = null; var p = h('p'); inline(p, line); box.append(p);
+    });
+  }
+  function viewPrivacy() {
+    var box = h('div', { class: 'legal-edit' });
+    main.append(head('Política de privacidade', 'O texto da página /privacidade, sempre linkada no rodapé da loja. Salve como rascunho, confira a prévia e publique. Mudanças nesta página merecem revisão jurídica.',
+      [h('a', { class: 'btn ghost', href: '/privacidade', target: '_blank', rel: 'noopener', text: 'Ver página publicada' })]), box);
+    function draw(d) {
+      var src = d.draft || d.live, title = h('input', { id: 'lg-title', maxlength: '120', value: src.title });
+      var body = h('textarea', { id: 'lg-body', rows: '26', maxlength: '30000', spellcheck: 'true' }); body.value = src.body;
+      var prev = h('div', { class: 'doc legal-preview', 'aria-live': 'polite' }), ptitle = h('h1', { text: src.title });
+      var count = h('small', { class: 'hint' });
+      function sync() { ptitle.textContent = title.value; legalPreview(prev, body.value); count.textContent = body.value.length + ' de 30.000 caracteres'; }
+      [title, body].forEach(function (x) { x.addEventListener('input', function () { dirty = true; sync(); }); });
+      var status = d.draft ? pill('Rascunho não publicado', 'scheduled') : d.live.isDefault ? pill('Texto inicial do site', 'draft') : pill('Publicada', 'live');
+      var saveB = h('button', { type: 'button', class: 'btn ghost', text: 'Salvar rascunho' }), pubB = h('button', { type: 'button', class: 'btn', text: 'Publicar' });
+      saveB.addEventListener('click', function () { run(saveB, 'Salvando…', async function () { await api('/api/admin/legal/privacy/save', { title: title.value, body: body.value }); dirty = false; toast('Rascunho salvo. A página publicada não mudou.'); reload(); }).catch(function () {}); });
+      pubB.addEventListener('click', function () {
+        confirmDialog('Publicar a política de privacidade?', 'O novo texto passa a valer na página /privacidade agora, com a data de hoje. Confira se tudo corresponde ao que a loja realmente faz.', 'Publicar').then(function (go) {
+          if (!go) return;
+          run(pubB, 'Publicando…', async function () { await api('/api/admin/legal/privacy/publish', { title: title.value, body: body.value }); dirty = false; toast('Política publicada.'); reload(); }).catch(function () {});
+        });
+      });
+      var tools = [h('button', { type: 'button', class: 'link-btn', text: 'Carregar o texto inicial do site', onclick: function () { title.value = d.defaults.title; body.value = d.defaults.body; dirty = true; sync(); toast('Texto inicial carregado no editor. Nada foi salvo ainda.'); } })];
+      if (d.draft) tools.push(h('button', { type: 'button', class: 'link-btn danger-link', text: 'Descartar rascunho', onclick: function () { run(this, '…', async function () { await api('/api/admin/legal/privacy/discard', {}); dirty = false; reload(); }).catch(function () {}); } }));
+      var hist = h('ol', { class: 'legal-hist' }, d.versions.length ? d.versions.map(function (v) {
+        return h('li', {}, [h('span', { text: when(v.createdAt) + ' · ' + ({ publish: 'Publicada', draft: 'Rascunho salvo', restore: 'Restaurada como rascunho' }[v.action] || v.action) }),
+          h('button', { type: 'button', class: 'link-btn', text: 'Restaurar como rascunho', onclick: function () { var b = this; run(b, '…', async function () { await api('/api/admin/legal/privacy/restore', { versionId: v.id }); toast('Versão restaurada como rascunho. Publique para valer.'); reload(); }).catch(function () {}); } })]);
+      }) : [h('li', { class: 'muted', text: 'Nenhuma versão salva ainda.' })]);
+      box.replaceChildren(
+        h('div', { class: 'legal-meta' }, [status, h('span', { class: 'muted small', text: d.live.isDefault ? 'Em uso na loja: o texto inicial, de ' + when(d.live.publishedAt).slice(0, 10) + '.' : 'Publicada em ' + when(d.live.publishedAt) + '.' })]),
+        h('div', { class: 'legal-grid' }, [
+          h('section', { class: 'adm-card' }, [field('Título', title), field('Texto', body, '“## ” no início da linha cria um título. “- ” cria um item de lista. Linha em branco separa parágrafos. Endereços https:// e e-mails viram links. Não aceita HTML.'), count,
+            h('div', { class: 'cf-actions' }, [saveB, pubB]), h('div', { class: 've-tools' }, tools)]),
+          h('section', { class: 'adm-card legal-prev-card', 'aria-label': 'Prévia' }, [h('p', { class: 'muted small', text: 'Prévia' }), ptitle, prev])]),
+        h('section', { class: 'adm-card' }, [h('h2', { text: 'Histórico' }), hist]));
+      sync();
+    }
+    function reload() { api('/api/admin/legal/privacy').then(draw).catch(function (e) { box.replaceChildren(h('p', { class: 'note warn', text: e.message })); }); }
+    reload();
   }
 
   /* ---------- página inicial (blocos) ---------- */

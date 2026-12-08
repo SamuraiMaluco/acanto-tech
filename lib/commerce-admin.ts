@@ -8,6 +8,8 @@ import { addVersion } from './site';
 import { finalPrice } from './pricing';
 import { productTitle, productDescription, siteOrigin, indexing, storeInfo } from './seo';
 import { lifecycleRoute } from './product-lifecycle';
+import { categoryRoute } from './category-lifecycle';
+import { legalRoute } from './legal';
 
 type Ok = (data: unknown, status?: number) => Response;
 type Fail = (status: number, message: string) => Response;
@@ -42,6 +44,9 @@ async function patchShelf(sectionId: string, componentId: string, fn: (c: any) =
 export async function commerceAdmin(p: string, method: string, req: Request, ok: Ok, fail: Fail, audit: (a: string, r: string) => Promise<void>, actor = 'admin') {
   // Ocultar, mostrar, arquivar, restaurar, dependências e exclusão definitiva (lib/product-lifecycle.ts).
   const life = await lifecycleRoute(p, method, req, ok, fail, audit); if (life) return life;
+  const catDel = await categoryRoute(p, method, req, ok, fail, audit); if (catDel) return catDel;
+  // Política de privacidade (lib/legal.ts): rascunho, prévia, publicação e histórico.
+  const legal = await legalRoute(p, method, req, actor, ok, fail, audit); if (legal) return legal;
   // Prévia de "Visibilidade no Google" no cadastro: o mesmo gerador das páginas públicas, sobre o rascunho do formulário.
   if (p === 'admin/seo/preview' && method === 'POST') {
     const b = await req.json().catch(() => ({})), x = b && typeof b.product === 'object' && b.product ? b.product : {};

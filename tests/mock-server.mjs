@@ -73,6 +73,8 @@ http.createServer(async (req, res) => {
     // Páginas públicas do servidor (as mesmas funções das rotas do Next.js: app/route.ts, app/produtos/[slug]…).
     const webReq = () => new Request('http://' + (req.headers.host || 'localhost') + req.url, { headers: Object.entries(req.headers).filter(([, v]) => typeof v === 'string') });
     if (url.pathname === '/index.html') { res.writeHead(308, { Location: '/' + url.search }); return res.end(); }
+    if (url.pathname === '/privacidade.html') { res.writeHead(308, { Location: '/privacidade' }); return res.end(); }
+    if (url.pathname === '/privacidade') return toRes(res, await (await import('../lib/legal.ts')).privacyResponse(), pageHeaders('/privacidade'));
     if (url.pathname === '/') return toRes(res, await seoPages.homePage(webReq()), pageHeaders('/'));
     const seoPath = url.pathname.match(/^\/(produtos|categorias|marcas)\/([^/]+)$/);
     if (seoPath) return toRes(res, await seoPages[{ produtos: 'productPage', categorias: 'categoryPage', marcas: 'brandPage' }[seoPath[1]]](webReq(), decodeURIComponent(seoPath[2])), pageHeaders(url.pathname));
@@ -137,9 +139,9 @@ http.createServer(async (req, res) => {
       if (p === 'admin/categories') { const b = JSON.parse(body); const i = store.category.findIndex(x => x.id === b.id); if (i > -1) store.category[i] = { ...store.category[i], ...b }; else store.category.push({ position: store.category.length, ...b }); audit('category.save', b.id); return send(res, 200, { ok: true }); }
       return send(res, 200, { ok: true });
     }
-    if (url.pathname === '/api/purchase' && admin) {
+    if (url.pathname === '/api/purchase') {
       const b = JSON.parse(await readBody(req)); const c = await loadCommerce(); const product = store.product.find(x => x.id === b.id) || null;
-      const r = buildPurchase({ id: b.id, color: b.color, opts: b.opts, qty: b.qty ?? 1, payment: b.payment || '', seen: b.seen }, { product, others: c.products, settings: c.settings, show: c.show, offers: c.offers, catName: c.cats.find(x => x.id === product?.cat)?.name || '', userName: 'Dono', origin: 'http://localhost:' + (process.env.PORT || 4310) });
+      const r = buildPurchase({ id: b.id, color: b.color, opts: b.opts, qty: b.qty ?? 1, payment: b.payment || '', seen: b.seen }, { product, others: c.products, settings: c.settings, show: c.show, offers: c.offers, catName: c.cats.find(x => x.id === product?.cat)?.name || '', origin: 'http://localhost:' + (process.env.PORT || 4310) });
       if (!r.ok) { const { ok, status, ...rest } = r; return send(res, status, rest); }
       return send(res, 200, { url: 'https://wa.me/5521991685763?text=' + encodeURIComponent(r.lines.join('\n')), message: r.lines.join('\n'), total: r.total, offer: r.offer });
     }

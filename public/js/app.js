@@ -482,11 +482,9 @@
     renderHero();
     var catalog = '<section class="wrap catalog" id="catalogo"><h2 class="title"><b>Todos os produtos.</b> Escolha o seu.</h2>' +
       '<div id="catalog-rows" aria-busy="true"><div class="row skeleton" aria-hidden="true"><div class="track">' + '<i class="card ghost"></i>'.repeat(4) + '</div></div></div></section>';
-    var how = '<section class="wrap steps"><h2 class="title"><b>Simples assim.</b> Do site ao seu bolso.</h2><ol>' +
-      '<li><b>1</b><h3>Escolha</h3><p>Produto, cor e configuração, direto no site.</p></li>' +
-      '<li><b>2</b><h3>Chame no WhatsApp</h3><p>Sua escolha chega pronta e nosso time confirma preço, disponibilidade e pagamento.</p></li>' +
-      '<li><b>3</b><h3>Receba</h3><p>Entrega combinada para ' + esc(S.region) + '.</p></li></ol></section>';
-    var trust = '<section class="wrap trust" id="sobre"><h2 class="title"><b>Sobre a ' + esc(S.name) + '.</b> Compre com tranquilidade.</h2><div class="grid4" id="trust-grid"></div><p class="muted small where" id="where"></p></section>';
+    // "Como comprar" e "Sobre a loja": elementos fixos (âncoras #como-comprar e #sobre); o conteúdo vem do editor.
+    var how = '<section class="wrap steps" id="como-comprar"></section>';
+    var trust = '<section class="wrap trust" id="sobre"></section>';
     var faq = '<section class="wrap faq" id="duvidas"><h2 class="title"><b>Dúvidas.</b> As mais comuns.</h2><div id="faq-list"></div>' +
       '<p class="cta center"><a class="btn wa" target="_blank" rel="noopener" href="' + wa('Olá! Vim pelo site da ' + S.name + ' e gostaria de tirar uma dúvida.') + '">' + WA_ICON + 'Falar com a loja</a></p></section>';
     // Espaços do "Meu site" entram só nestes encaixes; a estrutura fixa fica protegida.
@@ -506,10 +504,42 @@
     $('#hero-title').innerHTML = '<b>' + esc(S.name) + '.</b> ' + esc(title);
     var sub = $('#hero-sub'); if (sub) { sub.textContent = SET.description || ''; sub.hidden = !SET.description; }
   }
+  /** Componente institucional publicado (ou do rascunho, na prévia); null = padrão. */
+  function instCfg(type) {
+    for (var i = 0; i < SECTIONS.length; i++) { var c = (SECTIONS[i].components || []).filter(function (x) { return x.type === type; })[0]; if (c) return c; }
+    return null;
+  }
+  function instTitle(c) {
+    return '<h2 class="title"><b>' + esc(c.title) + '</b>' + (c.subtitle ? ' ' + esc(c.subtitle) : '') + '</h2>' + (c.description ? '<p class="inst-desc">' + esc(c.description) + '</p>' : '');
+  }
+  function instButton(el, b) {
+    if (!b || !window.AcantoSections) return;
+    var a = window.AcantoSections.button(b, { wa: wa, waIcon: WA_ICON, linkHref: exploreHref });
+    if (a) { var p = document.createElement('p'); p.className = 'cta inst-cta'; p.append(a); el.append(p); }
+  }
+  function instCols(c, n) { return c.columns === 'auto' ? Math.max(1, Math.min(n, 4)) : +c.columns; }
   function renderInstitutional() {
-    var terms = (SET.terms && SET.terms.length ? SET.terms.map(function (t) { return [t.label, t.text]; }) : S.trust);
-    $('#trust-grid').innerHTML = terms.map(function (t) { return '<div class="tile"><span class="check">' + ICON.check + '</span><h3>' + esc(t[0]) + '</h3>' + (t[1] ? '<p>' + esc(t[1]) + '</p>' : '') + '</div>'; }).join('');
-    var where = [S.address, S.hours].filter(Boolean).join(' · '), w = $('#where'); w.textContent = where; w.hidden = !where;
+    var I = window.AcantoInstitutional;
+    var hc = instCfg('howto') || I.howDefault(), ac = instCfg('about') || I.aboutDefault(SET.terms);
+    var how = $('#como-comprar');
+    if (how) {
+      how.className = 'wrap steps' + (hc.align === 'center' ? ' align-center' : '');
+      how.innerHTML = instTitle(hc) + '<ol class="cols-' + instCols(hc, hc.steps.length) + ' mk-' + hc.marker + '">' + hc.steps.map(function (st, i) {
+        var mark = hc.marker === 'number' ? '<b>' + (i + 1) + '</b>' : hc.marker === 'icon' ? '<span class="inst-ico">' + I.icon(st.icon) + '</span>' : '';
+        return '<li>' + mark + '<h3>' + esc(st.title) + '</h3>' + (st.text ? '<p>' + esc(st.text) + '</p>' : '') + '</li>';
+      }).join('') + '</ol>';
+      instButton(how, hc.button);
+    }
+    var about = $('#sobre');
+    if (about) {
+      about.className = 'wrap trust' + (ac.align === 'center' ? ' align-center' : '') + (ac.image ? ' has-image' : '');
+      var media = ac.image ? '<figure class="about-media"><img src="' + esc(ac.image) + '" alt="' + esc(ac.imageAlt || '') + '" loading="lazy" decoding="async"></figure>' : '';
+      var where = ac.showContact ? [S.address, S.hours].filter(Boolean).join(' · ') : '';
+      about.innerHTML = instTitle(ac) + media + (ac.items.length ? '<div class="grid4 cols-' + instCols(ac, ac.items.length) + '" id="trust-grid">' + ac.items.map(function (t) {
+        return '<div class="tile">' + (ac.marker === 'icon' ? '<span class="check">' + I.icon(t.icon) + '</span>' : '') + '<h3>' + esc(t.title) + '</h3>' + (t.text ? '<p>' + esc(t.text) + '</p>' : '') + '</div>';
+      }).join('') + '</div>' : '') + (where ? '<p class="muted small where" id="where">' + esc(where) + '</p>' : '');
+      instButton(about, ac.button);
+    }
     // "Por que o preço não aparece" só faz sentido quando os preços estão fechados.
     $('#faq-list').innerHTML = S.faq.filter(function (f) { return !(SHOW && /pre[cç]o n[aã]o aparece/i.test(f[0])); })
       .map(function (f) { return '<details><summary>' + esc(f[0]) + '</summary><p>' + esc(f[1]) + '</p></details>'; }).join('');
@@ -530,7 +560,7 @@
       case 'section': return '#s-sec-' + l.id;
       case 'promotion': return '#s-promo-' + l.id;
       case 'explore': return exploreHref(l);
-      case 'page': return { catalogo: '#s-catalogo', sobre: '#s-sobre', duvidas: '#s-duvidas', privacidade: '/privacidade.html', trocas: '/trocas.html', favoritos: '#favoritos' }[l.page] || '#inicio';
+      case 'page': return { catalogo: '#s-catalogo', sobre: '#s-sobre', comprar: '#s-como-comprar', duvidas: '#s-duvidas', privacidade: '/privacidade', trocas: '/trocas.html', favoritos: '#favoritos' }[l.page] || '#inicio';
       case 'whatsapp': return wa(l.text);
     }
     return '#inicio';
@@ -1090,18 +1120,36 @@
 
   /* ---------- rodapé e botão flutuante ---------- */
   function renderFooter() {
-    var cats = liveCats();
-    $('#footer').innerHTML = '<div class="wrap foot">' +
-      '<div><a class="logo" href="#inicio">' + esc(S.logo[0]) + '<b>' + esc(S.logo[1]) + '</b></a><p>' +
-      [S.address || S.city, S.hours, 'Entrega em ' + S.region].filter(Boolean).map(esc).join('<br>') + '</p></div>' +
-      '<div><h4>Comprar</h4>' + (cats.length ? cats.filter(function (c) { return !c.parentId; }).map(function (c) { return '<a href="' + esc(categoryHref(c.id)) + '">' + esc(c.name) + '</a>'; }).join('') : '<a href="#s-catalogo">Catálogo</a>') + '<a href="#favoritos">Favoritos</a></div>' +
-      '<div><h4>Atendimento</h4><a target="_blank" rel="noopener" href="' + wa('Olá! Vim pelo site da ' + S.name + '.') + '">WhatsApp</a>' +
-      (S.instagram ? '<a target="_blank" rel="noopener" href="' + esc(S.instagram) + '">Instagram</a>' : '') +
-      (S.email ? '<a href="mailto:' + esc(S.email) + '">' + esc(S.email) + '</a>' : '') +
-      '<a href="/privacidade.html">Política de privacidade</a><a href="/trocas.html">Trocas e garantia</a></div></div>' +
-      '<div class="wrap legal"><p>' + [S.razaoSocial || S.name, 'CNPJ ' + S.cnpj, S.city].filter(Boolean).map(esc).join(' · ') + '</p>' +
-      '<p>Loja independente e multimarcas. As marcas citadas pertencem aos respectivos fabricantes e aparecem apenas para identificar os produtos vendidos. Preços, ofertas e estoque são confirmados no atendimento.</p>' +
-      '<p>© ' + new Date().getFullYear() + ' ' + esc(S.name) + '</p></div>';
+    // Conteúdo e aparência vêm do editor (Meu site › Rodapé); sem personalização, o rodapé de sempre.
+    // Fixos: política de privacidade, trocas e garantia, dados legais e a assinatura de quem fez o site.
+    var I = window.AcantoInstitutional, f = SET.footer || I.footerDefault(), cats = liveCats(), name = f.name || S.name;
+    var link = function (href, label, ext, cls) { return href ? '<a' + (cls ? ' class="' + cls + '"' : '') + ' href="' + esc(href) + '"' + (ext ? ' target="_blank" rel="noopener"' : '') + '>' + label + '</a>' : ''; };
+    function footHref(l) {
+      if (!l) return null;
+      if (l.kind === 'url') return /^https:\/\//i.test(l.url || '') ? [l.url, true] : null;
+      if (l.kind === 'category' && !cats.some(function (c) { return c.id === l.id; })) return null;
+      if (l.kind === 'product' && !byId(l.id)) return null;
+      return [linkHref(l), l.kind === 'whatsapp'];
+    }
+    var info = [f.location, f.address, f.hours, f.delivery, f.warranty].filter(Boolean);
+    var cols = ['<div class="foot-brand">' + (f.showLogo ? '<a class="logo" href="#inicio" aria-label="' + esc(S.name) + ', início">' + esc(S.logo[0]) + '<b>' + esc(S.logo[1]) + '</b></a>' : '<p class="foot-name">' + esc(name) + '</p>') +
+      (f.description ? '<p class="foot-desc">' + esc(f.description) + '</p>' : '') + (info.length ? '<p>' + info.map(esc).join('<br>') + '</p>' : '') + '</div>'];
+    if (f.showCategories) cols.push('<div><h4>' + esc(f.shopTitle || 'Comprar') + '</h4>' + (cats.length ? cats.filter(function (c) { return !c.parentId; }).map(function (c) { return link(categoryHref(c.id), esc(c.name)); }).join('') : link('#s-catalogo', 'Catálogo')) + link('#favoritos', 'Favoritos') + '</div>');
+    (f.columns || []).forEach(function (c) {
+      var items = c.links.map(function (x) { var r = footHref(x.link); return r ? link(r[0], esc(x.label), r[1]) : ''; }).join('');
+      if (items) cols.push('<div><h4>' + esc(c.title) + '</h4>' + items + '</div>');
+    });
+    var socials = (f.socials || []).filter(function (x) { return I.SOCIAL[x.network] && /^https:\/\//i.test(x.url); }).map(function (x) { return link(x.url, I.svg(I.SOCIAL[x.network][1]) + '<span>' + I.SOCIAL[x.network][0] + '</span>', true, 'foot-social'); }).join('');
+    cols.push('<div><h4>' + esc(f.contactTitle || 'Atendimento') + '</h4>' + (f.whatsapp ? link(wa('Olá! Vim pelo site da ' + S.name + '.'), 'WhatsApp', true) : '') + socials +
+      (f.email ? link('mailto:' + f.email, esc(f.email)) : '') + link('/privacidade', 'Política de privacidade') + link('/trocas.html', 'Trocas e garantia') + '</div>');
+    var n = f.columnsLayout === 'auto' ? cols.length : +f.columnsLayout;
+    var foot = $('#footer');
+    foot.className = 'foot-bg-' + (f.background || 'none') + (f.align === 'center' ? ' foot-center' : '') + (f.divider === false ? ' no-divider' : '');
+    foot.innerHTML = '<div class="wrap foot cols-' + Math.max(2, Math.min(n, 5)) + '">' + cols.join('') + '</div>' +
+      '<div class="wrap legal"><p>' + [S.razaoSocial || name, S.cnpj ? 'CNPJ ' + S.cnpj : '', S.city].filter(Boolean).map(esc).join(' · ') + '</p>' +
+      (f.legal ? '<p>' + esc(f.legal) + '</p>' : '') +
+      '<p>' + esc(f.copyright || ('© ' + new Date().getFullYear() + ' ' + name)) + '</p>' +
+      '<p class="dev-sign">Design &amp; Development by <b>thiaguinbe</b></p></div>';
     var f = $('#wa-float');
     f.href = wa('Olá! Vim pelo site da ' + S.name + ' e gostaria de atendimento.');
     f.innerHTML = WA_ICON;
@@ -1204,6 +1252,16 @@
     return fetch('/api/me', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (me) { if (me && me.user) { LOGGED = true; syncFav({ add: FAVS }); } });
   }).catch(function () {});
 
+  /** "Como comprar" e "Sobre": no espaço escolhido no editor ou, sem espaço, no lugar de sempre (antes de "Antes das dúvidas"). */
+  function placeInstitutional(els) {
+    var home = $('#slot-final');
+    [['howto', els.howto], ['about', els.about]].forEach(function (x) {
+      var node = x[1]; if (!node) return;
+      var anchor = document.querySelector('[data-inst-anchor="' + x[0] + '"]'), sec = anchor && anchor.closest('section');
+      if (anchor) { if (node.parentNode !== anchor) anchor.append(node); node.classList.toggle('wide', !!sec && sec.classList.contains('w-wide')); }
+      else if (home) { home.before(node); node.classList.remove('wide'); }
+    });
+  }
   function placeCatalog(cat) {
     if (!cat) return;
     var anchor = document.querySelector('[data-catalog-anchor]'), home = $('#slot-catalogo');
@@ -1214,11 +1272,12 @@
     if (!window.AcantoSections) return;
     // O catálogo completo é um só elemento (#catalogo): guardado antes de os espaços serem refeitos e encaixado
     // depois no espaço escolhido no editor; sem esse espaço, volta ao lugar de sempre (antes de "depois do catálogo").
-    var catalogEl = $('#catalogo');
+    var catalogEl = $('#catalogo'), instEls = { howto: $('#como-comprar'), about: $('#sobre') };
     window.AcantoSections.render({ slots: { topo: $('#slot-topo'), meio: $('#slot-meio'), catalogo: $('#slot-catalogo'), final: $('#slot-final') }, announce: $('#announce'),
       sections: SECTIONS, promotions: PROMOS, card: card, art: art, byId: byId, wa: wa, waIcon: WA_ICON, priceInfo: priceInfo, priceLine: priceLine, offerById: offerById, offset: SERVER_OFFSET, preview: !!window.ACANTO_PREVIEW, edit: !!window.ACANTO_EDIT, init: initTracks,
       products: PRODUCTS, cats: CATS, recentIds: recentIds, navHTML: navHTML, linkHref: linkHref });
     placeCatalog(catalogEl);
+    placeInstitutional(instEls); renderInstitutional();
     reveal(document);
     if (window.ACANTO_PREVIEW) window.dispatchEvent(new Event('acanto:rendered'));
   }
@@ -1237,7 +1296,7 @@
     var d = e.detail || {};
     if (Array.isArray(d.sections)) SECTIONS = d.sections;
     if (Array.isArray(d.promotions)) PROMOS = d.promotions;
-    if (d.settings) { SET = Object.assign({}, SET, d.settings); applyMotion(); renderHero(); renderCats(); renderInstitutional(); renderCarousel(); }
+    if (d.settings) { SET = Object.assign({}, SET, d.settings); applyMotion(); renderHero(); renderCats(); renderInstitutional(); renderCarousel(); renderFooter(); }
     if (d.product && /^[a-z0-9-]{1,80}$/.test(d.product.id || '')) { PRODUCTS = PRODUCTS.filter(function (x) { return x.id !== d.product.id; }).concat([d.product]); window.PRODUCTS = PRODUCTS; state.id = null; if (location.hash !== '#p-' + d.product.id) history.replaceState(null, '', '#p-' + d.product.id); }
     if (Array.isArray(d.offers)) SERVER_OFFERS = SERVER_OFFERS.filter(function (o) { return !d.offers.some(function (x) { return x.id === o.id; }); }).concat(d.offers);
     if (Array.isArray(d.sections) || Array.isArray(d.offers)) previewOffers();

@@ -14,6 +14,7 @@ import {createHash} from 'node:crypto';
 import {isTrustedOrigin} from '../../../lib/origin';
 import {productTitle,productDescription,storeInfo,siteOrigin,indexing,requestHost} from '../../../lib/seo';
 import {forgetRemoved} from '../../../lib/product-lifecycle';
+import {forgetRemovedCategory} from '../../../lib/category-lifecycle';
 import {mediaRoute} from '../../../lib/media-tools';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -55,19 +56,24 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
   }
   const s=await auth.api.getSession({headers:req.headers});
   if(p==='me'&&method==='GET')return json({user:s?{name:s.user.name,email:s.user.email}:null,admin:allowed(s),unlocked:await admin(s),google:!!(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET)});
-  if(!s)return fail(401,'Entre para continuar');
-  if(!await rate('user:'+s.user.id,100))return fail(429,'Muitas solicitações');
+  // Pré-venda aberta a visitantes: sem conta, sem formulário e sem dado pessoal na mensagem. Tudo revalidado aqui
+  // (produto publicado, variante, disponibilidade, preço público, oferta vigente). Não registra venda nem envio:
+  // só devolve o texto e o link do WhatsApp. Limite por conta, ou por IP para quem não entrou.
   if(p==='purchase'&&method==='POST'){
+   const ip=(req.headers.get('x-forwarded-for')||'').split(',')[0].trim()||req.headers.get('x-real-ip')||'sem-ip';
+   if(!await rate(s?'purchase:user:'+s.user.id:'purchase:ip:'+ip,30))return fail(429,'Muitas solicitações seguidas. Aguarde um minuto.');
    const b=await req.json();if(typeof b.id!=='string'||!/^[a-z0-9-]{1,80}$/.test(b.id))return fail(400,'Seleção inválida');
    const [c,blocksNow,product]=await Promise.all([loadCommerce(),activeBlocks(),db.product.findUnique({where:{id:b.id}})]);
    const legacy=product?offerPrice(product.priceCents,product.id,blocksNow):undefined;
    const seen=b.seen&&typeof b.seen==='object'?{total:typeof b.seen.total==='number'?b.seen.total:null,offer:typeof b.seen.offer==='string'?b.seen.offer:null}:undefined;
    // Preço, oferta, variante e disponibilidade revalidados agora, no servidor (podem ter mudado enquanto o cliente entrava).
-   const r=buildPurchase({id:b.id,color:b.color,opts:b.opts,qty:b.qty===undefined?1:b.qty,payment:typeof b.payment==='string'?b.payment:'',seen},{product,others:c.products,settings:c.settings,show:c.show,offers:c.offers,legacy:product&&legacy!==undefined&&legacy<product.priceCents?legacy:undefined,catName:c.cats.find(x=>x.id===product?.cat)?.name||'',userName:s.user.name,origin:siteOrigin()});
+   const r=buildPurchase({id:b.id,color:b.color,opts:b.opts,qty:b.qty===undefined?1:b.qty,payment:typeof b.payment==='string'?b.payment:'',seen},{product,others:c.products,settings:c.settings,show:c.show,offers:c.offers,legacy:product&&legacy!==undefined&&legacy<product.priceCents?legacy:undefined,catName:c.cats.find(x=>x.id===product?.cat)?.name||'',origin:siteOrigin()});
    if(!r.ok){const {ok:_o,status,...rest}=r;return json(rest,status);}
    const phone=(process.env.STORE_WHATSAPP||'5521991685763').replace(/\D/g,'');const text=r.lines.join('\n');
    return json({url:`https://wa.me/${phone}?text=${encodeURIComponent(text)}`,message:text,total:r.total,offer:r.offer});
   }
+  if(!s)return fail(401,'Entre para continuar');
+  if(!await rate('user:'+s.user.id,100))return fail(429,'Muitas solicitações');
   if(p==='favorites'){
    // Favoritos da conta: só ids públicos de produto, para sincronizar entre aparelhos.
    if(method==='GET')return json({ids:(await db.favorite.findMany({where:{userId:s.user.id},orderBy:{createdAt:'desc'},take:200})).map((f:any)=>f.productId)});
@@ -92,7 +98,7 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
   if(p==='admin/upload-video'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos envios seguidos. Aguarde um minuto.');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>VIDEO_MAX)return fail(400,'Vídeo MP4 ou WebM de até 60 MB');const r=await uploadVideo(Buffer.from(await file.arrayBuffer()));if(!r.reused)await audit(s.user.id,'media.upload-video',r.url);return json({url:r.url,kind:'video',reused:r.reused});}
   if(p==='admin/audit'&&method==='GET')return json((await db.audit.findMany({orderBy:{createdAt:'desc'},take:100})).map((a:any)=>({action:a.action,resource:a.resource,createdAt:a.createdAt})));
   if(p==='admin/catalog' &&method==='GET')return json({categories:await db.category.findMany(),products:(await db.product.findMany({orderBy:{position:'asc'}})).map(decode)});
-  if(p==='admin/categories'&&method==='POST'){const b=categorySchema.parse(await req.json());if(b.parentId){const parent=await db.category.findUnique({where:{id:b.parentId}});if(!parent||parent.parentId)return fail(400,'Escolha uma categoria principal como "dentro de"');}await db.category.upsert({where:{id:b.id},create:b,update:{name:b.name,type:b.type,short:b.short,parentId:b.parentId,position:b.position}});await audit(s.user.id,'category.save',b.id);return json({ok:true});}
+  if(p==='admin/categories'&&method==='POST'){const b=categorySchema.parse(await req.json());if(b.parentId){const parent=await db.category.findUnique({where:{id:b.parentId}});if(!parent||parent.parentId)return fail(400,'Escolha uma categoria principal como "dentro de"');}const isNew=!await db.category.findUnique({where:{id:b.id}});await db.category.upsert({where:{id:b.id},create:b,update:{name:b.name,type:b.type,short:b.short,parentId:b.parentId,position:b.position}});if(isNew)await forgetRemovedCategory(b.id);await audit(s.user.id,'category.save',b.id);return json({ok:true});}
   if(p==='admin/products'&&method==='POST'){
    const b=productSchema.parse(await req.json());for(const color of b.colors){if(color[2]&&!await db.media.findUnique({where:{id:color[2].split('/').pop()!}}))return fail(400,'Foto inexistente')}
    for(const m of b.gallery){if(!await db.media.findUnique({where:{id:m.split('/').pop()!}}))return fail(400,'Foto inexistente')}

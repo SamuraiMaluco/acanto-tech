@@ -106,12 +106,13 @@ test('ofertas de prateleira: navegador (pré-visualização) e servidor chegam �
 test('pré-venda: mensagem adaptada ao produto, sem campos vazios, com pagamento, oferta e link', () => {
   const p = row('a', { terms: ['garantia'], ...dis({ value: 10, condition: 'pix' }) });
   const offers = commerce.buildOffers({ products: [p], sections: [], promos: [], settings, cats });
-  const r = commerce.buildPurchase({ id: 'a', color: 0, opts: [1], qty: 1, payment: 'pix' }, { product: p, others: [p], settings, show: true, offers, catName: 'Notebooks', userName: 'Ana', origin: 'https://loja.test' });
+  const r = commerce.buildPurchase({ id: 'a', color: 0, opts: [1], qty: 1, payment: 'pix' }, { product: p, others: [p], settings, show: true, offers, catName: 'Notebooks', origin: 'https://loja.test' });
   assert.ok(r.ok);
   const msg = (r as any).lines.join('\n');
-  for (const s of ['Produto: Notebook a', 'Marca: Lenovo', 'Modelo: IdeaPad 5', 'Categoria: Notebooks', 'Código: NB-a', 'Cor: Cinza', 'Memória RAM: 32 GB', 'Condição: Lacrado', 'Saúde da bateria: 100%', 'Preferência de pagamento: Pix', 'Oferta: 10% de desconto no Pix', 'Valor anunciado: R$ 6.480,00 (antes R$ 7.200,00)', 'Meu nome: Ana', 'Link do produto: https://loja.test/produtos/a'])
+  for (const s of ['Produto: Notebook a', 'Marca: Lenovo', 'Modelo: IdeaPad 5', 'Categoria: Notebooks', 'Código: NB-a', 'Cor: Cinza', 'Memória RAM: 32 GB', 'Condição: Lacrado', 'Saúde da bateria: 100%', 'Preferência de pagamento: Pix', 'Oferta: 10% de desconto no Pix', 'Valor anunciado: R$ 6.480,00 (antes R$ 7.200,00)', 'Link do produto: https://loja.test/produtos/a'])
     assert.ok(msg.includes(s), 'faltou: ' + s + '\n' + msg);
   assert.ok(!/Armazenamento|Quantidade|undefined|null|: \n/.test(msg), 'nada vazio ou de celular');
+  assert.ok(!/Meu nome/.test(msg), 'sem dado pessoal: o WhatsApp já identifica quem envia');
   const card = commerce.buildPurchase({ id: 'a', color: 0, opts: [0], qty: 2, payment: 'cartao' }, { product: p, others: [p], settings, show: true, offers, catName: 'Notebooks', origin: 'https://loja.test' });
   const m2 = (card as any).lines.join('\n');
   assert.ok(m2.includes('Preferência de pagamento: Cartão de crédito') && !m2.includes('Oferta') && m2.includes('Quantidade: 2') && m2.includes('Total anunciado: R$ 12.000,00'), m2);

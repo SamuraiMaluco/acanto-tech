@@ -12,7 +12,7 @@
 
   function play(opts) {
     opts = opts || {};
-    var S = window.STORE || { logo: ['acanto', 'tech'] }, color = /^#[0-9a-f]{6}$/i.test(opts.color || '') ? opts.color : ((S.showcaseFallback || {}).color || '#7b2f36');
+    var S = window.STORE || { logo: ['Acanto', 'Tech'] }, color = /^#[0-9a-f]{6}$/i.test(opts.color || '') ? opts.color : ((S.showcaseFallback || {}).color || '#7b2f36');
     var old = document.getElementById('intro'); if (old) old.remove();
     var root = document.createElement('div'); root.id = 'intro'; root.setAttribute('role', 'presentation');
     root.style.setProperty('--c', color); root.style.setProperty('--c1', mix(color, '#ffffff', .25)); root.style.setProperty('--c2', mix(color, '#000000', .35));

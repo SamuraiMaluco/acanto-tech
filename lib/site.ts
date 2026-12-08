@@ -51,6 +51,23 @@ export async function checkReferences(payload: Section | Promotion): Promise<str
     const found = await db.product.findMany({ where: { id: { in: refs.products } }, select: { id: true } });
     if (found.length !== refs.products.length) return 'Um produto escolhido não existe mais.';
   }
+  // Links, atalhos e prateleiras por categoria: a categoria precisa existir (ex.: versão antiga de antes de uma exclusão).
+  const cats = new Set<string>();
+  const collect = (v: unknown): void => {
+    if (Array.isArray(v)) { v.forEach(collect); return; }
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, any>;
+    if (o.kind === 'category' && typeof o.id === 'string') cats.add(o.id);
+    if (o.kind === 'category' && typeof o.ref === 'string' && o.ref) cats.add(o.ref);
+    if (o.kind === 'explore' && o.cat) cats.add(o.cat);
+    if (typeof o.mode === 'string' && 'limit' in o && o.cat) cats.add(o.cat);
+    for (const [k, x] of Object.entries(o)) if (k !== 'catOrder' && k !== 'sorts' && k !== 'looks') collect(x);
+  };
+  collect(payload);
+  if (cats.size) {
+    const found = await db.category.findMany({ where: { id: { in: [...cats] } }, select: { id: true } });
+    if (found.length !== cats.size) return 'Uma categoria escolhida não existe mais. Escolha outra.';
+  }
   return null;
 }
 

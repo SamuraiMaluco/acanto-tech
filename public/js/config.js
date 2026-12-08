@@ -4,7 +4,7 @@
    ============================================================ */
 window.STORE = {
   name: 'Acanto Tech',
-  logo: ['acanto', 'tech'],         // logo em texto: [parte clara, parte amarela]
+  logo: ['Acanto', 'Tech'],         // logo em texto: [parte clara, parte amarela]
   // Título e descrição do topo agora são editados no painel (Meu site › Topo da loja). Este é só o texto de reserva
   // usado antes do catálogo carregar; mantenha igual ao <h1 id="hero-title"> de index.html (primeira pintura).
   headline: 'Seu próximo nível de tecnologia começa aqui.',

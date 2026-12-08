@@ -55,8 +55,10 @@ window.AcantoSections = (function () {
       case 'explore': return { href: ctx.linkHref ? ctx.linkHref(link) : '#explorar' };
       case 'section': return { href: '#s-sec-' + link.id };
       case 'promotion': return { href: '#s-promo-' + link.id };
-      case 'page': return { href: { catalogo: '#s-catalogo', sobre: '#s-sobre', duvidas: '#s-duvidas', privacidade: '/privacidade.html', trocas: '/trocas.html', favoritos: '#favoritos' }[link.page] || '#inicio' };
+      case 'page': return { href: { catalogo: '#s-catalogo', sobre: '#s-sobre', comprar: '#s-como-comprar', duvidas: '#s-duvidas', privacidade: '/privacidade', trocas: '/trocas.html', favoritos: '#favoritos' }[link.page] || '#inicio' };
       case 'whatsapp': return { href: ctx.wa(link.text), external: true };
+      // Endereço externo (só no rodapé): o servidor aceita apenas https://.
+      case 'url': return /^https:\/\//i.test(link.url || '') ? { href: link.url, external: true } : null;
     }
     return null;
   }
@@ -423,9 +425,19 @@ window.AcantoSections = (function () {
     sec.setAttribute('aria-label', 'Todos os produtos');
     return sec;
   }
+  /* "Como comprar" e "Sobre a loja": o espaço dá lugar, fundo, espaçamento e largura; o conteúdo é desenhado pela
+     loja (app.js) dentro do mesmo elemento de sempre (#como-comprar, #sobre), que mantém âncoras e links. */
+  function instSection(s, c) {
+    var sec = el('section', ['bsec', 'bsec-inst', 'bsec-' + c.type, 'bg-' + s.background, 'sp-' + s.spacing, 'w-' + s.width].join(' '));
+    sec.id = 'sec-' + s.id; sec.dataset.section = s.id; sec.dataset.inst = c.type;
+    var anchor = el('div', 'inst-anchor'); anchor.dataset.instAnchor = c.type; sec.append(anchor);
+    return sec;
+  }
   function renderSection(s, ctx) {
     var cat = s.components.filter(function (c) { return c.type === 'catalog'; })[0];
     if (cat) return catalogSection(s, cat);
+    var inst = s.components.filter(function (c) { return c.type === 'howto' || c.type === 'about'; })[0];
+    if (inst) return instSection(s, inst);
     var sec = el('section', ['bsec', 'bg-' + s.background, 'sp-' + s.spacing, 'w-' + s.width, 'vis-' + s.visibility].join(' '));
     sec.id = 'sec-' + s.id; sec.dataset.section = s.id;
     var grid = el('div', (s.width === 'wide' ? 'wrap wide' : 'wrap') + ' bgrid');

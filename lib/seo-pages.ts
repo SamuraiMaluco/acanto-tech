@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadCommerce } from './commerce';
 import { removedProducts } from './product-lifecycle';
+import { removedCategories } from './category-lifecycle';
 import { activeBlocks, offerPrice } from './content';
 import { decode } from './catalog';
 import { finalPrice } from './pricing';
@@ -164,7 +165,12 @@ async function listingPage(req: Request, kind: 'categoria' | 'marca', slug: stri
   let name = '', list: any[] = [], crumbs: { name: string; url: string }[] = [{ name: 'Início', url: origin + '/' }], canonical = '', related: { href: string; name: string }[] = [], relLabel = '';
   if (kind === 'categoria') {
     const cat = ID_RE.test(slug) ? cats.find(x => x.id === slug) : null;
-    if (!cat) return notFound(store, origin, 'Esta categoria não está disponível.', homeTitle);
+    if (!cat) {
+      // Categoria excluída: 308 para a que recebeu os produtos (se tiver produto publicado) ou 410; nunca a página inicial.
+      const gone = ID_RE.test(slug) ? (await removedCategories()).find(x => x.id === slug) : null;
+      if (gone?.to && cats.some(x => x.id === gone.to)) return Response.redirect(origin + '/categorias/' + gone.to, 308);
+      return notFound(store, origin, 'Esta categoria não está disponível.', homeTitle, gone ? 410 : 404);
+    }
     name = cat.name; list = inCat(c, cat.id); canonical = origin + '/categorias/' + cat.id;
     crumbs = crumbs.concat(catChain(c.cats, cat.id).map(x => ({ name: x.name, url: origin + '/categorias/' + x.id })));
     const bs = [...new Set(list.map(p => (p.brand || '').trim()).filter(Boolean))];
@@ -207,7 +213,7 @@ export async function sitemapEntries(): Promise<SitemapEntry[]> {
     ...(c.products as any[]).map(p => ({ url: origin + '/produtos/' + p.id, ...(p.updatedAt ? { lastModified: new Date(p.updatedAt) } : {}), images: productImages(decode(p), origin).slice(0, 10) })),
     ...cats.map(x => ({ url: origin + '/categorias/' + x.id })),
     ...brands.map(b => ({ url: origin + '/marcas/' + b.slug })),
-    { url: origin + '/trocas.html' }, { url: origin + '/privacidade.html' }
+    { url: origin + '/trocas.html' }, { url: origin + '/privacidade' }
   ];
 }
 export { norm };

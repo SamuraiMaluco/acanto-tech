@@ -31,7 +31,7 @@ export const linkSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('section'), id: slug }).strict(),
   z.object({ kind: z.literal('promotion'), id: slug }).strict(),
   z.object({ kind: z.literal('whatsapp'), text: req(300) }).strict(),
-  z.object({ kind: z.literal('page'), page: z.enum(['catalogo', 'sobre', 'duvidas', 'privacidade', 'trocas', 'favoritos']) }).strict(),
+  z.object({ kind: z.literal('page'), page: z.enum(['catalogo', 'sobre', 'comprar', 'duvidas', 'privacidade', 'trocas', 'favoritos']) }).strict(),
   // Vitrine filtrada (navegação rápida, botões): só filtros sobre dados públicos.
   z.object({ kind: z.literal('explore'), cat: slug.or(z.literal('')).default(''), brand: text(60).default(''), cond: text(60).default(''), offers: z.boolean().default(false), recent: z.boolean().default(false), max: z.number().int().min(0).max(100000000).default(0), q: text(80).default('') }).strict()
 ]);
@@ -49,7 +49,37 @@ const base = {
 };
 // Ícones da navegação rápida: desenhos fixos do próprio código (nunca SVG enviado pelo painel).
 export const NAV_ICONS = ['grid', 'phone', 'laptop', 'tablet', 'console', 'watch', 'audio', 'monitor', 'tv', 'accessory', 'tag', 'bolt', 'star', 'box', 'refresh', 'clock', 'moto'] as const;
+// Ícones dos componentes institucionais ("Como comprar" e "Sobre"): desenhos fixos do código, nunca SVG enviado.
+export const INST_ICONS = ['check', 'receipt', 'shield', 'search', 'chat', 'truck', 'box', 'star', 'clock', 'tag', 'bolt', 'phone', 'refresh', 'heart'] as const;
+const instItem = z.object({ id: uid, title: req(60), text: text(280).default(''), icon: z.enum(INST_ICONS).default('check') }).strict();
 export const navItemSchema = z.object({ id: uid, label: req(40), icon: z.enum(NAV_ICONS).default('grid'), image: optMedia, link: linkSchema, startsAt: iso, endsAt: iso }).strict();
+
+/* ---------------------------------------------------------------- rodapé
+   Conteúdo e aparência do dono; a estrutura fica: sempre no fim da página, com a política de privacidade, trocas e
+   garantia, os dados legais e a assinatura de quem fez o site (nada disso some por configuração). */
+const httpsUrl = z.string().trim().max(300).url().refine(u => /^https:\/\/[^\s/$.?#].[^\s]*$/i.test(u), 'Use um endereço que comece com https://');
+export const footerLinkSchema = z.union([linkSchema, z.object({ kind: z.literal('url'), url: httpsUrl }).strict()]);
+export const SOCIAL_NETWORKS = ['instagram', 'facebook', 'youtube', 'tiktok', 'x', 'linkedin'] as const;
+export const footerSchema = z.object({
+  name: text(80).default(''),                 // '' = nome da loja
+  showLogo: z.boolean().default(true),
+  description: text(400).default(''),
+  location: text(120).default(''), address: text(200).default(''), hours: text(120).default(''),
+  delivery: text(160).default(''), warranty: text(160).default(''),
+  shopTitle: text(40).default('Comprar'), showCategories: z.boolean().default(true),
+  contactTitle: text(40).default('Atendimento'), whatsapp: z.boolean().default(true),
+  email: z.string().trim().max(120).email().or(z.literal('')).default(''),
+  socials: z.array(z.object({ network: z.enum(SOCIAL_NETWORKS), url: httpsUrl }).strict()).max(8).default([]),
+  columns: z.array(z.object({ id: uid, title: req(40), links: z.array(z.object({ id: uid, label: req(60), link: footerLinkSchema }).strict()).max(12).default([]) }).strict()).max(4).default([]),
+  legal: text(600).default(''), copyright: text(160).default(''),
+  background: z.enum(['none', 'panel', 'deep', 'stage', 'brand']).default('none'),
+  align: z.enum(['start', 'center']).default('start'),
+  divider: z.boolean().default(true),
+  columnsLayout: z.enum(['auto', '2', '3', '4']).default('auto')
+}).strict().superRefine((f, ctx) => {
+  if (new Set(f.columns.map(c => c.id)).size !== f.columns.length) ctx.addIssue({ code: 'custom', message: 'Coluna repetida no rodapé' });
+});
+export type Footer = z.infer<typeof footerSchema>;
 
 /** Desconto coletivo da prateleira ("Aplicar desconto na prateleira"). */
 export const shelfDiscountSchema = z.object({
@@ -209,6 +239,24 @@ export const componentSchema = z.discriminatedUnion('type', [
   // catOrder: ordem das categorias (as que faltarem, inclusive novas, entram no fim, na ordem do cadastro).
   // sorts: ordem dos produtos por categoria; 'manual' guarda a lista (produtos novos entram no fim).
   // Só ids: nada de nome, URL ou slug muda. Preço usado para ordenar é sempre o público, calculado na loja.
+  // Componentes institucionais obrigatórios (como o catálogo: um de cada, sempre visíveis, sozinhos no espaço).
+  // O conteúdo é do dono; o padrão (o que a loja mostrava) é montado pelo painel na primeira edição.
+  c('howto', {
+    title: req(80), subtitle: text(160).default(''), description: text(400).default(''),
+    marker: z.enum(['number', 'icon', 'none']).default('number'),
+    columns: z.enum(['auto', '2', '3', '4']).default('auto'),
+    steps: z.array(instItem).min(1).max(8),
+    button: button.nullable().default(null)
+  }),
+  c('about', {
+    title: req(80), subtitle: text(160).default(''), description: text(600).default(''),
+    marker: z.enum(['icon', 'none']).default('icon'),
+    columns: z.enum(['auto', '2', '3', '4']).default('auto'),
+    items: z.array(instItem).max(12).default([]),
+    image: optMedia, imageAlt: text(160).default(''),
+    showContact: z.boolean().default(true),
+    button: button.nullable().default(null)
+  }),
   // looks: aparência própria de cada prateleira de categoria (mesmas opções da prateleira convencional).
   //   Só aparência: quais produtos entram continua automático (categoria + ordem acima). Sem entrada = padrão.
   c('catalog', {
@@ -229,6 +277,9 @@ export const componentSchema = z.discriminatedUnion('type', [
     if (v.source === 'vimeo' && !vimeo.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do Vimeo inválido' });
   }
   if (v.type === 'catalog' && (v.visibility !== 'all' || v.startsAt || v.endsAt)) ctx.addIssue({ code: 'custom', message: 'O catálogo completo aparece sempre, em qualquer tela' });
+  if ((v.type === 'howto' || v.type === 'about') && (v.visibility !== 'all' || v.startsAt || v.endsAt)) ctx.addIssue({ code: 'custom', message: `“${(SYSTEM_NAMES as Record<string, string>)[v.type]}” aparece sempre, em qualquer tela` });
+  if (v.type === 'howto' && new Set(v.steps.map((x: any) => x.id)).size !== v.steps.length) ctx.addIssue({ code: 'custom', message: 'Etapa repetida' });
+  if (v.type === 'about' && new Set(v.items.map((x: any) => x.id)).size !== v.items.length) ctx.addIssue({ code: 'custom', message: 'Diferencial repetido' });
   if (v.type === 'catalog' && new Set(v.looks.map((l: any) => l.cat)).size !== v.looks.length) ctx.addIssue({ code: 'custom', message: 'Aparência repetida para a mesma categoria' });
   if (v.type === 'popup') {
     if (v.videoSource === 'youtube' && !youtube.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do YouTube inválido' });
@@ -251,13 +302,24 @@ export const sectionSchema = z.object({
   components: z.array(componentSchema).max(40)
 }).strict().refine(s => !s.startsAt || !s.endsAt || s.startsAt < s.endsAt, { message: 'Período inválido' })
   .refine(s => !hasCatalog(s) || (s.components.length === 1 && s.visibility === 'all' && !s.startsAt && !s.endsAt),
-    { message: 'O catálogo completo fica sozinho no seu espaço e aparece sempre' });
+    { message: 'O catálogo completo fica sozinho no seu espaço e aparece sempre' })
+  .refine(s => { const t = systemType(s); return !t || t === 'catalog' || (s.components.length === 1 && s.visibility === 'all' && !s.startsAt && !s.endsAt); },
+    { message: 'Os componentes institucionais ficam sozinhos no seu espaço e aparecem sempre' });
 
-/** O espaço tem o catálogo completo? (aceita o payload já analisado ou o JSON cru gravado no banco) */
-export function hasCatalog(payload: unknown): boolean {
-  const p: any = typeof payload === 'string' ? (() => { try { return JSON.parse(payload); } catch { return null; } })() : payload;
-  return !!p && Array.isArray(p.components) && p.components.some((c: any) => c && c.type === 'catalog');
+/** Partes obrigatórias da página: uma de cada, sempre visíveis, sem excluir nem duplicar; mudam de lugar e de aparência. */
+export const SYSTEM_TYPES = ['catalog', 'howto', 'about'] as const;
+export type SystemType = typeof SYSTEM_TYPES[number];
+export const SYSTEM_NAMES: Record<SystemType, string> = { catalog: 'Catálogo completo', howto: 'Como comprar', about: 'Sobre a loja' };
+const parsePayload = (payload: unknown): any => typeof payload === 'string' ? (() => { try { return JSON.parse(payload); } catch { return null; } })() : payload;
+/** Tipo obrigatório que o espaço contém (aceita o payload já analisado ou o JSON cru gravado no banco), ou null. */
+export function systemType(payload: unknown): SystemType | null {
+  const p = parsePayload(payload);
+  if (!p || !Array.isArray(p.components)) return null;
+  const c = p.components.find((x: any) => x && (SYSTEM_TYPES as readonly string[]).includes(x.type));
+  return c ? c.type : null;
 }
+/** O espaço tem o catálogo completo? (aceita o payload já analisado ou o JSON cru gravado no banco) */
+export function hasCatalog(payload: unknown): boolean { return systemType(payload) === 'catalog'; }
 
 export const promoItemSchema = z.object({
   productId: slug,

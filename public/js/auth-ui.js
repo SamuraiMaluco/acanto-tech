@@ -193,21 +193,20 @@
     return 'https://wa.me/' + String(S.whatsapp).replace(/\D/g, '') + '?text=' + encodeURIComponent('Olá! Vim pelo site da ' + (S.name || 'loja') + ' e tenho interesse em: ' + summary.title + ' (' + summary.detail + '). Gostaria de confirmar valor e disponibilidade.');
   }
 
+  /* Pré-venda sem login: a escolha vai direto ao servidor, que revalida produto, variante, disponibilidade, oferta e
+     preço e devolve a mensagem pronta para o WhatsApp. Nenhum dado pessoal é pedido ou enviado. */
   async function purchase(selection, summary) {
-    try { sessionStorage.setItem(PENDING, JSON.stringify({ selection: selection, summary: summary || null, at: Date.now() })); } catch (e) { /* sem armazenamento: segue sem retomar */ }
     var toast = window.AcantoToast || function (m) { alert(m); };
+    if (!selection) return;
     try {
-      var me = await api('/api/me');
-      if (!me.user) { await open({ reason: 'purchase', summary: summary, waUrl: waDirect(summary) }); return; }
-      if (!selection) return;
-      // O servidor revalida produto, variante, disponibilidade, oferta e preço e devolve a mensagem pronta.
       var d = await api('/api/purchase', selection);
-      try { sessionStorage.removeItem(PENDING); } catch (e) { /* ignore */ }
       review(d, summary);
     } catch (e) {
-      try { sessionStorage.removeItem(PENDING); } catch (x) { /* ignore */ }
       // Preço mudou, oferta terminou ou opção esgotou: a página do produto mostra e pede confirmação.
       if (e.data && /^(changed|unavailable|missing)$/.test(e.data.code || '')) { window.dispatchEvent(new CustomEvent('acanto:purchase-issue', { detail: e.data })); return; }
+      // Sem resposta do servidor (rede, limite): segue para o WhatsApp com a escolha resumida, sem travar a compra.
+      var direct = waDirect(summary);
+      if (direct && (!e.status || e.status === 429 || e.status >= 500)) { review({ url: direct, message: decodeURIComponent(direct.split('?text=')[1] || '') }, summary); return; }
       toast(e.message, 'error');
     }
   }
@@ -223,18 +222,8 @@
     dlg.addEventListener('close', function () { dlg.remove(); });
     document.body.append(dlg); dlg.showModal(); go.focus();
   }
-  async function resume() {
-    var raw = null; try { raw = JSON.parse(sessionStorage.getItem(PENDING) || 'null'); } catch (e) { raw = null; }
-    if (!raw) return;
-    var sel = raw.selection || raw; // compatível com o formato anterior
-    if (raw.at && Date.now() - raw.at > 3600000) { try { sessionStorage.removeItem(PENDING); } catch (e) { /* ignore */ } return; }
-    try {
-      var me = await api('/api/me');
-      if (!me.user) return;
-      if (window.restoreAcantoSelection) window.restoreAcantoSelection(sel);
-      await purchase(sel, raw.summary);
-    } catch (e) { console.warn('Seleção pendente não recuperada'); }
-  }
+  // Versões anteriores guardavam a escolha para retomar depois do login; o login não é mais exigido: só limpa.
+  async function resume() { try { sessionStorage.removeItem(PENDING); } catch (e) { /* ignore */ } }
   // Volta do Google com erro (cancelado, conta recusada…): avisa e limpa a URL.
   try {
     var qs = new URLSearchParams(location.search);

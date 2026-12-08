@@ -574,6 +574,11 @@ button.back-link { background: none; border: 0; padding: 4px 0; font: inherit; f
    Evolução comercial: cadastro multimarcas, descontos, prateleiras, editor em três áreas
    ====================================================================== */
 .cat-line { grid-template-columns: 1.3fr 1fr 1fr 1fr auto auto; }
+.cat-acts { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.cat-del { color: var(--muted); } .cat-del:hover { color: var(--danger); }
+.cat-delete .cd-body { display: grid; gap: 10px; margin: 6px 0 18px; } .cat-delete .cd-body p { margin: 0; }
+.cd-deps { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; color: var(--text-2); }
+.note.warn { background: rgba(255, 107, 94, .1); border-color: rgba(255, 107, 94, .35); margin: 0; }
 .cat-line.sub { padding-left: 34px; } .cat-line.sub input:first-child { border-left: 2px solid var(--line-2); }
 .wiz-sec { display: grid; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
 .wiz-sec > h3 { font-size: 16px; letter-spacing: -.01em; }
@@ -901,3 +906,20 @@ button.mi-body { background: none; border: 0; padding: 0; color: inherit; font: 
 .look-formats input:checked + .look-fmt { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .look-formats input:focus-visible + .look-fmt { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 420px) { .look-formats { grid-template-columns: 1fr; } .look-fmt { grid-template-columns: 64px 1fr; grid-template-rows: auto auto; column-gap: 10px; } .look-fmt .lib-thumb { grid-row: span 2; margin: 0; } }
+
+/* ---- Rodapé e componentes institucionais no editor ---- */
+.foot-social-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.foot-link { display: grid; gap: 6px; padding: 10px 0; border-top: 1px dashed var(--line); }
+.ve-row-inst .ve-row-main small { white-space: normal; }
+@media (max-width: 420px) { .foot-social-row { grid-template-columns: 1fr auto; } .foot-social-row > .afield:first-child { grid-column: 1 / -1; } }
+
+/* ---- Política de privacidade ---- */
+.legal-meta { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+.legal-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.legal-edit textarea#lg-body { width: 100%; font-size: 14px; line-height: 1.55; resize: vertical; }
+.legal-prev-card { max-height: 78vh; overflow: auto; position: sticky; top: 16px; }
+.legal-preview { padding: 0; max-width: none; }
+.legal-prev-card h1 { font-size: 26px; letter-spacing: -.02em; margin: 4px 0 6px; }
+.legal-hist { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.legal-hist li { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+@media (max-width: 1000px) { .legal-grid { grid-template-columns: 1fr; } .legal-prev-card { position: static; max-height: none; } }
