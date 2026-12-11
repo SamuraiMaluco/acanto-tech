@@ -305,11 +305,15 @@
 
   /* ---------- cabeçalho, menu e busca ---------- */
   var header;
+  /* Logo oficial no topo: leva ao início da loja ("/"). Arquivo leve para telas comuns e o original para telas
+     de alta densidade; o texto alternativo dá o nome do link para leitores de tela. Mesmo HTML de index.html. */
+  var LOGO_LINK = '<a class="logo logo-mark" href="/" title="' + esc(S.name) + ' · página inicial">' +
+    '<img src="/img/acanto-logo-sm.png" srcset="/img/acanto-logo-sm.png 1x, /img/acanto-logo.png 2x" width="34" height="36" alt="' + esc(S.name) + '" decoding="async"></a>';
   function renderHeader() {
     header = $('#header');
     header.innerHTML =
       '<div class="nav wrap">' +
-        '<a class="logo" href="#inicio" aria-label="' + esc(S.name) + ', início">' + esc(S.logo[0]) + '<b>' + esc(S.logo[1]) + '</b></a>' +
+        LOGO_LINK +
         '<nav class="links" id="links" aria-label="Categorias"></nav>' +
         '<div class="tools">' +
           '<div class="search" id="search" role="search">' + SEARCH_ICON +
@@ -364,6 +368,21 @@
       if (o) q.focus(); else hideResults();
     });
     $('#account-link').addEventListener('click', function () { window.AcantoAuth.open({ opener: this }); });
+    // Logo: volta ao estado inicial da loja sem recarregar (sem repetir a abertura): fecha menu, busca e
+    // resultados, limpa a busca e os filtros de condição das prateleiras, sai de produto/explorar/favoritos e
+    // sobe ao topo. Ctrl/Cmd/Shift/clique do meio seguem o link normal ("/", abre em outra aba).
+    header.querySelector('.logo-mark').addEventListener('click', function (e) {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault(); goHome();
+    });
+    function goHome() {
+      closeMega(); closeMenu(); closeSearch(); hideResults(); q.value = '';
+      $$('#home .chips').forEach(function (g) { var all = g.querySelector('.chip[data-f=""]'); if (all && !all.classList.contains('on')) all.click(); });
+      var onPage = !$('#product').hidden;
+      if (PREVIEW) { if (location.hash && location.hash !== '#inicio') { location.hash = '#inicio'; return; } }
+      else if (location.pathname !== '/' || location.hash) { history.pushState(null, '', '/'); route(); if (onPage) return; }
+      window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+    }
 
     function hideResults() { results.hidden = true; q.setAttribute('aria-expanded', 'false'); }
     attachSearch(q, results, function () { closeSearch(); });

@@ -78,6 +78,12 @@ main { min-height: 100vh; min-height: 100svh; }
 .nav { display: flex; align-items: center; gap: 28px; height: var(--header-h); }
 .logo { font-weight: 700; font-size: 19px; letter-spacing: -.025em; white-space: nowrap; }
 .logo b { color: var(--accent); margin-left: 4px; }
+/* Logo oficial no topo: altura fixa, proporção preservada, área de toque de 44px e foco visível. */
+.logo-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px; margin-left: -5px; border-radius: 10px; cursor: pointer; transition: opacity var(--dur-fast), transform var(--dur-fast); }
+.logo-mark img { display: block; height: 36px; width: auto; object-fit: contain; }
+.logo-mark:hover { opacity: .82; }
+.logo-mark:active { transform: scale(.96); }
+.logo-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .links { display: flex; gap: 24px; font-size: var(--fs-sm); }
 .links a { color: var(--text-2); padding: 18px 0; transition: color var(--dur-fast); }
 .links a:hover, .links a:focus-visible { color: var(--text); }
@@ -492,6 +498,8 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
   .card { flex-basis: 172px; }
   .grid4 { grid-template-columns: 1fr; }
   .logo { font-size: 18px; }
+  .logo-mark { margin-left: -7px; }
+  .logo-mark img { height: 32px; }
   .account-link { font-size: 12px; padding: 0 10px; }
   .slide h2 { font-size: 32px; }
   .custom-grid { grid-template-columns: 1fr 1fr; gap: 24px 14px; }
