@@ -24,6 +24,18 @@ export const photoBgSchema = z.object({ style: z.enum(PHOTO_STAGES).default('gra
 export const photoStageSchema = photoBgSchema.extend({ hero: z.boolean().default(false) }).strict();
 export const PHOTO_STAGE_DEFAULT = { style: 'graphite' as const, c1: '#2a2a30', c2: '#0d0d10', hero: false };
 const visibility = z.enum(['all', 'desktop', 'mobile']).default('all');
+/** Fotos de uma prateleira/componente: qual versão da foto do produto aparece AQUI e como ela assenta no fundo.
+ *  Não muda o produto nem as outras partes do site. source: 'default' = foto principal do produto (a da 1ª cor
+ *  ou a 1ª da galeria); 'cutout' = a versão sem fundo dessa foto, quando existir (senão, a principal).
+ *  blend: 'auto' = como sempre (palco das fotos); 'integrate' = sem caixa, o recorte fica sobre o fundo da
+ *  prateleira e foto com fundo vira um quadro que preenche o espaço; 'original' = foto inteira, sem corte,
+ *  com o fundo dela. picks: foto escolhida à mão para um produto (só mídia da biblioteca). */
+export const shelfPhotoSchema = z.object({
+  source: z.enum(['default', 'cutout']).default('default'),
+  blend: z.enum(['auto', 'integrate', 'original']).default('auto'),
+  picks: z.array(z.object({ id: slug, src: mediaRef }).strict()).max(200).default([])
+}).strict().superRefine((v, ctx) => { if (new Set(v.picks.map(x => x.id)).size !== v.picks.length) ctx.addIssue({ code: 'custom', message: 'Foto escolhida duas vezes para o mesmo produto' }); });
+export type ShelfPhoto = z.infer<typeof shelfPhotoSchema>;
 
 export const linkSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('product'), id: slug }).strict(),
@@ -195,6 +207,7 @@ export const catalogLookSchema = z.object({
   subtitle: text(240).default(''),
   priceDisplay: z.enum(['auto', 'current', 'from', 'consult', 'hide']).default('auto'),
   photoBg: photoBgSchema.nullable().default(null),
+  photo: shelfPhotoSchema.nullable().default(null),
   background: z.enum(['none', 'panel', 'deep', 'stage', 'brand']).default('none'),
   spacing: z.enum(['compact', 'normal', 'airy']).default('normal'),
   width: z.enum(['contained', 'wide']).default('contained'),
@@ -217,11 +230,13 @@ export const componentSchema = z.discriminatedUnion('type', [
     priceDisplay: z.enum(['auto', 'current', 'from', 'consult', 'hide']).default('auto'),
     // Fundo das fotos só nesta prateleira (null = o mesmo da loja).
     photoBg: photoBgSchema.nullable().default(null),
+    // Qual foto de cada produto aparece nesta prateleira e como ela assenta no fundo (null = como sempre).
+    photo: shelfPhotoSchema.nullable().default(null),
     discount: shelfDiscountSchema.default({ enabled: false, mode: 'percent', value: 0, condition: '', conditionLabel: '', name: '', applyTo: 'listed', listed: [], excludeProducts: [], excludeVariants: [], startsAt: null, endsAt: null, show: { badge: true, strike: true, saved: false, countdown: false } })
   }),
   c('quicknav', { title: text(80).default(''), items: z.array(navItemSchema).min(1).max(16), style: z.enum(['icons', 'photos', 'chips']).default('icons') }),
   c('recent', { title: text(120).default('Vistos recentemente') }),
-  c('featured', { productId: slug, title: text(160).default(''), text: text(600).default(''), side: z.enum(['left', 'right']).default('left') }),
+  c('featured', { productId: slug, title: text(160).default(''), text: text(600).default(''), side: z.enum(['left', 'right']).default('left'), photo: shelfPhotoSchema.nullable().default(null) }),
   c('image', { src: mediaRef, alt: req(160), ratio: z.enum(['auto', '16:9', '4:3', '1:1', '21:9', '3:4']).default('auto'), caption: text(200).default(''), link: linkSchema.nullable().default(null) }),
   // Galeria / carrossel multimídia: fotos e vídeos (próprios, YouTube ou Vimeo) misturados, na ordem escolhida.
   // Itens antigos ({ src, alt }) continuam válidos: kind assume 'image'.

@@ -26,9 +26,9 @@ beforeEach(() => { for (const k of Object.keys(store)) store[k].length = 0; });
 test('schema: cada categoria tem a própria aparência; padrões = prateleira de sempre', () => {
   const c = componentSchema.parse(catalog([AIR, MAC]).components[0]) as any;
   assert.equal(c.looks.length, 2);
-  assert.deepEqual(c.looks[0], { cat: 'airpods', layout: 'carousel', subtitle: '', priceDisplay: 'auto', photoBg: { style: 'glow', c1: '#2a2a30', c2: '#0d0d10' }, background: 'deep', spacing: 'normal', width: 'contained', align: 'start', animation: 'none' });
+  assert.deepEqual(c.looks[0], { cat: 'airpods', layout: 'carousel', subtitle: '', priceDisplay: 'auto', photoBg: { style: 'glow', c1: '#2a2a30', c2: '#0d0d10' }, photo: null, background: 'deep', spacing: 'normal', width: 'contained', align: 'start', animation: 'none' });
   assert.equal(c.looks[1].layout, 'grid'); assert.equal(c.looks[1].width, 'wide');
-  assert.deepEqual(catalogLookSchema.parse({ cat: 'watch' }), { cat: 'watch', layout: 'shelf', subtitle: '', priceDisplay: 'auto', photoBg: null, background: 'none', spacing: 'normal', width: 'contained', align: 'start', animation: 'none' });
+  assert.deepEqual(catalogLookSchema.parse({ cat: 'watch' }), { cat: 'watch', layout: 'shelf', subtitle: '', priceDisplay: 'auto', photoBg: null, photo: null, background: 'none', spacing: 'normal', width: 'contained', align: 'start', animation: 'none' });
   // Catálogo gravado antes desta versão continua válido, sem aparência própria.
   assert.deepEqual((componentSchema.parse({ type: 'catalog', id: 'x', catOrder: [], sorts: [] }) as any).looks, []);
 });

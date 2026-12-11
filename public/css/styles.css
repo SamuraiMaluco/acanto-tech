@@ -925,3 +925,28 @@ img[data-probe]:not([data-fit]) { opacity: 0; animation: probe-reveal 0s 1.5s fo
 .ve-edit #footer.ve-selected { outline: 3px solid var(--accent); outline-offset: -3px; }
 .doc .doc-date { color: var(--muted); font-size: var(--fs-sm); margin: -8px 0 24px; }
 .doc ul { padding-left: 20px; display: grid; gap: 6px; margin: 8px 0; }
+
+/* ---------- fotos por prateleira: como a foto assenta no fundo (escolha do editor; sections.js › photoClass) ----------
+   Sem escolha (padrão) nada muda. Só vale dentro da prateleira/componente que escolheu; página do produto, carrossel
+   do topo e as outras prateleiras seguem iguais. Seletores com a classe do próprio bloco para vencer os fundos
+   claros (.bg-stage) sem !important. */
+/* Integrar ao fundo da prateleira: sem caixa nem contorno. O recorte pousa direto no fundo da prateleira, um pouco
+   maior e com sombra suave; foto com fundo liso vira um quadro da cor dela; foto comum preenche o quadro. */
+:is(.bc-products, .row.cat-look, .spotlight).ph-integrate { --shelf: transparent; --shelf-edge: none; --shelf-hover: none; }
+:is(.bc-products, .row.cat-look, .spotlight).ph-integrate .card-img,
+:is(.bc-products, .row.cat-look, .spotlight).ph-integrate .spot-stage { background: transparent; box-shadow: none; }
+:is(.bc-products, .row.cat-look, .spotlight).ph-integrate .card-img:has(> img[data-fit="flat"]),
+:is(.bc-products, .row.cat-look, .spotlight).ph-integrate .spot-stage:has(> img[data-fit="flat"]) { background: var(--edge, transparent); }
+:is(.bc-products, .row.cat-look, .spotlight).ph-integrate .card-img img[data-fit="cutout"] { width: 88%; height: 88%; filter: drop-shadow(0 14px 18px rgba(0, 0, 0, .42)); }
+:is(.bc-products, .row.cat-look, .spotlight).ph-integrate .spot-stage > img[data-fit="cutout"] { width: 86%; height: 88%; filter: drop-shadow(0 22px 26px rgba(0, 0, 0, .45)); }
+:is(.bc-products, .row.cat-look, .spotlight).ph-integrate .spot-stage > img[data-fit="photo"] { object-fit: cover; }
+:is(.bc-products, .row.cat-look, .spotlight).ph-integrate .card:hover .card-img { box-shadow: none; }
+/* fundos claros (prateleira "Claro" ou fotos claras): sombra mais leve */
+:is(.bsec.bg-stage, .stage-light) :is(.bc-products, .spotlight).ph-integrate img[data-fit="cutout"],
+.row.cat-look.bg-stage.ph-integrate img[data-fit="cutout"], .row.cat-look.stage-light.ph-integrate img[data-fit="cutout"],
+:is(.bc-products, .spotlight).stage-light.ph-integrate img[data-fit="cutout"] { filter: drop-shadow(0 12px 14px rgba(0, 0, 0, .16)); }
+/* Manter fundo original: a foto aparece inteira (sem corte), com o fundo dela; a caixa continua a do palco.
+   Fundo liso já some na cor da foto; foto comum deixa de ser cortada para preencher. */
+:is(.bc-products, .row.cat-look, .spotlight).ph-original .card-img > img[data-fit="photo"],
+:is(.bc-products, .row.cat-look, .spotlight).ph-original .spot-stage > img[data-fit="photo"] { object-fit: contain; }
+:is(.bc-products, .row.cat-look, .spotlight).ph-original .card-img > img[data-fit="cutout"] { width: 80%; height: 80%; }

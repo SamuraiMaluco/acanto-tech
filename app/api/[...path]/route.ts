@@ -16,6 +16,7 @@ import {productTitle,productDescription,storeInfo,siteOrigin,indexing,requestHos
 import {forgetRemoved} from '../../../lib/product-lifecycle';
 import {forgetRemovedCategory} from '../../../lib/category-lifecycle';
 import {mediaRoute} from '../../../lib/media-tools';
+import {cutoutMap,cutoutsOf} from '../../../lib/product-photos';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -33,12 +34,12 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
    if(Number(req.headers.get('content-length')||0)>(p==='admin/upload-video'?VIDEO_MAX+1024*1024:9*1024*1024))return fail(413,'Arquivo muito grande');
   }
   if(p==='catalog'&&method==='GET'){
-   const c=await loadCommerce(),blocks=await activeBlocks(),show=c.show;
+   const c=await loadCommerce(),blocks=await activeBlocks(),show=c.show,cuts=await cutoutMap(c.products);
    // price = preço base com desconto de blocos antigos; basePrice = preço normal. Produto com preço privado (geral ou dele) sai sem nenhum valor.
-   const products=c.products.map(x=>{const pub=publicProduct({...x,priceCents:offerPrice(x.priceCents,x.id,blocks)},show);return {...pub,seoTitle:productTitle(decode(x),storeInfo().name).title,originalPrice:pub.priceHidden?0:x.priceCents/100,basePrice:pub.priceHidden?0:x.priceCents/100};});
+   const products=c.products.map(x=>{const pub=publicProduct({...x,priceCents:offerPrice(x.priceCents,x.id,blocks)},show);return {...pub,cutouts:cutoutsOf(x,cuts),seoTitle:productTitle(decode(x),storeInfo().name).title,originalPrice:pub.priceHidden?0:x.priceCents/100,basePrice:pub.priceHidden?0:x.priceCents/100};});
    const priced=new Set(products.filter(x=>!x.priceHidden).map(x=>x.id)),pubList=products.map(x=>({id:x.id,cat:x.cat,brand:x.brand,cond:x.cond,available:x.available,publishedAt:x.publishedAt}));
    // Prateleiras chegam com a lista final de produtos; a configuração do desconto não sai (as ofertas já trazem o resultado).
-   const sections=(c.sections as any[]).map(s=>({...s,components:s.components.map((k:any)=>k.type!=='products'?k:{id:k.id,type:k.type,span:k.span,align:k.align,animation:k.animation,visibility:k.visibility,startsAt:k.startsAt,endsAt:k.endsAt,title:k.title,subtitle:k.subtitle,layout:k.layout,priceDisplay:k.priceDisplay,photoBg:k.photoBg??null,productIds:resolveShelf(k,pubList,c.cats).filter(id=>!k.hidden.includes(id)),offerId:k.discount?.enabled?'prateleira-'+s.id+'-'+k.id:''})}));
+   const sections=(c.sections as any[]).map(s=>({...s,components:s.components.map((k:any)=>k.type!=='products'?k:{id:k.id,type:k.type,span:k.span,align:k.align,animation:k.animation,visibility:k.visibility,startsAt:k.startsAt,endsAt:k.endsAt,title:k.title,subtitle:k.subtitle,layout:k.layout,priceDisplay:k.priceDisplay,photoBg:k.photoBg??null,photo:k.photo??null,productIds:resolveShelf(k,pubList,c.cats).filter(id=>!k.hidden.includes(id)),offerId:k.discount?.enabled?'prateleira-'+s.id+'-'+k.id:''})}));
    const promotions=publicPromotions(c.promos as any,show).map((pr:any)=>({...pr,items:pr.items.map((i:any)=>priced.has(i.productId)||i.mode==='percent'?i:{...i,value:0})}));
    return json({categories:c.cats,serverTime:Date.now(),blocks:blocks.map(b=>({...b,discounts:{}})),sections,promotions,offers:publicOffers(c.offers,priced),products,showPrices:show,settings:publicSettings(c.settings,show,{products:new Set(products.map((x:any)=>x.id)),sections:new Set(sections.map((x:any)=>x.id)),promotions:new Set(promotions.map((x:any)=>x.id)),cats:new Set(c.cats.map((x:any)=>x.id)),brands:new Set(products.map((x:any)=>String(x.brand||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')).filter(Boolean))})});
   }

@@ -134,13 +134,18 @@ window.AcantoSections = (function () {
 
   /** Corpo de uma prateleira de produtos nos formatos existentes: 'grid' (grade), 'carousel' (um produto grande
    *  por vez) ou 'shelf' (cards em rolagem lateral). Usado pelas prateleiras convencionais e pelas do catálogo. */
-  function shelfBody(list, layout, ctx, mode, label) {
-    if (layout === 'grid') { var grid = el('div', 'custom-grid'); cardsInto(grid, list, ctx, mode); return grid; }
-    if (layout === 'carousel') return scroller(list.map(function (p) { return spotlight(p, ctx, 'left', '', '', mode); }), label, 'spot-track');
-    var w = scroller([], label); cardsInto(w.querySelector('.track'), list, ctx, mode); return w;
+  function shelfBody(list, layout, ctx, mode, label, photo) {
+    if (layout === 'grid') { var grid = el('div', 'custom-grid'); cardsInto(grid, list, ctx, mode, photo); return grid; }
+    if (layout === 'carousel') return scroller(list.map(function (p) { return spotlight(p, ctx, 'left', '', '', mode, photo); }), label, 'spot-track');
+    var w = scroller([], label); cardsInto(w.querySelector('.track'), list, ctx, mode, photo); return w;
+  }
+  /** Como as fotos assentam no fundo (escolha da prateleira): classe ph-integrate / ph-original; padrão = nenhuma. */
+  function photoClass(node, photo) {
+    node.classList.remove('ph-integrate', 'ph-original');
+    if (photo && (photo.blend === 'integrate' || photo.blend === 'original')) node.classList.add('ph-' + photo.blend);
   }
   function productsHTML(ids, ctx) { return ids.map(ctx.byId).filter(Boolean); }
-  function cardsInto(container, list, ctx, mode) { container.innerHTML = list.map(function (p) { return ctx.card(p, mode); }).join(''); } // card() escapa todo o conteúdo
+  function cardsInto(container, list, ctx, mode, photo) { container.innerHTML = list.map(function (p) { return ctx.card(p, mode, photo || null); }).join(''); } // card() escapa todo o conteúdo
   /** Produtos de uma prateleira. Na loja o servidor já manda a lista pronta; na prévia (rascunho) a seleção automática é feita aqui. */
   function shelfList(c, ctx) {
     var ids = c.feed && window.AcantoPricing && window.AcantoPricing.resolveShelf ? window.AcantoPricing.resolveShelf(c, ctx.products || [], ctx.cats || [], ctx.now) : c.productIds || [];
@@ -313,7 +318,8 @@ window.AcantoSections = (function () {
       }
       if (head.children.length) g.append(head);
       if (c.photoBg) applyStage(g, c.photoBg);
-      g.append(shelfBody(list, c.layout, ctx, mode, c.title || 'Produtos'));
+      photoClass(g, c.photo);
+      g.append(shelfBody(list, c.layout, ctx, mode, c.title || 'Produtos', c.photo));
       return g;
     },
     quicknav: function (c, ctx) {
@@ -332,7 +338,7 @@ window.AcantoSections = (function () {
       var w = scroller([], c.title || 'Vistos recentemente'); cardsInto(w.querySelector('.track'), list, ctx); g.append(w);
       return g;
     },
-    featured: function (c, ctx) { var p = ctx.byId(c.productId); return p ? spotlight(p, ctx, c.side, c.title, c.text) : null; },
+    featured: function (c, ctx) { var p = ctx.byId(c.productId); if (!p) return null; var s = spotlight(p, ctx, c.side, c.title, c.text, undefined, c.photo); photoClass(s, c.photo); return s; },
     image: function (c, ctx) {
       if (!media(c.src)) return null;
       var f = el('figure', 'bc-image ratio-' + c.ratio.replace(':', '-')), img = el('img'); img.src = c.src; img.alt = c.alt; img.loading = 'lazy'; img.decoding = 'async';
@@ -393,9 +399,9 @@ window.AcantoSections = (function () {
     divider: function (c) { return el(c.style === 'line' ? 'hr' : 'div', 'bc-divider ' + c.style); }
   };
 
-  function spotlight(p, ctx, side, title, text, mode) {
+  function spotlight(p, ctx, side, title, text, mode, photo) {
     var s = el('article', 'spotlight side-' + (side || 'left')); s.dataset.id = p.id;
-    var stage = el('a', 'spot-stage'); stage.href = window.AcantoProductHref ? window.AcantoProductHref(p.id) : '#p-' + p.id; stage.innerHTML = ctx.art(p, 0); stage.setAttribute('aria-label', p.name); // art() escapa todo o conteúdo
+    var stage = el('a', 'spot-stage'); stage.href = window.AcantoProductHref ? window.AcantoProductHref(p.id) : '#p-' + p.id; stage.innerHTML = ctx.art(p, 0, false, false, photo && ctx.photoSrc ? ctx.photoSrc(p, photo) : ''); stage.setAttribute('aria-label', p.name); // art() escapa todo o conteúdo
     var body = el('div', 'spot-body');
     var price = ctx.priceInfo(p);
     var tags = el('p', 'tags'); if (p.brand) tags.append(el('span', 'brand', p.brand)); if (p.cond) tags.append(el('span', 'cond', p.cond)); if (price.badge) { var pb = el('span', 'badge', price.badge); if (price.accent) { pb.style.background = price.accent; pb.style.color = '#111'; } tags.append(pb); } if (p.badge) tags.append(el('span', 'badge', p.badge));
@@ -543,5 +549,5 @@ window.AcantoSections = (function () {
     });
     if (o.init) Object.keys(o.slots).forEach(function (k) { o.init(o.slots[k]); });
   }
-  return { render: render, rich: rich, videoBlock: videoBlock, slideshow: slideshow, button: button, linkHref: linkHref, stageVars: stageVars, applyStage: applyStage, shelfBody: shelfBody };
+  return { render: render, rich: rich, videoBlock: videoBlock, slideshow: slideshow, button: button, linkHref: linkHref, stageVars: stageVars, applyStage: applyStage, shelfBody: shelfBody, photoClass: photoClass };
 })();

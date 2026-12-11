@@ -92,6 +92,98 @@
     }
     draw(); return box;
   }
+  /* ---------- fotos por prateleira: qual versão da foto aparece AQUI e como assenta no fundo ----------
+     Mesmas regras da loja (app.js › shelfPhoto): escolhida à mão → sem fundo (se pedida e existir) → principal.
+     "Sem fundo" = versão mais recente feita pela remoção de fundo (a mesma que o servidor manda à loja). */
+  var MEDIA_SRC = /^\/api\/media\/[a-f0-9-]{36}$/;
+  function libItem(url) { return (data.media || []).filter(function (m) { return m.url === url; })[0] || null; }
+  function stamp(m) { return new Date(m.updatedAt || m.createdAt || 0).getTime(); }
+  function cutoutOf(url) {
+    var v = (data.media || []).filter(function (m) { return m.kind === 'image' && m.source === url && m.options; }).sort(function (a, b) { return stamp(b) - stamp(a); });
+    return v.length ? v[0].url : '';
+  }
+  function mainPhoto(p) { var c = (p.colors || [])[0]; return c && c[2] ? c[2] : ((p.gallery || [])[0] || ''); }
+  function shelfPhotoOf(p, ph) {
+    var base = mainPhoto(p); if (!ph) return base;
+    var pick = (ph.picks || []).filter(function (x) { return x.id === p.id; })[0];
+    if (pick && MEDIA_SRC.test(pick.src)) return pick.src;
+    if (ph.source === 'cutout' && base && cutoutOf(base)) return cutoutOf(base);
+    return base;
+  }
+  /** Fotos que fazem sentido para o produto: as dele (cores e galeria), as versões delas (sem fundo, editadas) e,
+   *  se a foto dele já for uma versão, a original e as irmãs. Nada é copiado: são as mídias da biblioteca. */
+  function photoChoices(p) {
+    var out = [], seen = {};
+    function add(src, label) { if (!src || seen[src] || !MEDIA_SRC.test(src)) return; seen[src] = 1; out.push({ src: src, label: label }); }
+    var own = [];
+    (p.colors || []).forEach(function (c, i) { if (c[2]) own.push([c[2], i === 0 ? 'Principal' : 'Cor ' + (c[0] || i + 1)]); });
+    (p.gallery || []).forEach(function (g, i) { own.push([g, own.length ? 'Galeria ' + (i + 1) : 'Principal']); });
+    own.forEach(function (o) {
+      var m = libItem(o[0]);
+      add(o[0], o[1] + (m && m.options ? ' (sem fundo)' : ''));
+      if (m && m.source) add(m.source, 'Original · ' + o[1]);
+      (data.media || []).filter(function (v) { return v.kind === 'image' && v.url !== o[0] && (v.source === o[0] || (m && m.source && v.source === m.source)); })
+        .sort(function (a, b) { return stamp(b) - stamp(a); })
+        .forEach(function (v) { add(v.url, (v.options ? 'Sem fundo' : 'Editada') + ' · ' + o[1]); });
+    });
+    return out;
+  }
+  var BLEND_HINT = {
+    auto: 'Como as outras prateleiras: a foto fica no palco das fotos (o fundo escolhido acima).',
+    integrate: 'Sem caixa: a foto sem fundo fica direto sobre o fundo da prateleira. Foto com fundo vira um quadro que preenche o espaço, alinhado com as outras.',
+    original: 'A foto aparece inteira, sem corte, com o fundo que ela tem. Bom para fotos de estúdio que você não quer recortar.'
+  };
+  /** Painel "Fotos nesta prateleira". holder.photo: null = como sempre. ids(): produtos que aparecem aqui. */
+  function photoForm(holder, ids, ch, opt) {
+    opt = opt || {};
+    var box = h('div', { class: 'stack ph-form' }), openId = '';
+    function cfg() { var v = holder.photo || {}; return { source: v.source || 'default', blend: v.blend || 'auto', picks: (v.picks || []).slice() }; }
+    function set(fn) {
+      var v = cfg(); fn(v);
+      var keep = ids(); v.picks = v.picks.filter(function (x) { return keep.indexOf(x.id) > -1 && MEDIA_SRC.test(x.src); });
+      holder.photo = v.source === 'default' && v.blend === 'auto' && !v.picks.length ? null : v;
+      ch(); draw();
+    }
+    function draw() {
+      var v = cfg(), t = { source: v.source, blend: v.blend };
+      box.replaceChildren(
+        fSegment(t, 'source', 'Foto usada', [['default', 'Foto principal'], ['cutout', 'Sem fundo, quando houver']], function () { set(function (o) { o.source = t.source; }); }),
+        h('p', { class: 'hint', text: v.source === 'cutout' ? 'Usa a versão sem fundo da foto principal de cada produto. Quem não tem continua com a foto principal.' : 'A mesma foto que aparece no resto do site.' }),
+        fSegment(t, 'blend', 'Como a foto assenta no fundo', [['auto', 'Padrão'], ['integrate', 'Integrar ao fundo'], ['original', 'Manter fundo original']], function () { set(function (o) { o.blend = t.blend; }); }),
+        h('p', { class: 'hint', text: BLEND_HINT[v.blend] }));
+      var list = ids().map(function (id) { return data.products.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
+      if (!list.length) { box.append(h('p', { class: 'hint', text: opt.empty || 'Adicione produtos para escolher as fotos de cada um.' })); return; }
+      var rows = h('div', { class: 'ph-list', role: 'list', 'aria-label': 'Foto de cada produto aqui' });
+      list.forEach(function (p) {
+        var pick = v.picks.filter(function (x) { return x.id === p.id; })[0], src = shelfPhotoOf(p, v), base = mainPhoto(p);
+        var state = pick ? 'Escolhida para esta prateleira' : !base ? 'Sem foto: aparece a ilustração' : v.source === 'cutout' ? (cutoutOf(base) ? 'Versão sem fundo' : 'Sem versão sem fundo: usa a principal') : 'Foto principal';
+        var warn = !pick && v.source === 'cutout' && base && !cutoutOf(base);
+        var isOpen = openId === p.id;
+        var tog = h('button', { type: 'button', class: 'btn ghost small', 'aria-expanded': String(isOpen), text: isOpen ? 'Fechar' : 'Trocar foto', onclick: function () { openId = isOpen ? '' : p.id; draw(); } });
+        var row = h('div', { class: 'ph-row', role: 'listitem' }, [
+          h('span', { class: 'ph-thumb' }, [src ? h('img', { src: src, alt: '', loading: 'lazy' }) : h('span', { class: 'muted small', text: 'sem foto' })]),
+          h('span', { class: 'ph-main' }, [h('b', { text: p.name }), h('small', { class: warn ? 'ph-warn' : 'muted', text: state })]), tog]);
+        rows.append(row);
+        if (!isOpen) return;
+        var choose = function (srcPick) { set(function (o) { o.picks = o.picks.filter(function (x) { return x.id !== p.id; }); if (srcPick) o.picks.push({ id: p.id, src: srcPick }); }); };
+        var opts = [{ src: '', label: v.source === 'cutout' ? 'Automática (sem fundo, quando houver)' : 'Automática (foto principal)', show: shelfPhotoOf(p, { source: v.source, picks: [] }) }]
+          .concat(photoChoices(p).map(function (x) { return { src: x.src, label: x.label, show: x.src }; }));
+        var strip = h('div', { class: 'ph-choices', role: 'radiogroup', 'aria-label': 'Foto de ' + p.name + ' nesta prateleira' }, opts.map(function (o) {
+          var on = o.src ? !!pick && pick.src === o.src : !pick;
+          return h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), class: 'ph-choice' + (on ? ' on' : ''), title: o.label, onclick: function () { choose(o.src); } },
+            [h('span', { class: 'ph-thumb' }, [o.show ? h('img', { src: o.show, alt: '', loading: 'lazy' }) : h('span', { class: 'muted small', text: '—' })]), h('small', { text: o.label })]);
+        }));
+        if (pick && !opts.some(function (o) { return o.src === pick.src; })) strip.append(h('button', { type: 'button', role: 'radio', 'aria-checked': 'true', class: 'ph-choice on', title: 'Da biblioteca' }, [h('span', { class: 'ph-thumb' }, [h('img', { src: pick.src, alt: '' })]), h('small', { text: 'Da biblioteca' })]));
+        rows.append(h('div', { class: 'ph-pick' }, [strip, h('div', { class: 'ph-pick-acts' }, [
+          h('button', { type: 'button', class: 'link-btn', text: 'Outra foto da biblioteca…', onclick: async function () { var u = await A.pickMedia(false, 'image'); if (u[0]) choose(u[0]); } }),
+          h('small', { class: 'hint', text: 'Vale só aqui. O produto e as outras prateleiras continuam com as fotos deles. Para criar uma versão sem fundo, use Fotos e vídeos › Remover fundo.' })])]));
+      });
+      box.append(rows);
+    }
+    draw();
+    var ph = holder.photo;
+    return h('details', { class: 'opt-more ph-details' + (ph ? ' has-value' : ''), open: !!ph || !!opt.open }, [h('summary', { text: (opt.title || 'Quais fotos aparecem nesta prateleira') + (ph ? ' (personalizado)' : '') }), box]);
+  }
   function shelfFill(c) {
     // Prateleiras antigas (antes desta versão) ganham os campos novos com valores que não mudam nada.
     var d = shelfDefaults(c.layout); ['subtitle', 'feed', 'exclude', 'hidden', 'priceDisplay', 'discount', 'photoBg'].forEach(function (k) { if (c[k] === undefined) c[k] = d[k]; });
@@ -404,6 +496,8 @@
     out.push(fSelect(c, 'priceDisplay', 'Preço nos cartões', [['auto', 'Preço e oferta (padrão)'], ['current', 'Só o preço atual'], ['from', '“A partir de”'], ['consult', '“Consultar preço”'], ['hide', 'Sem preço']], ch, 'Só muda a apresentação aqui. Preço que é privado continua privado.'));
     out.push(h('details', { class: 'opt-more' + (c.photoBg ? ' has-value' : ''), open: !!c.photoBg }, [h('summary', { text: 'Fundo das fotos nesta prateleira' + (c.photoBg ? ' (personalizado)' : '') }),
       stagePicker(c.photoBg || null, function (v) { c.photoBg = v ? { style: v.style, c1: v.c1, c2: v.c2 } : null; ch(); }, { inherit: true, label: 'Fundo das fotos nesta prateleira' })]));
+    if (c.photo === undefined) c.photo = null;
+    out.push(photoForm(c, function () { return resolved(c).filter(function (id) { return (c.hidden || []).indexOf(id) < 0; }); }, ch));
     // Desconto coletivo
     var d = c.discount, dBox = h('div', { class: 'stack' }), table = h('div', { class: 'disc-table' });
     function drawTable() {
@@ -586,7 +680,8 @@
       case 'products': shelfFill(c); f.push.apply(f, shelfForm(c, ch)); break;
       case 'quicknav': f.push(fText(c, 'title', 'Título (opcional)', { max: 80 }, ch), fSegment(c, 'style', 'Aparência', [['icons', 'Ícones'], ['photos', 'Fotos grandes'], ['chips', 'Só texto']], ch), navItemsEditor(c.items, ch)); break;
       case 'recent': f.push(fText(c, 'title', 'Título', { max: 120 }, ch), h('p', { class: 'hint', text: 'Mostra os últimos produtos que o próprio cliente abriu, guardados só no aparelho dele. Para quem chega pela primeira vez, a prateleira não aparece.' })); break;
-      case 'featured': f.push(fProduct(c, 'productId', ch), fText(c, 'title', 'Título (opcional; padrão: nome do produto)', { max: 160 }, ch), fText(c, 'text', 'Texto (opcional)', { max: 600, multiline: true }, ch), fSegment(c, 'side', 'Foto', [['left', 'À esquerda'], ['right', 'À direita']], ch)); break;
+      case 'featured': f.push(fProduct(c, 'productId', ch), fText(c, 'title', 'Título (opcional; padrão: nome do produto)', { max: 160 }, ch), fText(c, 'text', 'Texto (opcional)', { max: 600, multiline: true }, ch), fSegment(c, 'side', 'Foto', [['left', 'À esquerda'], ['right', 'À direita']], ch),
+        photoForm(c, function () { return c.productId ? [c.productId] : []; }, ch, { title: 'Qual foto aparece neste destaque', empty: 'Escolha o produto para escolher a foto.' })); break;
       case 'image': f.push(fMedia(c, 'src', 'Foto', 'image', ch), fText(c, 'alt', 'Descrição da foto', { max: 160, hint: 'Lida por leitores de tela. Ex.: "iPhone 17 Pro laranja visto de trás".' }, ch), fSegment(c, 'ratio', 'Proporção', [['auto', 'Original'], ['16:9', '16:9'], ['4:3', '4:3'], ['1:1', 'Quadrada'], ['3:4', 'Retrato'], ['21:9', 'Panorâmica']], ch), fText(c, 'caption', 'Legenda (opcional)', { max: 200 }, ch), fLink(c, 'link', 'Link da foto', ch, true)); break;
       case 'gallery': f.push(galleryForm(c, ch)); break;
       case 'mosaic': f.push(h('p', { class: 'hint', text: 'A primeira foto ganha destaque. Use de 3 a 5 fotos.' }), fPhotos(c.tiles, true, 5, ch)); break;
@@ -1349,7 +1444,7 @@
        espaçamento, largura), mais alinhamento e animação. Guardado no catálogo, pelo id da categoria. */
     var catRow = '';
     function lookFor(c, cat) { return c && (c.looks || []).filter(function (l) { return l.cat === cat; })[0] || null; }
-    var LOOK_DEFAULT = { layout: 'shelf', subtitle: '', priceDisplay: 'auto', photoBg: null, background: 'none', spacing: 'normal', width: 'contained', align: 'start', animation: 'none' };
+    var LOOK_DEFAULT = { layout: 'shelf', subtitle: '', priceDisplay: 'auto', photoBg: null, photo: null, background: 'none', spacing: 'normal', width: 'contained', align: 'start', animation: 'none' };
     function openCatRow(id) {
       if (!data.categories.some(function (q) { return q.id === id; })) return;
       catRow = id; panelMode = 'catrow'; sel = catIndex(); drawPanel(); refreshPreview(); pv.focus('cat-' + id);
@@ -1390,7 +1485,8 @@
         h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Formato' }), fmt]),
         h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Fundos' }), h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fundo da prateleira' }), bgBox]),
           h('details', { class: 'opt-more' + (cur.photoBg ? ' has-value' : ''), open: !!cur.photoBg }, [h('summary', { text: 'Fundo das fotos nesta prateleira' + (cur.photoBg ? ' (personalizado)' : '') }),
-            stagePicker(cur.photoBg || null, function (v) { cur.photoBg = v ? { style: v.style, c1: v.c1, c2: v.c2 } : null; ch(); }, { inherit: true, label: 'Fundo das fotos nesta prateleira' })])]),
+            stagePicker(cur.photoBg || null, function (v) { cur.photoBg = v ? { style: v.style, c1: v.c1, c2: v.c2 } : null; ch(); }, { inherit: true, label: 'Fundo das fotos nesta prateleira' })]),
+          photoForm(cur, function () { return info.pub.filter(function (p) { return p.cat === cat.id; }).map(function (p) { return p.id; }); }, ch)]),
         h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Texto e preço' }),
           fText(cur, 'subtitle', 'Linha de apoio (opcional)', { max: 240, placeholder: 'Ex.: Lacrados com nota fiscal e garantia' }, ch),
           fSelect(cur, 'priceDisplay', 'Preço nos cartões', [['auto', 'Preço e oferta (padrão)'], ['current', 'Só o preço atual'], ['from', '“A partir de”'], ['consult', '“Consultar preço”'], ['hide', 'Sem preço']], ch, 'Só muda a apresentação aqui. Preço que é privado continua privado.')]),
