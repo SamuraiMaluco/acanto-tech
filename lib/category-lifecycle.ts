@@ -44,7 +44,7 @@ export function rewriteCategory(node: unknown, id: string, to: string | null, hi
   if (Array.isArray(node)) return node.map(x => rewriteCategory(x, id, to, hits));
   if (!node || typeof node !== 'object') return node;
   const o: Record<string, any> = { ...(node as Record<string, any>) };
-  if (o.kind === 'category' && o.id === id) { hits.push('link'); if (to) o.id = to; }
+  if (o.kind === 'category' && o.id === id && !('ref' in o)) { hits.push('link'); if (to) o.id = to; }
   if (o.kind === 'category' && o.ref === id) { hits.push('slide'); if (to) o.ref = to; }
   if (o.kind === 'explore' && o.cat === id) { hits.push('link'); if (to) o.cat = to; }
   if (typeof o.mode === 'string' && 'limit' in o && o.cat === id) { hits.push('shelf'); if (to) o.cat = to; }

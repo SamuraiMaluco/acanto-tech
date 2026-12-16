@@ -648,8 +648,31 @@
       }
     });
   }
-  function slideHead(i, n, cls, glow) {
-    return '<article class="slide' + (cls ? ' ' + cls : '') + (i ? '' : ' on') + '" role="group" aria-roledescription="slide" aria-label="' + (i + 1) + ' de ' + n + '" style="--glow:' + hex(glow) + '"' + (i ? ' aria-hidden="true"' : '') + '>';
+  function slideHead(i, n, cls, glow, x) {
+    var L = slideLook(x);
+    return '<article class="slide' + (cls ? ' ' + cls : '') + L.cls + (i ? '' : ' on') + '" role="group" aria-roledescription="slide" aria-label="' + (i + 1) + ' de ' + n + '" style="--glow:' + hex(L.glow || glow) + ';' + L.style + '"' + (L.glow ? ' data-glow-fixed="1"' : '') + (i ? ' aria-hidden="true"' : '') + '>';
+  }
+  /* Composição do slide escolhida no editor (layout, tipografia, iluminação, fundo). Sem escolha = clássico. */
+  function slideLook(x) {
+    if (!x || !x.layout) return { cls: '', style: '', glow: '' };
+    var bd = x.backdrop && x.backdrop !== 'default' ? x.backdrop : '';
+    return { cls: ' lay-' + x.layout + ' ts-' + (x.typeStyle || 'solid') + ' tx-' + (x.textSize || 'lg') + (bd ? ' bd-' + bd : ''),
+      style: '--glow-a:' + (Math.max(0, Math.min(100, x.glow == null ? 50 : +x.glow)) / 100).toFixed(2) + ';' + (bd === 'solid' || bd === 'gradient' ? '--bd1:' + hex(x.c1) + ';--bd2:' + hex(x.c2) + ';' : ''),
+      glow: /^#[0-9a-f]{6}$/i.test(x.glowColor || '') ? x.glowColor : '' };
+  }
+  function bgText(x, fallback) {
+    var t = x && x.layout && x.layout !== 'classic' ? (x.bgText || (x.layout === 'monument' ? fallback : '')) : '';
+    return t ? '<p class="slide-bgtext" aria-hidden="true">' + esc(t) + '</p>' : '';
+  }
+  /* Seleção de cor no slide de produto: só cores cadastradas e disponíveis; a foto é a da própria cor
+     (cadastro), e o botão leva a escolha para a página do produto. */
+  function heroSwatches(p, x, i) {
+    if (!x || !x.layout || x.layout === 'classic' || x.swatches === false || mediaOk(x.image)) return '';
+    var free = p.colors.map(function (c, k) { return k; }).filter(function (k) { return (p.colorsOut || []).indexOf(k) < 0; });
+    if (free.length < 2) return '';
+    var c0 = p.colors[free[0]];
+    return '<div class="hero-sw" role="group" aria-label="Cores de ' + esc(p.name) + '"><span class="hero-sw-name">' + esc(p.name) + (c0[0] ? ' · <b>' + esc(c0[0]) + '</b>' : '') + '</span>' +
+      free.map(function (k, j) { var c = p.colors[k]; return '<button type="button" class="sw' + (j ? '' : ' on') + '" data-hero-color="' + k + '" style="--sw:' + hex(c[1]) + '" aria-label="' + esc(c[0] || 'Cor ' + (k + 1)) + '" aria-pressed="' + !j + '"' + tabi(i) + '></button>'; }).join('') + '</div>';
   }
   function tabi(i) { return i ? ' tabindex="-1"' : ''; }
   function btnHTML(b, i, fallback) {
@@ -665,7 +688,15 @@
     x = x || {};
     var opt = p.options[0] ? ' ' + esc(p.options[0].values[0][0].split(' · ')[0]) + '.' : '';
     var lead = x.text ? esc(x.text) : esc(joinOu(p.colors.map(function (c) { return c[0]; }).filter(Boolean))) + (p.colors.some(function (c) { return c[0]; }) ? '.' : '') + opt;
-    var pic = pictureHTML(x, i, x.alt || p.name);
+    var pic = pictureHTML(x, i, x.alt || p.name), lay = x.layout && x.layout !== 'classic';
+    var first = lay ? p.colors.map(function (c, k) { return k; }).filter(function (k) { return (p.colorsOut || []).indexOf(k) < 0; })[0] || 0 : 0;
+    var buy = '<a class="btn" href="' + esc(productHref(p.id)) + '" data-pick-color="' + esc(p.id) + ':' + first + '"' + tabi(i) + '>Comprar</a>';
+    if (lay) return slideHead(i, n, 'custom-slide al-' + (x.align || 'start'), p.colors[first][1], x) + bgText(x, p.brand || S.name) +
+      '<div class="slide-art' + (pic ? ' fit-' + (x.fit || 'contain') : '') + '" data-hero-art="' + esc(p.id) + '">' + (pic || art(p, first, i === 0)) + '</div>' + heroSwatches(p, x, i) +
+      '<div class="slide-txt">' + (x.layout === 'minimal' ? '' : '<p class="eyebrow">' + esc([p.brand, catOf(p).name].filter(Boolean).join(' · ')) + (p.badge ? ' · <span class="hl">' + esc(p.badge) + '</span>' : '') + '</p>') +
+      '<h2>' + esc(x.title || p.name) + '</h2>' + (x.layout === 'minimal' && !x.text ? '' : '<p class="lead">' + lead + '</p>') +
+      (x.layout === 'minimal' ? '' : '<p class="small slide-price"><b>' + (priced(p) ? 'A partir de ' + brl0(Math.min(minTotal(p), priceInfo(p).total)) : p.available === false ? 'Indisponível no momento' : 'Pronta entrega · preço no WhatsApp') + '</b></p>') +
+      '<p class="cta">' + btnHTML(x.button, i, buy) + (x.layout === 'minimal' ? '' : '<a class="btn ghost" href="' + esc(categoryHref(p.cat)) + '"' + tabi(i) + '>Ver modelos</a>') + '</p></div></article>';
     return slideHead(i, n, x.id ? 'custom-slide al-' + (x.align || 'start') : '', p.colors[0][1]) +
       '<div class="slide-txt"><p class="eyebrow">' + esc([p.brand, catOf(p).name].filter(Boolean).join(' · ')) + (p.badge ? ' · <span class="hl">' + esc(p.badge) + '</span>' : '') + '</p><h2>' + esc(x.title || p.name) + '</h2>' +
       '<p class="lead">' + lead + '</p>' +
@@ -702,7 +733,7 @@
     if (!txt) cls += ' no-text';
     var artHTML = x.kind === 'video' ? '<div class="slide-art slide-video" data-video="' + esc(x.id) + '"></div>'
       : full ? '<div class="slide-bg">' + pic + '</div>' : '<div class="slide-art' + (pic ? ' fit-' + (x.fit || 'contain') : '') + '">' + (pic || (p0 ? art(p0, 0, i === 0) : '')) + '</div>';
-    return slideHead(i, n, cls, glow) + (full ? artHTML + txt : txt + artHTML) + '</article>';
+    return slideHead(i, n, cls, glow, x) + bgText(x, title) + (full ? artHTML + txt : txt + artHTML) + '</article>';
   }
   function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
   function renderCarousel() {
@@ -736,7 +767,22 @@
       var node = v && window.AcantoSections ? window.AcantoSections.videoBlock(v.source, v.src, v.videoId, x.title, v.poster, false) : null;
       if (node) slot.append(node); else slot.closest('.slide').classList.add('media-missing');
     });
+    initHeroSwatches(box);
     initCarousel(box, n, H);
+  }
+  function initHeroSwatches(box) {
+    $$('.hero-sw', box).forEach(function (g) {
+      var slide = g.closest('.slide'), artBox = $('[data-hero-art]', slide), p = artBox && byId(artBox.dataset.heroArt); if (!p) return;
+      g.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-hero-color]'); if (!b) return;
+        var k = +b.dataset.heroColor, c = p.colors[k]; if (!c) return;
+        $$('[data-hero-color]', g).forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
+        var nm = $('.hero-sw-name', g); if (nm) nm.innerHTML = esc(p.name) + (c[0] ? ' · <b>' + esc(c[0]) + '</b>' : '');
+        artBox.innerHTML = art(p, k, true); artBox.classList.remove('swap'); void artBox.offsetWidth; artBox.classList.add('swap');
+        if (!slide.dataset.glowFixed) slide.style.setProperty('--glow', hex(c[1]));
+        $$('[data-pick-color^="' + p.id + ':"]', slide).forEach(function (a) { a.dataset.pickColor = p.id + ':' + k; });
+      });
+    });
   }
 
   function initCarousel(box, n, H) {
@@ -1209,7 +1255,12 @@
       if (m) {
         var p = byId(m[1]);
         if (p) {
-          if (state.id !== p.id) state = { id: p.id, color: firstFree(p.colors, p.colorsOut), opts: p.options.map(function (o) { return firstFree(o.values, o.soldOut); }), view: -1, media: null, qty: 1, pay: '' };
+          if (state.id !== p.id) {
+            state = { id: p.id, color: firstFree(p.colors, p.colorsOut), opts: p.options.map(function (o) { return firstFree(o.values, o.soldOut); }), view: -1, media: null, qty: 1, pay: '' };
+            // Cor escolhida no carrossel do topo ou na galeria de acabamentos: a página abre nela (se existir e não estiver esgotada).
+            if (pickedColor && pickedColor.id === p.id && p.colors[pickedColor.color] && (p.colorsOut || []).indexOf(pickedColor.color) < 0) state.color = pickedColor.color;
+          }
+          pickedColor = null;
           renderProduct(p); remember(p.id);
           if (!PREVIEW && location.pathname + location.hash !== '/produtos/' + p.id) history.replaceState(null, '', '/produtos/' + p.id);
         } else { state.id = null; renderMissing(); }
@@ -1306,7 +1357,7 @@
     // depois no espaço escolhido no editor; sem esse espaço, volta ao lugar de sempre (antes de "depois do catálogo").
     var catalogEl = $('#catalogo'), instEls = { howto: $('#como-comprar'), about: $('#sobre') };
     window.AcantoSections.render({ slots: { topo: $('#slot-topo'), meio: $('#slot-meio'), catalogo: $('#slot-catalogo'), final: $('#slot-final') }, announce: $('#announce'),
-      sections: SECTIONS, promotions: PROMOS, card: card, art: art, photoSrc: shelfPhoto, byId: byId, wa: wa, waIcon: WA_ICON, priceInfo: priceInfo, priceLine: priceLine, offerById: offerById, offset: SERVER_OFFSET, preview: !!window.ACANTO_PREVIEW, edit: !!window.ACANTO_EDIT, init: initTracks,
+      sections: SECTIONS, promotions: PROMOS, card: card, art: art, photoSrc: shelfPhoto, colorPhoto: photoFor, byId: byId, wa: wa, waIcon: WA_ICON, priceInfo: priceInfo, priceLine: priceLine, offerById: offerById, offset: SERVER_OFFSET, preview: !!window.ACANTO_PREVIEW, edit: !!window.ACANTO_EDIT, init: initTracks,
       products: PRODUCTS, cats: CATS, recentIds: recentIds, navHTML: navHTML, linkHref: linkHref });
     placeCatalog(catalogEl);
     placeInstitutional(instEls); renderInstitutional();
@@ -1340,6 +1391,12 @@
   attachSearch($('#hero-q'), $('#hero-results'));
   window.addEventListener('hashchange', route);
   window.addEventListener('popstate', route);
+  // Cor escolhida antes de abrir o produto (data-pick-color="id:índice"), lida pela rota do produto.
+  var pickedColor = null;
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[data-pick-color]'); if (!a) return;
+    var m = /^([a-z0-9-]{1,80}):(\d{1,2})$/.exec(a.dataset.pickColor || ''); pickedColor = m ? { id: m[1], color: +m[2] } : null;
+  }, true);
   // Links internos com endereço real abrem sem recarregar a página; links com # a partir de /produtos voltam à raiz.
   if (!PREVIEW) document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

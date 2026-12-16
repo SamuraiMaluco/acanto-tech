@@ -37,6 +37,10 @@
     button: { label: 'Botão de ação', group: 'Ação', hint: 'Leva a um produto, categoria ou WhatsApp.', make: function () { return { button: { label: '', link: { kind: 'whatsapp', text: '' }, style: 'primary' } }; } },
     countdown: { label: 'Temporizador', group: 'Ação', hint: 'Contagem regressiva até uma data.', make: function () { return { title: '', until: new Date(Date.now() + 7 * 864e5).toISOString(), doneText: '' }; } },
     divider: { label: 'Divisor', group: 'Ação', hint: 'Linha ou espaço entre blocos.', make: function () { return { style: 'line' }; } },
+    cinema: { label: 'Vitrine cinematográfica', group: 'Composição', hint: 'Vídeo ou foto de fundo, produto por cima, texto, ficha e botões.', make: function () { return { eyebrow: '', title: '', accent: '', text: '', media: 'upload', video: '', videoId: '', poster: '', image: '', imageMobile: '', alt: '', productId: '', productImage: '', productAlt: '', specs: [], features: [], buttons: [], layout: 'side', side: 'left', dim: 45, autoplay: true, loop: true, inView: true, height: 'lg' }; } },
+    finishes: { label: 'Galeria de acabamentos', group: 'Composição', hint: 'As cores do produto abrindo em leque, com ficha e botão.', make: function () { return { eyebrow: '', title: '', accent: '', items: [], spread: 55, trigger: 'enter', specs: 3, buy: true, details: true, glow: 'product', gap: 'normal' }; } },
+    bento: { label: 'Bento Grid', group: 'Composição', hint: 'Blocos de tamanhos diferentes: categorias, produtos, campanhas, diferenciais.', make: function () { return { eyebrow: '', title: '', accent: '', tiles: [bentoTile('category', 'large'), bentoTile('category', 'square'), bentoTile('contact', 'square')], height: 'md', gap: 'normal' }; } },
+    concierge: { label: 'Atendimento', group: 'Ação', hint: 'Produto não encontrado, encomendas e trocas direto no WhatsApp.', make: function () { return { eyebrow: '', title: 'Procura outra configuração?', text: '', buttonLabel: 'Falar no WhatsApp', message: 'Olá! Vim pelo site e procuro um produto que não encontrei.', topics: [], tone: 'brand' }; } },
     // Catálogo completo: obrigatório e único; não aparece em "Adicionar" (grupo fora da biblioteca).
     catalog: { label: 'Catálogo completo', group: 'Sistema', hint: 'Todos os produtos publicados, por categoria.', make: function () { return { photoBg: null, catOrder: [], sorts: [] }; } },
     howto: { label: 'Como comprar', group: 'Sistema', hint: 'Etapas da compra.', make: function () { return window.AcantoInstitutional.howDefault(); } },
@@ -210,6 +214,9 @@
       case 'button': return c.button.label || 'Botão sem texto';
       case 'divider': return c.style === 'line' ? 'Linha' : 'Espaço';
       case 'announcement': return c.text || 'Sem texto';
+      case 'cinema': case 'concierge': return c.title || 'Sem título';
+      case 'finishes': return c.items.length ? c.items.map(function (x) { return productName(x.productId); }).join(', ') : 'Escolha os produtos';
+      case 'bento': return c.tiles.length + (c.tiles.length === 1 ? ' bloco' : ' blocos') + (c.title ? ' · ' + c.title : '');
     }
     return '';
   }
@@ -247,6 +254,18 @@
       case 'countdown': if (!need(c.title) || !c.until) m = 'preencha título e data final'; break;
       case 'announcement': if (!need(c.text)) m = 'escreva o anúncio'; else if (!linkOk(c.link)) m = 'complete o destino do link'; break;
       case 'popup': if (!need(c.title)) m = 'escreva o título'; else if (c.videoSource === 'none' && !c.image) m = 'escolha uma imagem ou um vídeo'; else if (c.videoSource === 'youtube' && !c.videoId) m = 'cole o link do YouTube'; else if (c.videoSource === 'upload' && !c.src) m = 'envie o vídeo'; else if (!btnOk(c.button)) m = 'complete o botão'; break;
+    }
+    switch (c.type) {
+      case 'cinema':
+        if (!need(c.title)) m = 'escreva o título';
+        else if (c.media === 'upload' && !c.video) m = 'envie o vídeo (ou troque para foto)';
+        else if ((c.media === 'youtube' || c.media === 'vimeo') && !c.videoId) m = 'cole o link do vídeo';
+        else if (c.media === 'image' && !c.image) m = 'escolha a foto de fundo';
+        else if (c.image && !need(c.alt)) m = 'descreva a foto de fundo';
+        else if (c.buttons.some(function (b) { return !btnOk(b); })) m = 'complete os botões (texto e destino)'; break;
+      case 'finishes': if (!c.items.length) m = 'escolha pelo menos um produto'; break;
+      case 'bento': var tb = c.tiles.map(tileProblem).map(function (x, i) { return x ? 'bloco ' + (i + 1) + ': ' + x : ''; }).filter(Boolean)[0]; if (tb) m = tb; break;
+      case 'concierge': if (!need(c.title)) m = 'escreva o título'; else if (!need(c.message)) m = 'escreva a mensagem do WhatsApp'; else if (c.topics.some(function (t) { return !need(t.label) || !need(t.message); })) m = 'complete os assuntos (nome e mensagem)'; break;
     }
     if (!m && c.startsAt && c.endsAt && c.startsAt >= c.endsAt) m = 'o término precisa ser depois do início';
     return m;
@@ -635,10 +654,199 @@
     }
     draw(); return box;
   }
+  /* ---------- composição premium: formulários ---------- */
+  function fColor(o, k, label, ch, emptyLabel) {
+    var inp = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(o[k] || '') ? o[k] : '#f7d046', 'aria-label': label });
+    inp.addEventListener('input', function () { o[k] = inp.value; ch(); });
+    var row = h('div', { class: 'color-row' }, [inp]);
+    if (emptyLabel) { var t = A.toggle(emptyLabel, !o[k]); t.input.addEventListener('change', function () { o[k] = t.input.checked ? '' : inp.value; inp.disabled = t.input.checked; ch(); }); inp.disabled = !o[k]; row.append(t.el); }
+    return fld(label, row);
+  }
+  function fRange(o, k, label, min, max, step, unit, ch, hint) {
+    var out = h('output', { text: o[k] + unit }), inp = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(o[k]), 'aria-label': label });
+    inp.addEventListener('input', function () { o[k] = +inp.value; out.textContent = inp.value + unit; ch(); });
+    return fld(label, h('div', { class: 'range-row' }, [inp, out]), hint);
+  }
+  var ANIM_OPTS = [['none', 'Sem animação'], ['fade', 'Surgir'], ['rise', 'Subir suavemente'], ['slide', 'Deslizar'], ['reveal', 'Revelar'], ['zoom', 'Zoom suave'], ['stagger', 'Itens em sequência'], ['fan', 'Leque (itens abrem do centro)'], ['parallax', 'Parallax discreto (acompanha a rolagem)'], ['cinematic', 'Cinematográfica (lenta e ampla)']];
+  function motionForm(c, ch) {
+    var box = h('div', { class: 'stack' });
+    function draw() {
+      box.replaceChildren(fSelect(c, 'animation', 'Ao aparecer na tela', ANIM_OPTS, function () { if (c.animation !== 'none' && !c.motion) c.motion = { speed: 'normal', intensity: 'normal', direction: c.animation === 'slide' ? 'left' : 'up', delay: 0, repeat: false }; if (c.animation === 'none') c.motion = null; ch(); draw(); }));
+      if (c.animation === 'none' || !c.motion) return;
+      var m = c.motion;
+      box.append(h('div', { class: 'grid2' }, [fSelect(m, 'speed', 'Velocidade', [['slow', 'Lenta'], ['normal', 'Normal'], ['fast', 'Rápida']], ch), fSelect(m, 'intensity', 'Intensidade', [['soft', 'Suave'], ['normal', 'Média'], ['strong', 'Forte']], ch)]),
+        c.animation === 'fade' || c.animation === 'zoom' ? '' : fSelect(m, 'direction', 'Direção', [['up', 'De baixo para cima'], ['down', 'De cima para baixo'], ['left', 'Da direita para a esquerda'], ['right', 'Da esquerda para a direita']], ch),
+        c.animation === 'parallax' ? '' : fSelect(m, 'delay', 'Atraso', [['0', 'Sem atraso'], ['150', '0,15 s'], ['300', '0,3 s'], ['600', '0,6 s'], ['1000', '1 s']].map(function (x) { return x; }), function () { m.delay = +m.delay || 0; ch(); }),
+        c.animation === 'parallax' ? '' : fToggle(m, 'repeat', 'Animar de novo quando voltar à tela', ch),
+        h('p', { class: 'hint', text: 'Quem pede menos movimento no celular ou computador vê tudo parado. A animação não segura a rolagem.' }));
+    }
+    if (c.motion && typeof c.motion.delay === 'number') c.motion.delay = c.motion.delay;
+    draw(); return box;
+  }
+  function iconPicker(o, k, ch, allowNone) {
+    var I = window.AcantoInstitutional, names = Object.keys(I.ICON_LABELS);
+    var g = h('div', { class: 'icon-pick', role: 'radiogroup', 'aria-label': 'Ícone' });
+    function draw() {
+      g.replaceChildren();
+      if (allowNone) g.append(h('button', { type: 'button', role: 'radio', 'aria-checked': String(!o[k]), class: !o[k] ? 'on' : '', title: 'Sem ícone', 'aria-label': 'Sem ícone', text: '—', onclick: function () { o[k] = null; ch(); draw(); } }));
+      names.forEach(function (n) { var on = o[k] === n, b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), class: on ? 'on' : '', title: I.ICON_LABELS[n], 'aria-label': I.ICON_LABELS[n], onclick: function () { o[k] = n; ch(); draw(); } }); b.innerHTML = I.icon(n); g.append(b); }); // desenho fixo do código
+    }
+    draw(); return h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Ícone' }), g]);
+  }
+  function benefitItems(arr, ch) {
+    var box = h('div', { class: 'items' });
+    function draw() {
+      box.replaceChildren();
+      arr.forEach(function (it, i) {
+        if (it.icon === undefined) it.icon = null; if (it.link === undefined) it.link = null;
+        box.append(h('fieldset', { class: 'item' }, [h('legend', { text: it.title || 'Benefício ' + (i + 1) }), fText(it, 'title', 'Título', { max: 80, placeholder: 'Ex.: Nota fiscal' }, ch), fText(it, 'text', 'Texto curto', { max: 240, multiline: true, rows: 2 }, ch),
+          iconPicker(it, 'icon', ch, true), fLink(it, 'link', 'Link (opcional)', ch, true),
+          h('div', { class: 'item-ctl' }, [i ? iconBtn('up', 'Subir', function () { arr.splice(i - 1, 0, arr.splice(i, 1)[0]); ch(); draw(); }) : null, iconBtn('close', 'Remover benefício ' + (i + 1), function () { arr.splice(i, 1); ch(); draw(); })])]));
+      });
+      if (arr.length < 8) box.append(h('button', { type: 'button', class: 'btn ghost small', text: '+ Benefício', onclick: function () { arr.push({ title: '', text: '', icon: 'check', link: null }); ch(); draw(); } }));
+    }
+    draw(); return box;
+  }
+  function fButtons(arr, max, ch) {
+    var box = h('div', { class: 'items' });
+    function draw() {
+      box.replaceChildren();
+      arr.forEach(function (b, i) {
+        var o = { b: b };
+        box.append(h('fieldset', { class: 'item' }, [h('legend', { text: b.label || 'Botão ' + (i + 1) }), fButton(o, 'b', 'Botão', function () { arr[i] = o.b; ch(); }, false),
+          h('div', { class: 'item-ctl' }, [i ? iconBtn('up', 'Subir', function () { arr.splice(i - 1, 0, arr.splice(i, 1)[0]); ch(); draw(); }) : null, iconBtn('close', 'Remover botão ' + (i + 1), function () { arr.splice(i, 1); ch(); draw(); })])]));
+      });
+      if (arr.length < max) box.append(h('button', { type: 'button', class: 'btn ghost small', text: '+ Botão', onclick: function () { arr.push({ label: '', link: { kind: 'whatsapp', text: '' }, style: arr.length ? 'ghost' : 'primary' }); ch(); draw(); } }));
+    }
+    draw(); return h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Botões' }), box]);
+  }
+  function cinemaForm(c, ch) {
+    var box = h('div', { class: 'stack' });
+    function draw() {
+      var src = { s: c.media };
+      box.replaceChildren(
+        fSegment(src, 's', 'Fundo', [['upload', 'Vídeo próprio'], ['youtube', 'YouTube'], ['vimeo', 'Vimeo'], ['image', 'Foto']], function () { c.media = src.s; ch(); draw(); }));
+      if (c.media === 'upload') box.append(fMedia(c, 'video', 'Vídeo', 'video', ch, 'MP4 (H.264) ou WebM, curto e sem áudio importante: ele toca mudo.'), fMedia(c, 'poster', 'Capa (aparece antes de tocar e para quem prefere menos movimento)', 'image', ch));
+      else if (c.media === 'image') box.append(fMedia(c, 'image', 'Foto de fundo', 'image', function () { ch(); draw(); }), c.image ? fMedia(c, 'imageMobile', 'Foto para celular (opcional)', 'image', ch) : '', c.image ? fText(c, 'alt', 'Descrição da foto', { max: 160 }, ch) : '');
+      else box.append(fVideoLink(c, 'media', 'videoId', 'Vídeo', [[c.media, c.media === 'youtube' ? 'YouTube' : 'Vimeo']], ch), fMedia(c, 'poster', 'Capa (opcional)', 'image', ch), h('p', { class: 'hint', text: 'Vídeos do YouTube e do Vimeo só carregam quando a pessoa clica (regra dos próprios players). Para fundo em movimento automático, use vídeo próprio.' }));
+      box.append(fText(c, 'eyebrow', 'Etiqueta (opcional)', { max: 60, placeholder: 'Ex.: Linha áudio · lacrada' }, ch), fText(c, 'title', 'Título', { max: 120, placeholder: 'Ex.: AirPods' }, ch),
+        fText(c, 'accent', 'Continuação contornada (opcional)', { max: 120, placeholder: 'Ex.: Spatial Audio' }, ch), fText(c, 'text', 'Descrição', { max: 600, multiline: true, rows: 3 }, ch),
+        fStrings(c.features, 'Diferenciais (opcional)', '+ Diferencial', 140, ch), fStrings(c.specs, 'Especificações em destaque (opcional)', '+ Especificação', 60, ch),
+        fButtons(c.buttons, 3, ch),
+        h('details', { class: 'opt-more' }, [h('summary', { text: 'Produto por cima' }), fSelect(c, 'productId', 'Produto (opcional)', [['', 'Nenhum']].concat(data.products.filter(function (p) { return !p.archivedAt || p.id === c.productId; }).map(function (p) { return [p.id, p.name]; })), ch, 'Usa a foto do produto; troque abaixo se quiser outra.'),
+          fMedia(c, 'productImage', 'Outra foto do produto (opcional)', 'image', ch), fText(c, 'productAlt', 'Descrição da foto do produto', { max: 160 }, ch)]),
+        h('details', { class: 'opt-more', open: true }, [h('summary', { text: 'Composição' }), fSelect(c, 'layout', 'Composição', [['side', 'Lateral'], ['center', 'Centralizada'], ['split', 'Dividida'], ['asym', 'Assimétrica'], ['immersive', 'Imersiva (largura total)']], ch),
+          fSegment(c, 'side', 'Texto', [['left', 'À esquerda'], ['right', 'À direita']], ch), fSegment(c, 'height', 'Altura', [['md', 'Média'], ['lg', 'Alta'], ['full', 'Tela cheia']], ch),
+          fRange(c, 'dim', 'Escurecer o fundo', 0, 90, 5, '%', ch, 'Aumente se o texto ficar difícil de ler sobre o vídeo.')]),
+        c.media === 'upload' ? h('details', { class: 'opt-more' }, [h('summary', { text: 'Reprodução' }), fToggle(c, 'autoplay', 'Tocar sozinho (sem som)', ch, 'Quem prefere menos movimento vê a capa e um botão para tocar.'), fToggle(c, 'loop', 'Repetir', ch), fToggle(c, 'inView', 'Tocar só enquanto estiver na tela', ch, 'Economiza bateria e dados.')]) : '');
+    }
+    draw(); return [box];
+  }
+  function finishesForm(c, ch) {
+    var box = h('div', { class: 'stack' });
+    function draw() {
+      box.replaceChildren(fText(c, 'eyebrow', 'Etiqueta (opcional)', { max: 60, placeholder: 'Ex.: Exposição multicores' }, ch), fText(c, 'title', 'Título (vazio: nome do produto)', { max: 160 }, ch), fText(c, 'accent', 'Continuação contornada (vazio: “N acabamentos”)', { max: 120 }, ch));
+      var list = h('div', { class: 'items' });
+      c.items.forEach(function (it, i) {
+        var p = data.products.filter(function (x) { return x.id === it.productId; })[0];
+        var fs = h('fieldset', { class: 'item' }, [h('legend', { text: p ? p.name : 'Produto ' + (i + 1) })]);
+        if (p) {
+          var out = p.colorsOut || [];
+          fs.append(h('span', { class: 'flabel', text: 'Cores (desmarque para não mostrar)' }), h('div', { class: 'fin-colors' }, p.colors.map(function (col, ci) {
+            var dis = out.indexOf(ci) > -1, on = !dis && (!it.colors.length || it.colors.indexOf(ci) > -1);
+            var cb = h('input', { type: 'checkbox', checked: on, disabled: dis });
+            cb.addEventListener('change', function () {
+              var cur = it.colors.length ? it.colors.slice() : p.colors.map(function (_, j) { return j; }).filter(function (j) { return out.indexOf(j) < 0; });
+              cur = cb.checked ? cur.concat([ci]) : cur.filter(function (j) { return j !== ci; });
+              cur = cur.filter(function (j, k, a) { return a.indexOf(j) === k; }).sort(function (a, b) { return a - b; });
+              var allFree = p.colors.map(function (_, j) { return j; }).filter(function (j) { return out.indexOf(j) < 0; });
+              it.colors = cur.length === allFree.length ? [] : cur; ch();
+            });
+            var img = it.images.filter(function (x) { return x.color === ci; })[0];
+            var pick = h('button', { type: 'button', class: 'link-btn', text: img ? 'Trocar foto' : 'Outra foto', onclick: async function () { var u = await A.pickMedia(false, 'image'); if (!u[0]) return; it.images = it.images.filter(function (x) { return x.color !== ci; }).concat([{ color: ci, src: u[0] }]); ch(); draw(); } });
+            var undo = img ? h('button', { type: 'button', class: 'link-btn', text: 'Usar a do cadastro', onclick: function () { it.images = it.images.filter(function (x) { return x.color !== ci; }); ch(); draw(); } }) : '';
+            return h('label', { class: 'fin-color' + (dis ? ' off' : '') }, [cb, h('i', { style: 'background:' + A.hex(col[1]) }), h('span', { text: (col[0] || 'Cor ' + (ci + 1)) + (dis ? ' (esgotada)' : '') }), img ? h('img', { src: img.src, alt: '' }) : '', dis ? '' : pick, undo]);
+          })));
+        } else fs.append(h('p', { class: 'hint', text: 'Produto não encontrado.' }));
+        fs.append(h('div', { class: 'item-ctl' }, [i ? iconBtn('up', 'Subir', function () { c.items.splice(i - 1, 0, c.items.splice(i, 1)[0]); ch(); draw(); }) : null, iconBtn('close', 'Remover produto', function () { c.items.splice(i, 1); ch(); draw(); })]));
+        list.append(fs);
+      });
+      var add = { id: '' }, avail = data.products.filter(function (p) { return !p.archivedAt && p.colors && p.colors.length > 1 && !c.items.some(function (x) { return x.productId === p.id; }); });
+      if (c.items.length < 6) list.append(fSelect(add, 'id', 'Adicionar produto', [['', avail.length ? 'Escolha…' : 'Nenhum outro produto com mais de uma cor']].concat(avail.map(function (p) { return [p.id, p.name + ' (' + p.colors.length + ' cores)']; })), function () { if (!add.id) return; c.items.push({ productId: add.id, colors: [], images: [] }); ch(); draw(); }));
+      box.append(list, h('p', { class: 'hint', text: 'Só aparecem cores cadastradas e disponíveis. Cor esgotada e produto indisponível somem sozinhos.' }),
+        h('details', { class: 'opt-more', open: true }, [h('summary', { text: 'Aparência e movimento' }), fRange(c, 'spread', 'Abertura do leque', 0, 100, 5, '%', ch),
+          fSelect(c, 'trigger', 'Quando o leque abre', [['enter', 'Ao aparecer na tela'], ['hover', 'Ao passar o mouse'], ['scroll', 'Acompanhando a rolagem'], ['none', 'Sempre aberto']], ch),
+          h('div', { class: 'grid2' }, [fSelect(c, 'glow', 'Iluminação', [['product', 'Da cor escolhida'], ['brand', 'Dourada'], ['none', 'Sem']], ch), fSelect(c, 'gap', 'Espaçamento', [['tight', 'Justo'], ['normal', 'Normal'], ['airy', 'Amplo']], ch)]),
+          fSelect(c, 'specs', 'Características da ficha', [0, 1, 2, 3, 4, 5, 6].map(function (n) { return [String(n), n ? n + ' primeiras' : 'Não mostrar']; }), function () { c.specs = +c.specs || 0; ch(); }),
+          fToggle(c, 'details', 'Botão “Ver ficha técnica”', ch), fToggle(c, 'buy', 'Botão “Escolher esta cor” (abre o produto já na cor)', ch)]));
+    }
+    draw(); return [box];
+  }
+  var TILE_KINDS = [['category', 'Categoria'], ['product', 'Produto'], ['brand', 'Marca'], ['shelf', 'Prateleira'], ['promotion', 'Promoção'], ['image', 'Foto'], ['video', 'Vídeo'], ['text', 'Texto'], ['benefit', 'Benefício'], ['contact', 'Atendimento (WhatsApp)'], ['countdown', 'Temporizador']];
+  function bentoTile(kind, size) { return { id: uid(), kind: kind || 'text', productId: '', ref: '', size: size || 'square', eyebrow: '', title: '', text: '', image: '', imageMobile: '', alt: '', fit: 'cover', video: '', poster: '', icon: kind === 'contact' ? 'chat' : null, until: null, button: null, link: null, tone: kind === 'contact' ? 'brand' : 'panel', valign: 'end', align: 'start' }; }
+  function tileProblem(t) {
+    if (t.kind === 'product' && !t.productId) return 'escolha o produto';
+    if (['category', 'brand', 'shelf', 'promotion'].indexOf(t.kind) > -1 && !t.ref) return 'escolha o que ele mostra';
+    if (t.kind === 'image' && !t.image) return 'escolha a foto';
+    if (t.kind === 'video' && !t.video) return 'envie o vídeo';
+    if (t.kind === 'countdown' && !t.until) return 'escolha quando termina';
+    if ((t.kind === 'text' || t.kind === 'benefit') && !(t.title || '').trim()) return 'escreva o título';
+    if ((t.image || t.imageMobile) && !(t.alt || '').trim() && !(t.title || '').trim()) return 'descreva a foto';
+    if (t.button && t.link) return 'use botão ou bloco clicável, não os dois';
+    if (t.button && !(t.button.label || '').trim()) return 'escreva o texto do botão';
+    return '';
+  }
+  function tileRefOptions(kind) {
+    if (kind === 'category') return (data.categories || []).map(function (c) { return [c.id, c.name]; });
+    if (kind === 'brand') return data.products.map(function (p) { return p.brand; }).filter(function (b, i, a) { return b && a.indexOf(b) === i; }).sort().map(function (b) { return [b, b]; });
+    if (kind === 'shelf') return linkTargets('section');
+    if (kind === 'promotion') return linkTargets('promotion');
+    return [];
+  }
+  function bentoForm(c, ch) {
+    var box = h('div', { class: 'stack' }), open = {};
+    function draw() {
+      box.replaceChildren(fText(c, 'eyebrow', 'Etiqueta (opcional)', { max: 60, placeholder: 'Ex.: Navegue por linha' }, ch), fText(c, 'title', 'Título (opcional)', { max: 160 }, ch), fText(c, 'accent', 'Continuação contornada (opcional)', { max: 120 }, ch),
+        h('div', { class: 'grid2' }, [fSelect(c, 'height', 'Altura dos blocos', [['sm', 'Baixa'], ['md', 'Média'], ['lg', 'Alta']], ch), fSelect(c, 'gap', 'Espaçamento', [['tight', 'Justo'], ['normal', 'Normal'], ['airy', 'Amplo']], ch)]),
+        h('p', { class: 'hint', text: 'Os blocos se encaixam sozinhos em 4 colunas no computador e em 2 no celular, na ordem da lista.' }));
+      var list = h('div', { class: 'items bento-edit' });
+      c.tiles.forEach(function (t, i) {
+        var prob = tileProblem(t), det = h('details', { class: 'item' + (prob ? ' warn' : '') }); if (open[t.id]) det.open = true;
+        det.addEventListener('toggle', function () { open[t.id] = det.open; });
+        var kindName = (TILE_KINDS.filter(function (k) { return k[0] === t.kind; })[0] || [0, ''])[1];
+        det.append(h('summary', {}, [h('b', { text: (i + 1) + '. ' + (t.title || kindName) }), h('small', { class: 'muted', text: ' · ' + kindName + ' · ' + ({ square: 'quadrado', wide: 'horizontal', tall: 'vertical', large: 'grande', panorama: 'panorâmico' })[t.size] + (prob ? ' · falta: ' + prob : '') })]));
+        var ref = { k: t.kind };
+        det.append(h('div', { class: 'grid2' }, [fSelect(ref, 'k', 'Conteúdo', TILE_KINDS, function () { var n = bentoTile(ref.k, t.size); n.id = t.id; Object.keys(n).forEach(function (key) { t[key] = n[key]; }); ch(); draw(); }),
+          fSelect(t, 'size', 'Tamanho', [['square', 'Quadrado'], ['wide', 'Horizontal'], ['tall', 'Vertical'], ['large', 'Grande'], ['panorama', 'Panorâmico (linha inteira)']], function () { ch(); draw(); })]));
+        if (t.kind === 'product') det.append(fProduct(t, 'productId', function () { ch(); draw(); }));
+        if (['category', 'brand', 'shelf', 'promotion'].indexOf(t.kind) > -1) { var opts = tileRefOptions(t.kind); det.append(fSelect(t, 'ref', 'Qual', [['', opts.length ? 'Escolha…' : 'Nada cadastrado deste tipo']].concat(opts), function () { ch(); draw(); })); }
+        var auto = ['product', 'category', 'brand', 'shelf', 'promotion'].indexOf(t.kind) > -1;
+        det.append(fText(t, 'eyebrow', 'Etiqueta (opcional)', { max: 60 }, ch), fText(t, 'title', auto ? 'Título (vazio: o do catálogo)' : 'Título', { max: 120 }, ch), fText(t, 'text', t.kind === 'contact' ? 'Mensagem do WhatsApp (e texto do bloco)' : auto ? 'Texto (vazio: automático)' : 'Texto (opcional)', { max: 280, multiline: true, rows: 2 }, ch));
+        if (t.kind === 'video') det.append(fMedia(t, 'video', 'Vídeo (toca mudo, só na tela)', 'video', function () { ch(); draw(); }), fMedia(t, 'poster', 'Capa', 'image', ch));
+        else det.append(fMedia(t, 'image', auto ? 'Foto (vazio: a do catálogo)' : 'Foto' + (t.kind === 'image' ? '' : ' (opcional)'), 'image', function () { ch(); draw(); }), t.image ? fMedia(t, 'imageMobile', 'Foto para celular (opcional)', 'image', ch) : '', t.image ? fText(t, 'alt', 'Descrição da foto', { max: 160 }, ch) : '', t.image ? fSegment(t, 'fit', 'Enquadramento', [['cover', 'Preencher'], ['contain', 'Foto inteira']], ch) : '');
+        if (t.kind === 'countdown') det.append(fDate(t, 'until', 'Termina em', ch, 'O bloco some quando a contagem acaba.', true));
+        det.append(h('details', { class: 'opt-more' }, [h('summary', { text: 'Aparência e destino' }),
+          h('div', { class: 'grid2' }, [fSelect(t, 'tone', 'Fundo', [['panel', 'Grafite'], ['deep', 'Preto'], ['glow', 'Iluminado'], ['brand', 'Dourado escuro'], ['accent', 'Amarelo da marca'], ['light', 'Claro']], ch), fSelect(t, 'valign', 'Texto', [['end', 'Embaixo'], ['center', 'No meio'], ['start', 'Em cima']], ch)]),
+          fSegment(t, 'align', 'Alinhamento', [['start', 'À esquerda'], ['center', 'Centralizado']], ch), iconPicker(t, 'icon', ch, true),
+          fButton(t, 'button', 'Botão (opcional)', function () { if (t.button) t.link = null; ch(); }, true),
+          auto || t.kind === 'contact' ? h('p', { class: 'hint', text: 'Sem botão, o bloco inteiro leva ao ' + (t.kind === 'contact' ? 'WhatsApp' : 'conteúdo escolhido') + '.' }) : fLink(t, 'link', 'Bloco inteiro clicável (opcional)', function () { if (t.link) t.button = null; ch(); }, true)]));
+        det.append(h('div', { class: 'item-ctl' }, [i ? iconBtn('up', 'Subir bloco', function () { c.tiles.splice(i - 1, 0, c.tiles.splice(i, 1)[0]); ch(); draw(); }) : null, i < c.tiles.length - 1 ? iconBtn('down', 'Descer bloco', function () { c.tiles.splice(i + 1, 0, c.tiles.splice(i, 1)[0]); ch(); draw(); }) : null,
+          c.tiles.length < 12 ? iconBtn('copy', 'Duplicar bloco', function () { var cp = clone(t); cp.id = uid(); c.tiles.splice(i + 1, 0, cp); ch(); draw(); }) : null,
+          c.tiles.length > 1 ? iconBtn('close', 'Remover bloco', function () { c.tiles.splice(i, 1); ch(); draw(); }) : null]));
+        list.append(det);
+      });
+      if (c.tiles.length < 12) list.append(h('button', { type: 'button', class: 'btn ghost small', text: '+ Bloco', onclick: function () { var t = bentoTile('text', 'square'); c.tiles.push(t); open[t.id] = true; ch(); draw(); } }));
+      box.append(list);
+    }
+    draw(); return [box];
+  }
   function componentForm(c, ch) {
     var f = [];
     switch (c.type) {
-      case 'heading': f.push(fText(c, 'title', 'Título', { max: 160 }, ch), fText(c, 'subtitle', 'Subtítulo (opcional)', { max: 300, multiline: true, rows: 2 }, ch), fSegment(c, 'size', 'Tamanho', [['md', 'Médio'], ['lg', 'Grande'], ['xl', 'Muito grande']], ch)); break;
+      case 'heading': f.push(fText(c, 'eyebrow', 'Etiqueta acima (opcional)', { max: 60, placeholder: 'Ex.: Imersão de estúdio' }, ch), fText(c, 'title', 'Título', { max: 160 }, ch),
+        fText(c, 'accent', 'Continuação contornada (opcional)', { max: 120, placeholder: 'Ex.: em movimento', hint: 'Aparece depois do título, só com o contorno das letras.' }, ch),
+        fText(c, 'subtitle', 'Subtítulo (opcional)', { max: 300, multiline: true, rows: 2 }, ch), fSegment(c, 'size', 'Tamanho', [['md', 'Médio'], ['lg', 'Grande'], ['xl', 'Muito grande'], ['display', 'Gigante']], ch),
+        fToggle(c, 'outline', 'Título todo contornado', ch)); break;
       case 'text': f.push(fText(c, 'body', 'Texto', { max: 4000, multiline: true, rows: 8, hint: 'Linha em branco separa parágrafos. **negrito**, *itálico*. Comece linhas com "- " para lista.' }, ch)); break;
       case 'description': f.push(fText(c, 'title', 'Título', { max: 160 }, ch), fText(c, 'body', 'Descrição', { max: 2000, multiline: true, rows: 6, hint: '**negrito**, *itálico* e listas com "- ".' }, ch), fButton(c, 'button', 'Mostrar botão', ch, true)); break;
       case 'list': f.push(fText(c, 'title', 'Título (opcional)', { max: 160 }, ch), fSegment(c, 'style', 'Marcador', [['checks', 'Visto'], ['bullets', 'Ponto'], ['numbered', 'Número']], ch), fStrings(c.items, 'Itens', '+ Item', 200, ch)); break;
@@ -654,7 +862,8 @@
           if (c.rows.length < 40) rows.append(h('button', { type: 'button', class: 'btn ghost small', text: '+ Linha', onclick: function () { c.rows.push(['', '']); ch(); drawRows(); } }));
         };
         drawRows(); f.push(rows); break;
-      case 'benefits': f.push(fText(c, 'title', 'Título (opcional)', { max: 160 }, ch), fItems(c.items, 'Benefício', [['title', 'Título', 80], ['text', 'Texto curto', 240, true]], '+ Benefício', 8, function () { return { title: '', text: '' }; }, ch)); break;
+      case 'benefits': f.push(fText(c, 'title', 'Título (opcional)', { max: 160 }, ch), fSegment(c, 'layout', 'Disposição', [['grid', 'Colunas'], ['cards', 'Cartões'], ['row', 'Faixa'], ['list', 'Lista']], ch),
+        h('p', { class: 'note small-note', text: 'Escreva só condições que a loja oferece de verdade (garantia, nota fiscal, entrega).' }), benefitItems(c.items, ch)); break;
       case 'testimonials': f.push(h('p', { class: 'note small-note', text: 'Use apenas depoimentos reais, com autorização do cliente.' }), fText(c, 'title', 'Título (opcional)', { max: 160 }, ch), fItems(c.items, 'Depoimento', [['quote', 'Depoimento', 400, true], ['author', 'Nome', 80], ['detail', 'Detalhe (ex.: comprou um iPhone 17)', 80]], '+ Depoimento', 12, function () { return { quote: '', author: '', detail: '' }; }, ch)); break;
       case 'faq': f.push(fText(c, 'title', 'Título (opcional)', { max: 160 }, ch), fItems(c.items, 'Pergunta', [['q', 'Pergunta', 200], ['a', 'Resposta', 1200, true]], '+ Pergunta', 30, function () { return { q: '', a: '' }; }, ch)); break;
       case 'compare':
@@ -690,6 +899,14 @@
       case 'button': f.push(fButton(c, 'button', 'Botão', ch, false)); break;
       case 'countdown': f.push(fText(c, 'title', 'Título', { max: 120, placeholder: 'Ex.: A oferta termina em' }, ch), fDate(c, 'until', 'Termina em', ch, 'Horário do seu computador.', true), fText(c, 'doneText', 'Texto depois que terminar (opcional)', { max: 120, hint: 'Vazio: o temporizador some.' }, ch)); break;
       case 'divider': f.push(fSegment(c, 'style', 'Tipo', [['line', 'Linha'], ['space', 'Espaço']], ch)); break;
+      case 'cinema': f.push.apply(f, cinemaForm(c, ch)); break;
+      case 'finishes': f.push.apply(f, finishesForm(c, ch)); break;
+      case 'bento': f.push.apply(f, bentoForm(c, ch)); break;
+      case 'concierge': f.push(fText(c, 'eyebrow', 'Etiqueta (opcional)', { max: 40, placeholder: 'Ex.: Atendimento Rio' }, ch), fText(c, 'title', 'Título', { max: 120 }, ch), fText(c, 'text', 'Texto (opcional)', { max: 300, multiline: true, rows: 2 }, ch),
+        h('div', { class: 'grid2' }, [fText(c, 'buttonLabel', 'Texto do botão', { max: 40 }, ch), fSegment(c, 'tone', 'Fundo', [['brand', 'Verde'], ['accent', 'Dourado'], ['panel', 'Neutro']], ch)]),
+        fText(c, 'message', 'Mensagem que chega no WhatsApp', { max: 300, multiline: true, rows: 2 }, ch),
+        h('p', { class: 'hint', text: 'Assuntos viram atalhos: cada um abre o WhatsApp com a própria mensagem (ex.: Encomenda, Troca, Produto não encontrado).' }),
+        fItems(c.topics, 'Assunto', [['label', 'Nome do assunto', 40], ['message', 'Mensagem', 300, true]], '+ Assunto', 6, function () { return { label: '', message: '' }; }, ch)); break;
       case 'announcement': f.push(h('p', { class: 'hint', text: 'Aparece numa faixa amarela acima do menu, em toda a página inicial.' }), fText(c, 'text', 'Anúncio', { max: 160, placeholder: 'Ex.: Frete grátis para todo o Rio nesta semana' }, ch), fLink(c, 'link', 'Link (opcional)', ch, true)); break;
       case 'popup': f.push(h('p', { class: 'hint', text: 'Abre em janela depois de alguns segundos. No máximo um pop-up por visita.' }), fText(c, 'title', 'Título', { max: 120 }, ch), fText(c, 'text', 'Texto (opcional)', { max: 300, multiline: true, rows: 2 }, ch), fMedia(c, 'image', 'Imagem', 'image', ch),
         fVideoLink(c, 'videoSource', 'videoId', 'Vídeo (substitui a imagem)', [['none', 'Sem vídeo'], ['youtube', 'YouTube'], ['upload', 'Vídeo próprio']], ch), fSegment(c, 'frequency', 'Frequência', [['session', 'Uma vez por visita'], ['day', 'Uma vez por dia']], ch), fButton(c, 'button', 'Mostrar botão', ch, true)); break;
@@ -700,7 +917,7 @@
   function commonForm(c, ch, isPage) {
     var groups = [];
     if (!isPage) groups.push(['Organização', [fSelect(c, 'span', 'Largura', [['full', 'Linha inteira'], ['two-thirds', '2/3 da linha'], ['half', 'Metade (lado a lado)'], ['third', '1/3 da linha']], ch, 'No celular, tudo ocupa a linha inteira.'), fSegment(c, 'align', 'Alinhamento', [['start', 'Esquerda'], ['center', 'Centro']], ch)]]);
-    if (!isPage) groups.push(['Animação', [fSelect(c, 'animation', 'Ao aparecer na tela', [['none', 'Sem animação'], ['fade', 'Surgir'], ['rise', 'Subir suavemente']], ch)]]);
+    if (!isPage) groups.push(['Animação', [motionForm(c, ch)]]);
     groups.push(['Agendamento', [h('div', { class: 'grid2' }, [fDate(c, 'startsAt', 'Aparece a partir de', ch, 'Vazio: assim que publicar.'), fDate(c, 'endsAt', 'Some em', ch, 'Vazio: não some sozinho.')])]]);
     groups.push(['Avançado', [fSelect(c, 'visibility', 'Mostrar em', [['all', 'Computador e celular'], ['desktop', 'Só no computador'], ['mobile', 'Só no celular']], ch)]]);
     return groups.map(function (g) { return h('details', { class: 'opt-more' }, [h('summary', { text: g[0] })].concat(g[1])); });
@@ -835,6 +1052,10 @@
      no painel. Tudo vai para uma cópia de trabalho salva sozinha; a loja só muda ao publicar.
      ====================================================================== */
   var THUMB = {
+    cinema: '<rect x="8" y="10" width="104" height="52" rx="6" opacity=".35"/><rect x="16" y="24" width="40" height="7" rx="2"/><rect x="16" y="35" width="32" height="4" rx="2" opacity=".6"/><rect x="16" y="45" width="22" height="8" rx="4" class="ac"/><rect x="76" y="18" width="24" height="38" rx="5" opacity=".85"/>',
+    finishes: '<g opacity=".9"><rect x="16" y="22" width="20" height="34" rx="4" transform="rotate(-10 26 56)"/><rect x="38" y="18" width="20" height="34" rx="4" transform="rotate(-3 48 52)"/><rect x="62" y="18" width="20" height="34" rx="4" transform="rotate(3 72 52)"/><rect x="84" y="22" width="20" height="34" rx="4" transform="rotate(10 94 56)"/></g><circle cx="26" cy="62" r="2" class="ac"/><circle cx="48" cy="60" r="2" class="ac"/><circle cx="72" cy="60" r="2" class="ac"/><circle cx="94" cy="62" r="2" class="ac"/>',
+    bento: '<rect x="10" y="10" width="48" height="52" rx="5"/><rect x="62" y="10" width="48" height="24" rx="5" opacity=".6"/><rect x="62" y="38" width="22" height="24" rx="5" opacity=".6"/><rect x="88" y="38" width="22" height="24" rx="5" class="ac"/>',
+    concierge: '<rect x="8" y="22" width="104" height="30" rx="8" opacity=".45"/><rect x="16" y="30" width="44" height="6" rx="2"/><rect x="16" y="40" width="30" height="4" rx="2" opacity=".6"/><rect x="78" y="31" width="26" height="12" rx="6" class="ac"/>',
     heading: '<rect x="14" y="20" width="70" height="9" rx="2"/><rect x="14" y="36" width="48" height="5" rx="2" opacity=".5"/>',
     text: '<rect x="14" y="18" width="92" height="4" rx="2" opacity=".6"/><rect x="14" y="27" width="86" height="4" rx="2" opacity=".6"/><rect x="14" y="36" width="90" height="4" rx="2" opacity=".6"/><rect x="14" y="45" width="60" height="4" rx="2" opacity=".6"/>',
     description: '<rect x="14" y="14" width="60" height="7" rx="2"/><rect x="14" y="27" width="88" height="4" rx="2" opacity=".55"/><rect x="14" y="35" width="80" height="4" rx="2" opacity=".55"/><rect x="14" y="48" width="30" height="10" rx="5" class="ac"/>',
@@ -865,7 +1086,8 @@
     heading: 'Ex.: “O iPhone 18 chegou.”', text: 'Ex.: um parágrafo sobre a loja.', description: 'Ex.: texto ao lado de um vídeo.', list: 'Ex.: o que vem na caixa.', specs: 'Ex.: tela, câmera, bateria.',
     benefits: 'Ex.: nota fiscal, garantia, entrega.', compare: 'Ex.: iPhone 17 × iPhone 18.', testimonials: 'Ex.: o que clientes disseram.', faq: 'Ex.: dúvidas sobre entrega.', shelf: 'Ex.: “Seminovos revisados”.',
     carousel: 'Ex.: três lançamentos em destaque.', grid: 'Ex.: todos os AirPods.', featured: 'Ex.: o produto do mês.', image: 'Ex.: foto da loja.', gallery: 'Ex.: fotos do aparelho.', mosaic: 'Ex.: cores do novo modelo.',
-    recent: 'Ex.: “Você viu recentemente”.', quicknav: 'Ex.: Consoles · Notebooks · Ofertas.', video: 'Ex.: vídeo de lançamento.', banner: 'Ex.: “Semana do consumidor”.', button: 'Ex.: “Falar no WhatsApp”.', countdown: 'Ex.: “A oferta acaba em”.', divider: 'Separa um assunto do outro.', announcement: 'Ex.: “Frete grátis no Rio”.', popup: 'Ex.: aviso de lançamento.'
+    recent: 'Ex.: “Você viu recentemente”.', quicknav: 'Ex.: Consoles · Notebooks · Ofertas.', video: 'Ex.: vídeo de lançamento.', banner: 'Ex.: “Semana do consumidor”.', button: 'Ex.: “Falar no WhatsApp”.', countdown: 'Ex.: “A oferta acaba em”.', divider: 'Separa um assunto do outro.', announcement: 'Ex.: “Frete grátis no Rio”.', popup: 'Ex.: aviso de lançamento.',
+    cinema: 'Ex.: vídeo dos AirPods com o produto por cima.', finishes: 'Ex.: as 4 cores do iPhone lado a lado.', bento: 'Ex.: mosaico de categorias e campanhas.', concierge: 'Ex.: “Procura outra configuração?”.'
   };
   function thumb(key) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 120 72'); s.setAttribute('class', 'lib-thumb'); s.setAttribute('aria-hidden', 'true'); var doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">' + (THUMB[key] || '') + '</svg>', 'image/svg+xml'); Array.prototype.forEach.call(doc.documentElement.childNodes, function (n) { s.append(document.importNode(n, true)); }); return s; } // desenho fixo do próprio código, nunca conteúdo digitado
   var TEMPLATES = [
@@ -1185,7 +1407,7 @@
           return h('button', { type: 'button', class: 'lib-card', onclick: function () { createSection(t[0], fromTemplate(parts)); } }, [thumb(key === 'heading' && parts[1] ? (Array.isArray(parts[1]) ? parts[1][0] : parts[1]) : key), h('b', { text: t[0] }), h('small', { text: t[1] })]);
         })), h('h3', { class: 'lib-group', text: 'Ou comece com um item' }));
       }
-      ['Texto', 'Produtos', 'Mídia', 'Ação', 'Página inteira'].forEach(function (g) {
+      ['Texto', 'Produtos', 'Composição', 'Mídia', 'Ação', 'Página inteira'].forEach(function (g) {
         panel.append(h('h3', { class: 'lib-group', text: g === 'Página inteira' ? 'Aparece em toda a página' : g }), h('div', { class: 'lib-grid' }, Object.keys(T).filter(function (k) { return T[k].group === g; }).map(function (k) {
           return h('button', { type: 'button', class: 'lib-card', onclick: function () {
             if (newSection) return createSection(T[k].label, [newComponent(k)]);
@@ -1613,6 +1835,19 @@
             x.image ? fMedia(x, 'imageMobile', 'Foto para celular (opcional)', 'image', save, 'Use quando a foto larga perde informação no celular. Sem ela, a mesma foto se adapta.') : '');
           if (x.kind === 'image' || x.kind === 'custom') body.append(fToggle(x, 'showText', 'Mostrar título, texto e botão sobre a foto', redraw));
           body.append(fSegment(x, 'align', 'Alinhamento do texto', [['start', 'À esquerda'], ['center', 'Centralizado']], save));
+          // Composição premium: para slides com produto (produto, prateleira, promoção, categoria, marca).
+          if (['product', 'shelf', 'promotion', 'category', 'brand'].indexOf(x.kind) > -1 || (x.kind === 'custom' && !x.image)) {
+            ['layout', 'bgText', 'typeStyle', 'textSize', 'glowColor', 'glow', 'backdrop', 'c1', 'c2', 'swatches'].forEach(function (k) { if (x[k] === undefined) x[k] = { layout: 'classic', bgText: '', typeStyle: 'solid', textSize: 'lg', glowColor: '', glow: 50, backdrop: 'default', c1: '#141418', c2: '#060608', swatches: true }[k]; });
+            body.append(fSelect(x, 'layout', 'Composição', [['classic', 'Clássica (texto e foto lado a lado)'], ['monument', 'Produto monumental (texto gigante ao fundo)'], ['side', 'Produto lateral com descrição'], ['minimal', 'Minimalista']], redraw));
+            if (x.layout !== 'classic') {
+              body.append(x.layout === 'monument' || x.bgText ? fText(x, 'bgText', 'Texto ao fundo (opcional)', { max: 40, placeholder: x.layout === 'monument' ? 'Vazio: a marca do produto' : 'Ex.: Acanto Tech', hint: 'Fica atrás do produto, só no contorno.' }, save) : '',
+                h('div', { class: 'grid2' }, [fSelect(x, 'typeStyle', 'Título', [['solid', 'Preenchido'], ['outline', 'Contornado']], save), fSelect(x, 'textSize', 'Tamanho do título', [['md', 'Médio'], ['lg', 'Grande'], ['xl', 'Muito grande']], save)]),
+                fColor(x, 'glowColor', 'Cor da iluminação', save, 'Usar a cor do produto'), fRange(x, 'glow', 'Intensidade da iluminação', 0, 100, 5, '%', save),
+                fSelect(x, 'backdrop', 'Fundo', [['default', 'Padrão do carrossel'], ['none', 'Transparente'], ['solid', 'Cor sólida'], ['gradient', 'Degradê']], redraw),
+                x.backdrop === 'solid' || x.backdrop === 'gradient' ? h('div', { class: 'grid2' }, [fColor(x, 'c1', x.backdrop === 'gradient' ? 'Cor de cima' : 'Cor', save), x.backdrop === 'gradient' ? fColor(x, 'c2', 'Cor de baixo', save) : '']) : '',
+                x.kind === 'product' && !x.image ? fToggle(x, 'swatches', 'Trocar a cor no próprio slide', save, 'Mostra as cores cadastradas e disponíveis; a foto de cada cor vem do cadastro e a escolha vai junto para a página do produto.') : '');
+            }
+          }
           if (x.image && (x.kind === 'image' || x.kind === 'custom')) body.append(fSegment(x, 'overlay', 'Véu para leitura', [['none', 'Nenhum'], ['soft', 'Suave'], ['strong', 'Forte']], save));
           if (x.image) body.append(fSegment(x, 'fit', 'Enquadramento', [['cover', 'Preencher'], ['contain', 'Foto inteira (sem cortes)']], save, ), h('p', { class: 'hint', text: '“Foto inteira” evita cortar preço ou texto que já vem desenhado no banner.' }));
         } else body.append(h('p', { class: 'hint', text: 'Escolha um slide na aba Conteúdo para ajustar a aparência dele.' }));

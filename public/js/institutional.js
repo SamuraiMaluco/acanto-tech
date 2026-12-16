@@ -40,7 +40,12 @@
     phone: 'M6.5 2.5h7a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1zM9 15h2', refresh: 'M15.5 8A6 6 0 0 0 4.6 6.5M4.5 3v3.5H8M4.5 12a6 6 0 0 0 10.9 1.5M15.5 17v-3.5H12',
     heart: 'M10 16.5s-6.5-3.8-6.5-8.3A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 6.5 2.2c0 4.5-6.5 8.3-6.5 8.3z'
   };
-  var ICON_LABELS = { check: 'Visto', receipt: 'Nota fiscal', shield: 'Garantia', search: 'Lupa', chat: 'Conversa', truck: 'Entrega', box: 'Caixa', star: 'Estrela', clock: 'Relógio', tag: 'Etiqueta', bolt: 'Raio', phone: 'Celular', refresh: 'Troca', heart: 'Coração' };
+  // Ícones extras dos benefícios comerciais (parcelamento, retirada, loja, presente, selo).
+  ICON_PATHS.card = 'M3 5.5h14v9H3zM3 8.5h14M6 12h3'; ICON_PATHS.pin = 'M10 17.5s-5.5-5-5.5-9a5.5 5.5 0 0 1 11 0c0 4-5.5 9-5.5 9zM10 6.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z';
+  ICON_PATHS.store = 'M3.5 8l1.2-4.5h10.6L16.5 8M3.5 8h13M3.5 8a2.2 2.2 0 0 0 4.3 0 2.2 2.2 0 0 0 4.4 0 2.2 2.2 0 0 0 4.3 0M4.5 10v6.5h11V10M8.5 16.5v-4h3v4';
+  ICON_PATHS.gift = 'M3.5 8h13v3h-13zM4.5 11h11v6h-11zM10 8v9M10 8c-1.5-3.5-5-3.5-5-1.5S8 8 10 8zM10 8c1.5-3.5 5-3.5 5-1.5S12 8 10 8z';
+  ICON_PATHS.seal = 'M10 2.5l1.8 1.3 2.2-.2.7 2.1 1.9 1.1-.6 2.1.6 2.1-1.9 1.1-.7 2.1-2.2-.2L10 15.3l-1.8-1.3-2.2.2-.7-2.1-1.9-1.1.6-2.1-.6-2.1 1.9-1.1.7-2.1 2.2.2zM7.5 9l1.8 1.8 3.2-3.3';
+  var ICON_LABELS = { check: 'Visto', receipt: 'Nota fiscal', shield: 'Garantia', seal: 'Selo de procedência', search: 'Lupa', chat: 'Conversa', truck: 'Entrega', pin: 'Local / retirada', store: 'Loja', box: 'Caixa', card: 'Cartão / parcelamento', star: 'Estrela', clock: 'Relógio', tag: 'Etiqueta', bolt: 'Raio', phone: 'Celular', refresh: 'Troca', heart: 'Coração', gift: 'Presente' };
   // Redes sociais do rodapé: ícones simples do próprio código; o link é só https://.
   var SOCIAL = {
     instagram: ['Instagram', 'M6.5 3h7A3.5 3.5 0 0 1 17 6.5v7a3.5 3.5 0 0 1-3.5 3.5h-7A3.5 3.5 0 0 1 3 13.5v-7A3.5 3.5 0 0 1 6.5 3zM10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM14 5.8h.01'],

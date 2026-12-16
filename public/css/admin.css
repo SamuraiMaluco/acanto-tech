@@ -942,3 +942,23 @@ button.mi-body { background: none; border: 0; padding: 0; color: inherit; font: 
 .ph-choice.on { border-color: var(--accent, #f7d046); box-shadow: inset 0 0 0 1px var(--accent, #f7d046); }
 .ph-choice:focus-visible { outline: 2px solid var(--accent, #f7d046); outline-offset: 2px; }
 .ph-pick-acts { display: grid; gap: 4px; }
+
+/* ---- composição premium (admin-site.js) ---- */
+.color-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.color-row input[type="color"] { width: 44px; height: 34px; padding: 2px; border-radius: 8px; border: 1px solid var(--line, #2a2a30); background: none; }
+.color-row input[type="color"]:disabled { opacity: .35; }
+.range-row { display: flex; align-items: center; gap: 12px; }
+.range-row input[type="range"] { flex: 1; accent-color: var(--accent, #f7d046); }
+.range-row output { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+.fin-colors { display: grid; gap: 6px; margin: 6px 0 10px; }
+.fin-color { display: grid; grid-template-columns: auto 14px 1fr auto auto auto; gap: 8px; align-items: center; font-size: 13px; padding: 4px 6px; border-radius: 8px; }
+.fin-color:hover { background: rgba(255, 255, 255, .03); }
+.fin-color i { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, .25); }
+.fin-color img { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; background: #1d1d22; }
+.fin-color.off { opacity: .5; }
+.bento-edit > details.item { padding: 10px 12px; }
+.bento-edit > details.item > summary { cursor: pointer; list-style: none; }
+.bento-edit > details.item > summary::-webkit-details-marker { display: none; }
+.bento-edit > details.item.warn > summary small { color: #f0b54a; }
+.bento-edit > details.item[open] > summary { margin-bottom: 10px; }
+.icon-pick button svg { width: 20px; height: 20px; }

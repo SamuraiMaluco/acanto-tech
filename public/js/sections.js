@@ -77,6 +77,14 @@ window.AcantoSections = (function () {
     return a;
   }
   function heading(text, level, cls) { return text ? el(level || 'h3', cls || 'bc-title', text) : null; }
+  /** Título em duas partes: a primeira cheia, a segunda ('accent') só no contorno. Texto puro nas duas. */
+  function titleLine(level, title, accent, cls) {
+    var h = el(level || 'h2', cls || '');
+    if (title) h.append(el('span', 't-solid', title));
+    if (title && accent) h.append(document.createTextNode(' '));
+    if (accent) h.append(el('span', 't-outline', accent));
+    return h;
+  }
 
   function countdown(until, offset, onEnd) {
     var wrap = el('p', 'campaign-timer'), d = new Date(until);
@@ -274,8 +282,9 @@ window.AcantoSections = (function () {
   /* ---------- componentes ---------- */
   var R = {
     heading: function (c) {
-      var g = el('div', 'bc-heading size-' + c.size);
-      g.append(el(c.size === 'md' ? 'h3' : 'h2', '', c.title));
+      var g = el('div', 'bc-heading size-' + c.size + (c.outline ? ' outline' : ''));
+      if (c.eyebrow) g.append(el('p', 'eyebrow-line', c.eyebrow));
+      g.append(titleLine(c.size === 'md' ? 'h3' : 'h2', c.title, c.accent));
       if (c.subtitle) g.append(el('p', 'bc-sub', c.subtitle));
       return g;
     },
@@ -296,10 +305,16 @@ window.AcantoSections = (function () {
       var dl = el('dl', 'specs'); c.rows.forEach(function (r) { var d = el('div'); d.append(el('dt', '', r[0]), el('dd', '', r[1])); dl.append(d); });
       g.append(dl); return g;
     },
-    benefits: function (c) {
+    benefits: function (c, ctx) {
       var g = el('div', 'bc-benefits'), h = heading(c.title); if (h) g.append(h);
-      var grid = el('div', 'benefits n' + Math.min(c.items.length, 4));
-      c.items.forEach(function (it) { var d = el('div', 'benefit'); d.append(icon('check', 'accent'), el('h4', '', it.title)); if (it.text) d.append(el('p', '', it.text)); grid.append(d); });
+      var grid = el('div', 'benefits n' + Math.min(c.items.length, 4) + ' lay-' + (c.layout || 'grid'));
+      var I = window.AcantoInstitutional;
+      c.items.forEach(function (it) {
+        var a = it.link ? anchor(it.link, ctx, 'benefit is-link') : null, d = a || el('div', 'benefit');
+        var ic = it.icon && I ? el('span', 'benefit-ico') : null;
+        if (ic) { ic.innerHTML = I.icon(it.icon); } // desenho fixo do próprio código (lista fechada no servidor)
+        d.append(ic || icon('check', 'accent'), el('h4', '', it.title)); if (it.text) d.append(el('p', '', it.text)); grid.append(d);
+      });
       g.append(grid); return g;
     },
     products: function (c, ctx) {
@@ -413,10 +428,30 @@ window.AcantoSections = (function () {
     s.append(stage, body); return s;
   }
 
-  function animate(node, kind) {
-    if (kind === 'none' || reduced || !('IntersectionObserver' in window) || window.ACANTO_PREVIEW) return;
+  /* Animação ao aparecer: só transform/opacity, sem segurar a rolagem. A intensidade muda a distância/escala, a
+     velocidade a duração; 'stagger' e 'fan' animam os itens de dentro em sequência; 'parallax' acompanha a rolagem
+     (só onde o navegador tem animação por rolagem nativa). Menos movimento no sistema = nada se mexe. */
+  var A_DUR = { slow: 1100, normal: 700, fast: 420 }, A_DIST = { soft: 12, normal: 26, strong: 48 };
+  var LIST_SEL = '.track > *, .custom-grid > *, .benefits > *, .bento-grid > *, .fin-fan > *, .quotes > *, .gal-grid > *, .bc-list li, .specs > div, .cin-specs > *';
+  function animate(node, kind, motion) {
+    if (!kind || kind === 'none' || reduced || !('IntersectionObserver' in window) || window.ACANTO_PREVIEW) return;
+    var m = motion || {}, dist = A_DIST[m.intensity] || A_DIST.normal, dir = m.direction || 'up';
     node.classList.add('anim', 'anim-' + kind);
-    var io = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { node.classList.add('in'); io.disconnect(); } }, { rootMargin: '0px 0px -10% 0px' });
+    node.style.setProperty('--a-dur', (A_DUR[m.speed] || A_DUR.normal) + 'ms');
+    node.style.setProperty('--a-delay', (m.delay || 0) + 'ms');
+    node.style.setProperty('--a-dx', (dir === 'left' ? dist : dir === 'right' ? -dist : 0) + 'px');
+    node.style.setProperty('--a-dy', (dir === 'up' ? dist : dir === 'down' ? -dist : 0) + 'px');
+    node.style.setProperty('--a-scale', String(1 - dist / 400));
+    if (kind === 'stagger' || kind === 'fan') {
+      var kids = node.querySelectorAll(LIST_SEL), n = kids.length;
+      Array.prototype.forEach.call(kids, function (k, i) { k.style.setProperty('--ai', Math.min(i, 12)); if (kind === 'fan') k.style.setProperty('--af', (i - (n - 1) / 2).toFixed(2)); });
+    }
+    if (kind === 'parallax') return; // CSS: animation-timeline: view() (sem JavaScript na rolagem)
+    var io = new IntersectionObserver(function (en) {
+      var on = en[0].isIntersecting;
+      if (on) node.classList.add('in'); else if (m.repeat && en[0].boundingClientRect.top > 0) node.classList.remove('in');
+      if (on && !m.repeat) io.disconnect();
+    }, { rootMargin: '0px 0px -10% 0px' });
     io.observe(node); observers.push(io);
   }
 
@@ -459,7 +494,7 @@ window.AcantoSections = (function () {
       var cell = el('div', ['bc', 'bt-' + c.type, 'span-' + c.span, 'align-' + c.align, 'vis-' + c.visibility].join(' '));
       cell.dataset.component = c.id; cell.append(node); grid.append(cell);
       if (!firstHeading) firstHeading = cell.querySelector('h2, h3');
-      animate(cell, c.animation);
+      animate(cell, c.animation, c.motion);
     });
     if (!grid.children.length && ctx.edit) { var ph = el('div', 'bc span-full'); ph.append(placeholder(s.components.length ? 'Nada visível agora neste espaço.' : 'Espaço vazio. Clique para adicionar conteúdo.')); grid.append(ph); }
     if (!grid.children.length) return null;
@@ -549,5 +584,9 @@ window.AcantoSections = (function () {
     });
     if (o.init) Object.keys(o.slots).forEach(function (k) { o.init(o.slots[k]); });
   }
-  return { render: render, rich: rich, videoBlock: videoBlock, slideshow: slideshow, button: button, linkHref: linkHref, stageVars: stageVars, applyStage: applyStage, shelfBody: shelfBody, photoClass: photoClass };
+  /* Componentes extras (sections-premium.js) registram aqui; usam os mesmos utilitários seguros. */
+  function register(type, fn) { if (!R[type]) R[type] = fn; }
+  var kit = { el: el, icon: icon, media: media, anchor: anchor, button: button, linkHref: linkHref, titleLine: titleLine, rich: rich, countdown: countdown, scroller: scroller, videoBlock: videoBlock, animate: animate,
+    observe: function (io) { observers.push(io); return io; }, timer: function (t) { timers.push(t); return t; }, reduced: reduced, Media: Media, playing: playing };
+  return { render: render, rich: rich, videoBlock: videoBlock, slideshow: slideshow, button: button, linkHref: linkHref, stageVars: stageVars, applyStage: applyStage, shelfBody: shelfBody, photoClass: photoClass, register: register, kit: kit, animate: animate, titleLine: titleLine };
 })();

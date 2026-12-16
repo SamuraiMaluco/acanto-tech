@@ -50,11 +50,23 @@ export const linkSchema = z.discriminatedUnion('kind', [
 export type Link = z.infer<typeof linkSchema>;
 const button = z.object({ label: req(40), link: linkSchema, style: z.enum(['primary', 'ghost', 'whatsapp']).default('primary') }).strict();
 
+/* ---------- animação dos componentes ----------
+   Só transform/opacity (sem deslocar o layout), disparadas pela entrada na tela ou pela rolagem, nunca prendendo a
+   rolagem. Quem pede menos movimento no sistema vê tudo parado. 'none', 'fade' e 'rise' são os valores antigos. */
+export const ANIMATIONS = ['none', 'fade', 'rise', 'slide', 'reveal', 'zoom', 'stagger', 'fan', 'parallax', 'cinematic'] as const;
+export const motionSchema = z.object({
+  speed: z.enum(['slow', 'normal', 'fast']).default('normal'),
+  intensity: z.enum(['soft', 'normal', 'strong']).default('normal'),
+  direction: z.enum(['up', 'down', 'left', 'right']).default('up'),
+  delay: z.number().int().min(0).max(1200).default(0),
+  repeat: z.boolean().default(false)   // anima de novo quando volta à tela
+}).strict();
 const base = {
   id: uid,
   span: z.enum(['full', 'two-thirds', 'half', 'third']).default('full'),
   align: z.enum(['start', 'center']).default('start'),
-  animation: z.enum(['none', 'fade', 'rise']).default('none'),
+  animation: z.enum(ANIMATIONS).default('none'),
+  motion: motionSchema.nullable().default(null),
   visibility,
   startsAt: iso,
   endsAt: iso
@@ -62,7 +74,7 @@ const base = {
 // Ícones da navegação rápida: desenhos fixos do próprio código (nunca SVG enviado pelo painel).
 export const NAV_ICONS = ['grid', 'phone', 'laptop', 'tablet', 'console', 'watch', 'audio', 'monitor', 'tv', 'accessory', 'tag', 'bolt', 'star', 'box', 'refresh', 'clock', 'moto'] as const;
 // Ícones dos componentes institucionais ("Como comprar" e "Sobre"): desenhos fixos do código, nunca SVG enviado.
-export const INST_ICONS = ['check', 'receipt', 'shield', 'search', 'chat', 'truck', 'box', 'star', 'clock', 'tag', 'bolt', 'phone', 'refresh', 'heart'] as const;
+export const INST_ICONS = ['check', 'receipt', 'shield', 'search', 'chat', 'truck', 'box', 'star', 'clock', 'tag', 'bolt', 'phone', 'refresh', 'heart', 'card', 'pin', 'store', 'gift', 'seal'] as const;
 const instItem = z.object({ id: uid, title: req(60), text: text(280).default(''), icon: z.enum(INST_ICONS).default('check') }).strict();
 export const navItemSchema = z.object({ id: uid, label: req(40), icon: z.enum(NAV_ICONS).default('grid'), image: optMedia, link: linkSchema, startsAt: iso, endsAt: iso }).strict();
 
@@ -170,6 +182,17 @@ export const heroSlideSchema = z.object({
   align: z.enum(['start', 'center']).default('start'),
   overlay: z.enum(['none', 'soft', 'strong']).default('soft'),
   fit: z.enum(['cover', 'contain']).default('cover'),
+  // Composição do slide. 'classic' = como sempre. 'monument': produto grande no centro com texto gigante ao fundo;
+  // 'side': produto de um lado e descrição do outro; 'minimal': só título, foto e botão, com muito respiro.
+  layout: z.enum(['classic', 'monument', 'side', 'minimal']).default('classic'),
+  bgText: text(40).default(''),                        // texto gigante atrás do produto (monumental)
+  typeStyle: z.enum(['solid', 'outline']).default('solid'),
+  textSize: z.enum(['md', 'lg', 'xl']).default('lg'),
+  glowColor: hexColor.or(z.literal('')).default(''),   // '' = cor do produto
+  glow: z.number().int().min(0).max(100).default(50),
+  backdrop: z.enum(['default', 'none', 'solid', 'gradient']).default('default'),
+  c1: hexColor.default('#141418'), c2: hexColor.default('#060608'),
+  swatches: z.boolean().default(true),                 // slide de produto: trocar a cor ali mesmo
   hidden: z.boolean().default(false),
   startsAt: iso,
   endsAt: iso
@@ -212,16 +235,87 @@ export const catalogLookSchema = z.object({
   spacing: z.enum(['compact', 'normal', 'airy']).default('normal'),
   width: z.enum(['contained', 'wide']).default('contained'),
   align: z.enum(['start', 'center']).default('start'),
-  animation: z.enum(['none', 'fade', 'rise']).default('none')
+  animation: z.enum(ANIMATIONS).default('none')
 }).strict();
 
+export const BENTO_KINDS = ['product', 'category', 'brand', 'shelf', 'promotion', 'image', 'video', 'text', 'benefit', 'contact', 'countdown'] as const;
+export const bentoTileSchema = z.object({
+  id: uid,
+  kind: z.enum(BENTO_KINDS).default('text'),
+  productId: slug.or(z.literal('')).default(''),       // kind 'product' (conferido na publicação)
+  ref: z.string().trim().max(80).default(''),          // categoria, marca, espaço ou promoção
+  size: z.enum(['square', 'wide', 'tall', 'large', 'panorama']).default('square'),
+  eyebrow: text(60).default(''), title: text(120).default(''), text: text(280).default(''),
+  image: optMedia, imageMobile: optMedia, alt: text(160).default(''), fit: z.enum(['cover', 'contain']).default('cover'),
+  video: optMedia, poster: optMedia,
+  icon: z.enum(INST_ICONS).nullable().default(null),
+  until: iso,                                          // temporizador do bloco
+  button: button.nullable().default(null),
+  link: linkSchema.nullable().default(null),           // bloco inteiro clicável (sem botão)
+  tone: z.enum(['panel', 'deep', 'brand', 'accent', 'light', 'glow']).default('panel'),
+  valign: z.enum(['start', 'center', 'end']).default('end'),
+  align: z.enum(['start', 'center']).default('start')
+}).strict().superRefine((t, ctx) => {
+  const need = (m: string) => ctx.addIssue({ code: 'custom', message: m });
+  if (t.kind === 'product' && !t.productId) need('Escolha o produto do bloco');
+  if (['category', 'brand', 'shelf', 'promotion'].includes(t.kind) && !t.ref) need('Escolha o que o bloco mostra');
+  if (t.kind === 'image' && !t.image) need('Escolha a foto do bloco');
+  if (t.kind === 'video' && !t.video) need('Envie o vídeo do bloco');
+  if (t.kind === 'countdown' && !t.until) need('Escolha quando a contagem termina');
+  if (['text', 'benefit'].includes(t.kind) && !t.title) need('Escreva o título do bloco');
+  if ((t.image || t.imageMobile) && !t.alt && !t.title) need('Descreva a foto do bloco');
+  if (t.button && t.link) need('Use botão ou bloco clicável, não os dois');
+});
 export const componentSchema = z.discriminatedUnion('type', [
-  c('heading', { title: req(160), subtitle: text(300).default(''), size: z.enum(['md', 'lg', 'xl']).default('lg') }),
+  // Título: 'accent' é a segunda parte, desenhada só com contorno ("EXPERIÊNCIA em movimento"); 'outline' contorna o título todo.
+  c('heading', { title: req(160), subtitle: text(300).default(''), size: z.enum(['md', 'lg', 'xl', 'display']).default('lg'), eyebrow: text(60).default(''), accent: text(120).default(''), outline: z.boolean().default(false) }),
   c('text', { body: req(4000) }),
   c('description', { title: req(160), body: req(2000), button: button.nullable().default(null) }),
   c('list', { title: text(160).default(''), items: z.array(req(200)).min(1).max(30), style: z.enum(['bullets', 'numbered', 'checks']).default('bullets') }),
   c('specs', { title: text(160).default(''), rows: z.array(z.tuple([req(80), req(300)])).min(1).max(40) }),
-  c('benefits', { title: text(160).default(''), items: z.array(z.object({ title: req(80), text: text(240).default('') }).strict()).min(1).max(8) }),
+  c('benefits', { title: text(160).default(''), items: z.array(z.object({ title: req(80), text: text(240).default(''), icon: z.enum(INST_ICONS).nullable().default(null), link: linkSchema.nullable().default(null) }).strict()).min(1).max(8),
+    layout: z.enum(['grid', 'cards', 'row', 'list']).default('grid') }),
+  /* Vitrine cinematográfica: vídeo (próprio, YouTube, Vimeo) ou foto de fundo, foto de produto por cima e texto
+     comercial. Vídeo próprio toca mudo, em repetição e só enquanto está na tela; vídeo externo só carrega no clique. */
+  c('cinema', {
+    eyebrow: text(60).default(''), title: req(120), accent: text(120).default(''), text: text(600).default(''),
+    media: z.enum(['upload', 'youtube', 'vimeo', 'image']).default('upload'),
+    video: optMedia, videoId: z.string().max(20).default(''), poster: optMedia, image: optMedia, imageMobile: optMedia, alt: text(160).default(''),
+    productId: slug.or(z.literal('')).default(''), productImage: optMedia, productAlt: text(160).default(''),
+    specs: z.array(req(60)).max(6).default([]), features: z.array(req(140)).max(6).default([]),
+    buttons: z.array(button).max(3).default([]),
+    layout: z.enum(['center', 'side', 'split', 'asym', 'immersive']).default('side'),
+    side: z.enum(['left', 'right']).default('left'),
+    dim: z.number().int().min(0).max(90).default(45),
+    autoplay: z.boolean().default(true), loop: z.boolean().default(true), inView: z.boolean().default(true),
+    height: z.enum(['md', 'lg', 'full']).default('lg')
+  }),
+  /* Galeria de acabamentos em leque: as cores cadastradas do produto, lado a lado. Cor esgotada não aparece e
+     produto indisponível some; 'colors' vazio = todas as cores disponíveis; 'images' troca a foto de uma cor. */
+  c('finishes', {
+    eyebrow: text(60).default(''), title: text(160).default(''), accent: text(120).default(''),
+    items: z.array(z.object({ productId: slug, colors: z.array(z.number().int().min(0).max(30)).max(12).default([]), images: z.array(z.object({ color: z.number().int().min(0).max(30), src: mediaRef }).strict()).max(12).default([]) }).strict()).min(1).max(6),
+    spread: z.number().int().min(0).max(100).default(55),
+    trigger: z.enum(['enter', 'hover', 'scroll', 'none']).default('enter'),
+    specs: z.number().int().min(0).max(6).default(3),
+    buy: z.boolean().default(true), details: z.boolean().default(true),
+    glow: z.enum(['none', 'product', 'brand']).default('product'),
+    gap: z.enum(['tight', 'normal', 'airy']).default('normal')
+  }),
+  // Bento: blocos de tamanhos diferentes, cada um com conteúdo do catálogo (ou próprio) e aparência própria.
+  c('bento', {
+    eyebrow: text(60).default(''), title: text(160).default(''), accent: text(120).default(''),
+    tiles: z.array(bentoTileSchema).min(1).max(12),
+    height: z.enum(['sm', 'md', 'lg']).default('md'),
+    gap: z.enum(['tight', 'normal', 'airy']).default('normal')
+  }),
+  // Atendimento: produto não encontrado, encomendas, trocas. Cada assunto abre o WhatsApp com a mensagem pronta.
+  c('concierge', {
+    eyebrow: text(40).default(''), title: req(120), text: text(300).default(''),
+    buttonLabel: req(40).default('Falar no WhatsApp'), message: req(300),
+    topics: z.array(z.object({ label: req(40), message: req(300) }).strict()).max(6).default([]),
+    tone: z.enum(['brand', 'panel', 'accent']).default('brand')
+  }),
   c('products', {
     title: text(160).default(''), subtitle: text(240).default(''), productIds: z.array(slug).max(40), layout: z.enum(['shelf', 'grid', 'carousel']).default('shelf'),
     feed: feedSchema.default({ mode: 'manual', cat: '', brand: '', cond: '', onlyAvailable: false, recentDays: 0, limit: 12 }),
@@ -300,6 +394,18 @@ export const componentSchema = z.discriminatedUnion('type', [
     if (v.videoSource === 'youtube' && !youtube.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do YouTube inválido' });
     if (v.videoSource === 'upload' && !v.src) ctx.addIssue({ code: 'custom', message: 'Envie o vídeo' });
   }
+  if (v.type === 'cinema') {
+    if (v.media === 'upload' && !v.video) ctx.addIssue({ code: 'custom', message: 'Envie o vídeo da vitrine' });
+    if (v.media === 'youtube' && !youtube.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do YouTube inválido' });
+    if (v.media === 'vimeo' && !vimeo.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do Vimeo inválido' });
+    if (v.media === 'image' && !v.image) ctx.addIssue({ code: 'custom', message: 'Escolha a foto de fundo' });
+    if (v.image && !v.alt) ctx.addIssue({ code: 'custom', message: 'Descreva a foto de fundo' });
+  }
+  if (v.type === 'finishes') {
+    if (new Set(v.items.map((x: any) => x.productId)).size !== v.items.length) ctx.addIssue({ code: 'custom', message: 'Produto repetido na galeria' });
+    for (const it of v.items) if (new Set(it.images.map((x: any) => x.color)).size !== it.images.length) ctx.addIssue({ code: 'custom', message: 'Duas fotos para a mesma cor' });
+  }
+  if (v.type === 'bento' && new Set(v.tiles.map((x: any) => x.id)).size !== v.tiles.length) ctx.addIssue({ code: 'custom', message: 'Bloco repetido' });
   if (v.type === 'products' && v.feed.mode === 'manual' && !v.productIds.length) ctx.addIssue({ code: 'custom', message: 'Escolha os produtos da prateleira ou use a seleção automática' });
   if (v.type === 'compare' && v.rows.some((r: any) => r.values.length > v.columns.length)) ctx.addIssue({ code: 'custom', message: 'Comparativo com valores além das colunas' });
 });

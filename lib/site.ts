@@ -37,7 +37,7 @@ export async function checkReferences(payload: Section | Promotion): Promise<str
   const refs = references(payload);
   const videoIds = new Set<string>();
   const markVideo = (v: string) => { if (v) videoIds.add(v.split('/').pop()!); };
-  if ('components' in payload) for (const c of payload.components as any[]) { if (c.type === 'video' && c.source === 'upload') markVideo(c.src); if (c.type === 'popup' && c.videoSource === 'upload') markVideo(c.src); if (c.type === 'gallery') for (const it of c.images) if (it.kind === 'video' && it.source === 'upload') markVideo(it.src); }
+  if ('components' in payload) for (const c of payload.components as any[]) { if (c.type === 'video' && c.source === 'upload') markVideo(c.src); if (c.type === 'popup' && c.videoSource === 'upload') markVideo(c.src); if (c.type === 'cinema' && c.media === 'upload') markVideo(c.video); if (c.type === 'bento') for (const t of c.tiles) if (t.kind === 'video') markVideo(t.video); if (c.type === 'gallery') for (const it of c.images) if (it.kind === 'video' && it.source === 'upload') markVideo(it.src); }
   else if ((payload as Promotion).videoSource === 'upload') markVideo((payload as Promotion).video);
   if (refs.media.length) {
     const found = await db.media.findMany({ where: { id: { in: refs.media } } });
@@ -57,7 +57,7 @@ export async function checkReferences(payload: Section | Promotion): Promise<str
     if (Array.isArray(v)) { v.forEach(collect); return; }
     if (!v || typeof v !== 'object') return;
     const o = v as Record<string, any>;
-    if (o.kind === 'category' && typeof o.id === 'string') cats.add(o.id);
+    if (o.kind === 'category' && typeof o.id === 'string' && !('ref' in o)) cats.add(o.id); // link {kind,id}; blocos e slides usam 'ref'
     if (o.kind === 'category' && typeof o.ref === 'string' && o.ref) cats.add(o.ref);
     if (o.kind === 'explore' && o.cat) cats.add(o.cat);
     if (typeof o.mode === 'string' && 'limit' in o && o.cat) cats.add(o.cat);
