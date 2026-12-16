@@ -69,7 +69,7 @@ test('mesmo tratamento salvo de novo não duplica: reaproveita a cópia idêntic
   assert.notEqual(c!.body.url, a!.body.url, 'tratamento diferente vira outra cópia quando pedida');
 });
 
-test('substituir imagem tratada: mesmo endereço, revisão nova, arquivo antigo apagado, referências intactas', async () => {
+test('substituir imagem tratada: mesmo endereço, revisão nova, revisão anterior guardada no histórico, referências intactas', async () => {
   const t = (await call('admin/media/cutout/save', { media: M(1), options: { tolerance: 12, feather: 0 }, mode: 'new' }))!.body.url;
   const tid = t.split('/').pop();
   store.product[0].gallery = JSON.stringify([t]);
@@ -78,7 +78,8 @@ test('substituir imagem tratada: mesmo endereço, revisão nova, arquivo antigo 
   assert.equal(r!.status, 200); assert.equal(r!.body.url, t); assert.equal(r!.body.unchanged, false);
   const m = store.media.find((x: any) => x.id === tid);
   assert.equal(m.rev, 1); assert.ok(m.updatedAt);
-  assert.ok(!objects.has(oldKey), 'revisão anterior saiu do R2');
+  assert.ok(objects.has(oldKey), 'revisão anterior continua guardada (pode ser restaurada)');
+  assert.deepEqual(JSON.parse(m.edit).history.map((h: any) => h.rev), [0]);
   assert.notDeepEqual(objects.get(storage.keyOf({ id: tid, kind: 'image', rev: 1 })), oldBytes);
   assert.equal(JSON.parse(store.product[0].gallery)[0], t, 'produto continua com o mesmo endereço');
   assert.ok(r!.body.usage.refs.some((x: any) => /galeria/.test(x.label)), 'alcance da substituição informado');
@@ -105,18 +106,17 @@ test('R2 fora do ar ao substituir: nada muda e nada fica pendente', async () => 
   assert.deepEqual(store.storageOrphan, []);
 });
 
-test('R2 falha ao apagar a revisão antiga: troca vale, arquivo antigo fica na fila e a limpeza resolve depois', async () => {
+test('revisão substituída nunca vai para a fila de limpeza: a limpeza não apaga o histórico', async () => {
   const t = (await call('admin/media/cutout/save', { media: M(1), options: { feather: 0 }, mode: 'new' }))!.body.url, tid = t.split('/').pop();
   fail.del = true;
   assert.equal((await call('admin/media/cutout/save', { media: M(1), options: { feather: 3 }, mode: 'replace', target: t }))!.status, 200);
   const oldKey = storage.keyOf({ id: tid, kind: 'image', rev: 0 });
-  assert.deepEqual(store.storageOrphan.map((o: any) => [o.key, o.reason]), [[oldKey, 'revisão substituída']]);
-  assert.equal((await call('admin/media/library'))!.body.summary.pendingCleanup, 1);
-  const still = await call('admin/media/cleanup', {}); assert.equal(still!.body.failed, 1, 'R2 ainda fora: continua listado');
+  assert.deepEqual(store.storageOrphan, [], 'nada pendente');
   delete fail.del;
+  store.storageOrphan.push({ key: oldKey, reason: 'teste', createdAt: new Date(0) });
   const c = await call('admin/media/cleanup', {});
-  assert.equal(c!.body.removed, 1); assert.ok(!objects.has(oldKey)); assert.deepEqual(store.storageOrphan, []);
-  assert.ok(objects.has(storage.keyOf({ id: tid, kind: 'image', rev: 1 })), 'revisão atual nunca é limpa');
+  assert.equal(c!.body.removed, 0); assert.equal(c!.body.skipped, 1, 'chave do histórico pertence à mídia viva');
+  assert.ok(objects.has(oldKey)); assert.ok(objects.has(storage.keyOf({ id: tid, kind: 'image', rev: 1 })), 'revisão atual nunca é limpa');
 });
 
 /* ---------------- exclusão ---------------- */

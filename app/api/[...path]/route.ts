@@ -5,7 +5,9 @@ import {categorySchema,productSchema,decode,publicProduct,parseExtra} from '../.
 import {loadCommerce,publicOffers,publicSettings,resolveShelf,buildPurchase,loadSettings} from '../../../lib/commerce';
 import {appOrigin} from '../../../lib/origin';
 import {commerceAdmin} from '../../../lib/commerce-admin';
-import {upload,uploadVideo,readMedia,storeImage,mediaEtag,VIDEO_MAX} from '../../../lib/storage';
+import {upload,uploadVideo,readMedia,storeImage,mediaEtag,imageCache,VIDEO_MAX} from '../../../lib/storage';
+import {cleanName} from '../../../lib/media-meta';
+import {versionMediaUrls} from '../../../lib/media-urls';
 import {publicPromotions} from '../../../lib/site';
 import {siteRoute} from '../../../lib/site-routes';
 import {activeBlocks,blockSchema,offerPrice} from '../../../lib/content';
@@ -41,16 +43,18 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
    // Prateleiras chegam com a lista final de produtos; a configuração do desconto não sai (as ofertas já trazem o resultado).
    const sections=(c.sections as any[]).map(s=>({...s,components:s.components.map((k:any)=>k.type!=='products'?k:{id:k.id,type:k.type,span:k.span,align:k.align,animation:k.animation,visibility:k.visibility,startsAt:k.startsAt,endsAt:k.endsAt,title:k.title,subtitle:k.subtitle,layout:k.layout,priceDisplay:k.priceDisplay,photoBg:k.photoBg??null,photo:k.photo??null,productIds:resolveShelf(k,pubList,c.cats).filter(id=>!k.hidden.includes(id)),offerId:k.discount?.enabled?'prateleira-'+s.id+'-'+k.id:''})}));
    const promotions=publicPromotions(c.promos as any,show).map((pr:any)=>({...pr,items:pr.items.map((i:any)=>priced.has(i.productId)||i.mode==='percent'?i:{...i,value:0})}));
-   return json({categories:c.cats,serverTime:Date.now(),blocks:blocks.map(b=>({...b,discounts:{}})),sections,promotions,offers:publicOffers(c.offers,priced),products,showPrices:show,settings:publicSettings(c.settings,show,{products:new Set(products.map((x:any)=>x.id)),sections:new Set(sections.map((x:any)=>x.id)),promotions:new Set(promotions.map((x:any)=>x.id)),cats:new Set(c.cats.map((x:any)=>x.id)),brands:new Set(products.map((x:any)=>String(x.brand||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')).filter(Boolean))})});
+   return json(await versionMediaUrls({categories:c.cats,serverTime:Date.now(),blocks:blocks.map(b=>({...b,discounts:{}})),sections,promotions,offers:publicOffers(c.offers,priced),products,showPrices:show,settings:publicSettings(c.settings,show,{products:new Set(products.map((x:any)=>x.id)),sections:new Set(sections.map((x:any)=>x.id)),promotions:new Set(promotions.map((x:any)=>x.id)),cats:new Set(c.cats.map((x:any)=>x.id)),brands:new Set(products.map((x:any)=>String(x.brand||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')).filter(Boolean))})}));
   }
   if(p.startsWith('media/')&&method==='GET'){
    const id=p.split('/')[1];if(!uuid.test(id))return fail(404,'Mídia não encontrada');
    // ETag = conteúdo + revisão: depois de "Substituir imagem tratada" o navegador revalida e pega a nova
    // (o endereço é o mesmo); sem mudança, responde 304 sem ler o R2.
+   // ?v=<revisão> vem do catálogo público (lib/media-urls): o arquivo de cada revisão é imutável.
+   const v=new URL(req.url).searchParams.get('v');
    const inm=req.headers.get('if-none-match'),tag=inm?await mediaEtag(id):null;
-   if(tag&&inm===tag)return new NextResponse(null,{status:304,headers:{ETag:tag,'Cache-Control':'public, max-age=3600, stale-while-revalidate=604800'}});
+   if(tag&&inm===tag){const rev=Number(tag.slice(tag.lastIndexOf('-')+1,-1))||0;return new NextResponse(null,{status:304,headers:{ETag:tag,'Cache-Control':imageCache(rev,v)}});}
    const m=await readMedia(id,req.headers.get('range'));if(!m)return fail(404,'Mídia não encontrada');
-   const headers:Record<string,string>={'Content-Type':m.mime,'Cache-Control':m.video?'public, max-age=86400':'public, max-age=3600, stale-while-revalidate=604800','X-Content-Type-Options':'nosniff','Content-Length':String(m.body.length)};
+   const headers:Record<string,string>={'Content-Type':m.mime,'Cache-Control':m.video?'public, max-age=86400':imageCache(m.rev,v),'X-Content-Type-Options':'nosniff','Content-Length':String(m.body.length)};
    if(m.etag)headers.ETag=m.etag;
    if(m.video){headers['Accept-Ranges']='bytes';if(m.partial&&m.contentRange)headers['Content-Range']=m.contentRange;}
    return new NextResponse(new Uint8Array(m.body),{status:m.partial?206:200,headers});
@@ -95,8 +99,8 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
   if(p==='admin/content/delete'&&method==='POST'){const {id}=await req.json();if(typeof id!=='string'||!/^[a-z0-9-]{1,80}$/.test(id))return fail(400,'ID inválido');const old=await db.contentBlock.findUnique({where:{id}});if(!old)return fail(404,'Conteúdo não encontrado');await db.contentBlock.delete({where:{id}});await audit(s.user.id,'content.delete',id);return json({ok:true,deleted:JSON.parse(old.payload)});}
   {const r=await siteRoute(p,method,req,s.user.id,json,fail,(a,res)=>audit(s.user.id,a,res));if(r)return r as any;}
   {const r=await commerceAdmin(p,method,req,json,fail,(a,res)=>audit(s.user.id,a,res),s.user.id);if(r)return r as any;}
-  {const r=await mediaRoute(p,method,req,json,fail,(a,res)=>audit(s.user.id,a,res),{limit:()=>rate('cutout:'+s.user.id,30)});if(r)return r as any;}
-  if(p==='admin/upload-video'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos envios seguidos. Aguarde um minuto.');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>VIDEO_MAX)return fail(400,'Vídeo MP4 ou WebM de até 60 MB');const r=await uploadVideo(Buffer.from(await file.arrayBuffer()));if(!r.reused)await audit(s.user.id,'media.upload-video',r.url);return json({url:r.url,kind:'video',reused:r.reused});}
+  {const r=await mediaRoute(p,method,req,json,fail,(a,res)=>audit(s.user.id,a,res),{limit:()=>rate('cutout:'+s.user.id,30),batchLimit:()=>rate('refine:'+s.user.id,90)});if(r)return r as any;}
+  if(p==='admin/upload-video'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos envios seguidos. Aguarde um minuto.');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>VIDEO_MAX)return fail(400,'Vídeo MP4 ou WebM de até 60 MB');const r=await uploadVideo(Buffer.from(await file.arrayBuffer()),cleanName(file.name));if(!r.reused)await audit(s.user.id,'media.upload-video',r.url);return json({url:r.url,kind:'video',reused:r.reused});}
   if(p==='admin/audit'&&method==='GET')return json((await db.audit.findMany({orderBy:{createdAt:'desc'},take:100})).map((a:any)=>({action:a.action,resource:a.resource,createdAt:a.createdAt})));
   if(p==='admin/catalog' &&method==='GET')return json({categories:await db.category.findMany(),products:(await db.product.findMany({orderBy:{position:'asc'}})).map(decode)});
   if(p==='admin/categories'&&method==='POST'){const b=categorySchema.parse(await req.json());if(b.parentId){const parent=await db.category.findUnique({where:{id:b.parentId}});if(!parent||parent.parentId)return fail(400,'Escolha uma categoria principal como "dentro de"');}const isNew=!await db.category.findUnique({where:{id:b.id}});await db.category.upsert({where:{id:b.id},create:b,update:{name:b.name,type:b.type,short:b.short,parentId:b.parentId,position:b.position}});if(isNew)await forgetRemovedCategory(b.id);await audit(s.user.id,'category.save',b.id);return json({ok:true});}
@@ -125,7 +129,7 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
   if(p==='admin/archive'&&method==='POST'){const {id}=await req.json();if(typeof id!=='string')return fail(400,'ID inválido');if(!/^[a-z0-9-]{1,80}$/.test(id))return fail(400,'ID inválido');await db.product.update({where:{id},data:{published:false}});await audit(s.user.id,'product.archive',id);return json({ok:true});}
   if(p==='admin/upload'&&method==='POST'){if(!await rate('upload:'+s.user.id,20))return fail(429,'Muitos uploads');const form=await req.formData(),file=form.get('file');if(!(file instanceof File)||file.size<1||file.size>8*1024*1024)return fail(400,'Imagem de até 8 MB');// "source": versão recortada de uma foto da biblioteca, feita fora (fica ligada à original para poder trocar nos produtos).
    const src=form.get('source');let sourceId:string|undefined;if(typeof src==='string'&&src){if(!/^\/api\/media\/[a-f0-9-]{36}$/.test(src))return fail(400,'Foto original inválida');const o=await db.media.findUnique({where:{id:src.split('/').pop()!}});if(!o||o.kind!=='image')return fail(404,'Foto original não encontrada');sourceId=o.sourceId||o.id;}
-   const buf=Buffer.from(await file.arrayBuffer());const r=sourceId?await storeImage(buf,{sourceId,edit:JSON.stringify({tool:'import'})}):await upload(buf);if(!r.reused)await audit(s.user.id,'media.upload',r.url);return json({url:r.url,reused:r.reused,source:sourceId?'/api/media/'+sourceId:null});}
+   const buf=Buffer.from(await file.arrayBuffer());const name=cleanName(file.name);const r=sourceId?await storeImage(buf,{sourceId,edit:JSON.stringify({tool:'import'}),name}):await upload(buf,name);if(!r.reused)await audit(s.user.id,'media.upload',r.url);return json({url:r.url,reused:r.reused,source:sourceId?'/api/media/'+sourceId:null});}
   return fail(404,'Rota não encontrada');
  }catch(e:any){if(e instanceof Error&&e.name==='ZodError'){const i=(e as any).issues?.[0];const custom=i&&i.code==='custom'&&i.message;return json({error:custom||'Dados inválidos; confira os campos',field:i?.path?.join('.')||''},400);}
   if(e instanceof Error&&e.name==='StorageError')return fail(502,e.message);

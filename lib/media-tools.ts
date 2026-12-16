@@ -7,7 +7,9 @@
 import { z } from 'zod';
 import { db } from './db';
 import { previewCutout, renderCutout, cutoutPackage, cutoutOptions, DEFAULT_OPTIONS, oneAtATime, BusyError, CutoutError } from './bg-removal';
-import { readImage, storeImage, replaceImage, deleteMediaFile, hashMissing, cleanupOrphans, StorageError } from './storage';
+import { readImage, storeImage, replaceImage, restoreRevision, recoverableRevisions, adoptRevision, deleteMediaFile, hashMissing, cleanupOrphans, StorageError } from './storage';
+import { readMeta, history, displayName } from './media-meta';
+import { refineBody, refineMedia, PRESETS } from './media-refine';
 import { referenceIndex, blocking, type MediaRef } from './media-refs';
 import { mediaRef } from './site-schema';
 
@@ -33,7 +35,7 @@ export async function mediaUsage(url: string, index?: Map<string, MediaRef[]>) {
   });
   const refs = ((index || await referenceIndex()).get(idOf(url)) || []);
   // Fora dos produtos (site, promoções, configurações, conteúdos): a troca automática não chega lá.
-  const elsewhere = refs.filter(r => r.kind !== 'produto' && r.kind !== 'historico' && r.kind !== 'versao-tratada').length;
+  const elsewhere = refs.filter(r => r.block && r.kind !== 'produto' && r.kind !== 'versao-tratada').length;
   return { products, elsewhere, refs };
 }
 
@@ -60,14 +62,25 @@ export async function library() {
   const [rows, index, pending] = await Promise.all([db.media.findMany({ orderBy: { createdAt: 'desc' }, take: 1000 }), referenceIndex(), db.storageOrphan.count()]);
   const bySha = new Map<string, number>(), versions = new Map<string, number>();
   for (const m of rows as any[]) { if (m.sha256) bySha.set(m.sha256, (bySha.get(m.sha256) || 0) + 1); if (m.sourceId) versions.set(m.sourceId, (versions.get(m.sourceId) || 0) + 1); }
+  // Versão sem nome próprio herda o nome do arquivo original ("foto.jpg · sem fundo"): busca e agrupamento.
+  const names = new Map<string, string>();
+  for (const m of rows as any[]) { const n = displayName(m.edit); if (n) names.set(m.id, n); }
   const items = (rows as any[]).map(m => {
-    const refs = index.get(m.id) || [];
+    const refs = index.get(m.id) || [], meta = readMeta(m.edit), hist = history(meta);
+    const products = new Map<string, { id: string; name: string; cat: string }>(), colors = new Set<string>();
+    for (const r of refs) { if (r.productId) products.set(r.productId, { id: r.productId, name: r.product || '', cat: r.cat || '' }); if (r.color) colors.add(r.color); }
+    const tool = typeof meta.tool === 'string' ? meta.tool : null;
     return {
       url: `/api/media/${m.id}`, kind: m.kind, size: m.size, createdAt: m.createdAt, updatedAt: m.updatedAt || null,
       source: m.sourceId ? `/api/media/${m.sourceId}` : null, edited: !!m.sourceId, versions: versions.get(m.id) || 0,
-      options: listOptions(m.edit),
+      options: listOptions(m.edit), name: displayName(m.edit) || (m.sourceId && names.get(m.sourceId) ? names.get(m.sourceId)!.replace(/\.[a-z0-9]{2,5}$/i, '') + ' · sem fundo' : null),
+      // Versionamento: revisão em uso, quantas anteriores guardadas, se já passou por refinamento.
+      rev: m.rev || 0, revs: hist.length, refined: !!(meta.refine || hist.some(h => h.label === 'Antes do refinamento') || (meta.options && ((meta.options as any).shrink || (meta.options as any).smooth || (meta.options as any).decontam || (meta.options as any).specks))),
+      approved: !!meta.approved, independent: !!meta.independent, tool, transparent: m.kind !== 'image' ? false : typeof meta.alpha === 'boolean' ? meta.alpha : (m.sourceId ? true : null),
       hashed: !!m.sha256, dupKey: m.sha256 && (bySha.get(m.sha256) || 0) > 1 ? m.sha256.slice(0, 12) : null,
-      used: refs.some(r => r.block), refs: refs.map(r => ({ label: r.label, block: r.block }))
+      used: refs.some(r => r.block), auto: refs.some(r => !r.block && r.kind === 'site'),
+      products: [...products.values()], colors: [...colors],
+      refs: refs.map(r => ({ label: r.label, block: r.block }))
     };
   });
   const hashed = items.filter(i => i.hashed).length, dupFiles = items.filter(i => i.dupKey).length;
@@ -80,8 +93,28 @@ export async function library() {
   };
 }
 
+const versionQuery = z.object({ media: mediaRef, rev: z.coerce.number().int().min(0).max(100000) });
+const restoreBody = z.object({ media: mediaRef, rev: z.number().int().min(0).max(100000), recover: z.boolean().default(false) }).strict();
+const approveBody = z.object({ media: z.array(mediaRef).min(1).max(200), approved: z.boolean() }).strict();
+
+/** Versões de uma mídia: a em uso, as anteriores guardadas e as recuperáveis (de antes do histórico). */
+export async function mediaVersions(url: string) {
+  const m = await db.media.findUnique({ where: { id: idOf(url) } });
+  if (!m || m.kind !== 'image') return null;
+  const meta = readMeta(m.edit), at = (d: any) => new Date(d || Date.now()).toISOString();
+  const sum = (e: any) => { const o = e && e.options, r = e && e.refine; const v = o || r || {}; return { tool: e && e.tool || null, shrink: v.shrink || 0, smooth: v.smooth || 0, decontam: v.decontam || 0, specks: v.specks || 0 }; };
+  const src = (rev: number) => `/api/admin/media/revision?media=${encodeURIComponent(url)}&rev=${rev}`;
+  return {
+    url, source: m.sourceId ? `/api/media/${m.sourceId}` : null, approved: !!meta.approved, base: Number.isInteger(meta.base) ? meta.base : null,
+    current: { rev: m.rev || 0, size: m.size, at: at((m as any).updatedAt || m.createdAt), src: src(m.rev || 0), settings: sum(meta) },
+    history: history(meta).map(h => ({ rev: h.rev, size: h.size, at: h.at, label: h.label || null, src: src(h.rev), settings: sum(h.edit) })),
+    recoverable: (await recoverableRevisions(m.id)).map(r => ({ rev: r.rev, at: r.at })),
+    usage: (await mediaUsage(url)).refs
+  };
+}
+
 export async function mediaRoute(path: string, method: string, req: Request, ok: Ok, fail: Fail, audit: (a: string, r: string) => Promise<void>,
-  opts: { limit?: () => Promise<boolean> } = {}): Promise<Response | null> {
+  opts: { limit?: () => Promise<boolean>; batchLimit?: () => Promise<boolean> } = {}): Promise<Response | null> {
   // Lista simples (seletores de mídia do painel) e biblioteca completa com resumo (tela Fotos e vídeos).
   if (path === 'admin/media' && method === 'GET') return ok((await library()).items);
   if (path === 'admin/media/library' && method === 'GET') return ok(await library());
@@ -124,7 +157,7 @@ export async function mediaRoute(path: string, method: string, req: Request, ok:
         const r = await renderCutout(input, b.options);
         const edit = JSON.stringify({ tool: 'remove-background', options: { ...b.options, tolerance: r.stats.tolerance }, background: r.stats.background, quality: r.stats.quality });
         if (target) {
-          const out = await replaceImage(target.id, r.png, edit);
+          const out = await replaceImage(target.id, r.png, edit, { label: 'Antes do ajuste no editor' });
           if (!out.unchanged) await audit('media.cutout-replace', target.id);
           return ok({ url: out.url, source: originalUrl, mode: 'replace', unchanged: out.unchanged, stats: r.stats, usage: await mediaUsage(out.url) });
         }
@@ -181,6 +214,56 @@ export async function mediaRoute(path: string, method: string, req: Request, ok:
       if (m.sourceId && !await db.media.count({ where: { sourceId: m.sourceId } })) index.set(m.sourceId, (index.get(m.sourceId) || []).filter(r => r.kind !== 'versao-tratada'));
     }
     return ok({ deleted, kept, missing, storagePending });
+  }
+  /* ---------- versionamento: refinamento retroativo, versões, restauração, aprovação ---------- */
+  if (path === 'admin/media/refine/presets' && method === 'GET') return ok(PRESETS);
+  if (path === 'admin/media/refine' && method === 'POST') {
+    const b = refineBody.parse(await req.json());
+    if (opts.batchLimit && !await opts.batchLimit()) return fail(429, 'Muitas imagens seguidas. Aguarde alguns segundos.');
+    try {
+      return await oneAtATime(async () => {
+        const r = await refineMedia(b);
+        if (r.status === 'done') await audit(r.mode === 'new' ? 'media.refine-new' : 'media.refine', idOf(b.media) + (r.mode === 'new' ? ' → ' + idOf(r.url) : ' r' + r.rev));
+        return ok(r);
+      });
+    } catch (e) {
+      if (e instanceof BusyError) return fail(429, e.message);
+      if (e instanceof CutoutError || e instanceof StorageError) return fail(e instanceof StorageError ? 502 : 400, e.message);
+      throw e;
+    }
+  }
+  if (path === 'admin/media/versions' && method === 'GET') {
+    const url = new URL(req.url).searchParams.get('media') || '';
+    if (!mediaRef.safeParse(url).success) return fail(400, 'Mídia inválida');
+    const v = await mediaVersions(url); return v ? ok(v) : fail(404, 'Foto não encontrada');
+  }
+  // Arquivo de uma revisão guardada (só no painel): a chave de cada revisão é imutável.
+  if (path === 'admin/media/revision' && method === 'GET') {
+    const q = versionQuery.safeParse(Object.fromEntries(new URL(req.url).searchParams));
+    if (!q.success) return fail(400, 'Versão inválida');
+    const buf = await readImage(idOf(q.data.media), q.data.rev).catch(() => null);
+    if (!buf) return fail(404, 'Versão não encontrada');
+    return new Response(new Uint8Array(buf), { status: 200, headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' } });
+  }
+  if (path === 'admin/media/restore' && method === 'POST') {
+    const b = restoreBody.parse(await req.json()), id = idOf(b.media);
+    try {
+      if (b.recover) await adoptRevision(id, b.rev);
+      const r = await restoreRevision(id, b.rev);
+      if (!r.unchanged) await audit('media.restore', id + ' r' + b.rev);
+      return ok({ ...r, usage: (await mediaUsage(b.media)).refs });
+    } catch (e) { if (e instanceof StorageError) return fail(400, e.message); throw e; }
+  }
+  if (path === 'admin/media/approve' && method === 'POST') {
+    const b = approveBody.parse(await req.json());
+    const rows = await db.media.findMany({ where: { id: { in: b.media.map(idOf) } } });
+    const ups = (rows as any[]).filter(m => m.kind === 'image').map(m => {
+      const meta = readMeta(m.edit); if (b.approved) meta.approved = true; else delete meta.approved;
+      return db.media.update({ where: { id: m.id }, data: { edit: Object.keys(meta).length ? JSON.stringify(meta) : null } });
+    });
+    if (ups.length) await db.$transaction(ups);
+    await audit(b.approved ? 'media.approve' : 'media.unapprove', String(ups.length));
+    return ok({ count: ups.length });
   }
   if (path === 'admin/media/hash' && method === 'POST') return ok(await hashMissing(30));
   if (path === 'admin/media/cleanup' && method === 'POST') { const r = await cleanupOrphans(100); if (r.removed) await audit('media.cleanup', String(r.removed)); return ok(r); }

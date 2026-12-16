@@ -180,8 +180,10 @@
    * Refinamento automático (sem o pincel).
    * px: RGBA da foto; cover: cobertura 0–255; bg: [r,g,b]; scale: px da foto final → px desta resolução
    * (1 no arquivo final; menor na prévia reduzida). Devolve { rgba, specks }.
+   * keep = true: refino sobre uma imagem JÁ recortada (px com as cores finais, cover = transparência atual):
+   * as cores não são "desmisturadas" de novo e, sem cor de fundo conhecida (bg null), não há descontaminação.
    */
-  function refine(px, cover, w, h, bg, opts, scale) {
+  function refine(px, cover, w, h, bg, opts, scale, keep) {
     var o = normalize(opts), n = w * h, i, k;
     scale = scale > 0 ? scale : 1;
     var a = new Float32Array(n);
@@ -227,14 +229,14 @@
       var al = Math.round(a[i]);
       if (al <= 0) continue;
       var o4 = i * 4, f = cover[i] / 255;
-      for (k = 0; k < 3; k++) out[o4 + k] = f >= 0.98 ? px[o4 + k] : Math.round((px[o4 + k] - (1 - f) * bg[k]) / Math.max(f, 0.15));
+      for (k = 0; k < 3; k++) out[o4 + k] = keep || f >= 0.98 ? px[o4 + k] : Math.round((px[o4 + k] - (1 - f) * bg[k]) / Math.max(f, 0.15));
       out[o4 + 3] = al;
     }
 
     // 6. Descontaminar bordas: perto do contorno, a cor que ficou parecida com o fundo é
     //    puxada para a cor do produto logo atrás dela (faixa de 2 a 4 px, conforme a intensidade). Só quando o produto atrás é MAIS diferente do fundo
     //    do que o pixel da borda (franja clara num celular preto, por exemplo); cor real do produto fica.
-    if (o.decontam > 0) decontaminate(out, w, h, bg, o.decontam / 100, scale);
+    if (o.decontam > 0 && bg) decontaminate(out, w, h, bg, o.decontam / 100, scale);
 
     return { rgba: out, specks: { count: sp.count, pixels: sp.pixels, list: sp.list, mask: sp.mask } };
   }

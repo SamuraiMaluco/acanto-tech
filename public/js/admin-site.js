@@ -180,7 +180,7 @@
         }));
         if (pick && !opts.some(function (o) { return o.src === pick.src; })) strip.append(h('button', { type: 'button', role: 'radio', 'aria-checked': 'true', class: 'ph-choice on', title: 'Da biblioteca' }, [h('span', { class: 'ph-thumb' }, [h('img', { src: pick.src, alt: '' })]), h('small', { text: 'Da biblioteca' })]));
         rows.append(h('div', { class: 'ph-pick' }, [strip, h('div', { class: 'ph-pick-acts' }, [
-          h('button', { type: 'button', class: 'link-btn', text: 'Outra foto da biblioteca…', onclick: async function () { var u = await A.pickMedia(false, 'image'); if (u[0]) choose(u[0]); } }),
+          h('button', { type: 'button', class: 'link-btn', text: 'Outra foto da biblioteca…', onclick: async function () { var u = await A.pickMedia(false, 'image', { product: p.id, current: pick ? [pick.src] : [] }); if (u[0]) choose(u[0]); } }),
           h('small', { class: 'hint', text: 'Vale só aqui. O produto e as outras prateleiras continuam com as fotos deles. Para criar uma versão sem fundo, use Fotos e vídeos › Remover fundo.' })])]));
       });
       box.append(rows);
@@ -307,7 +307,7 @@
     var box = h('div', { class: 'img-pick' });
     function draw() {
       box.replaceChildren(o[k] ? (kind === 'video' ? h('video', { src: o[k], preload: 'metadata', muted: true }) : h('img', { src: o[k], alt: '' })) : h('span', { class: 'muted small', text: kind === 'video' ? 'Nenhum vídeo' : 'Nenhuma imagem' }),
-        h('button', { type: 'button', class: 'btn ghost small', text: o[k] ? 'Trocar' : (kind === 'video' ? 'Escolher vídeo' : 'Escolher imagem'), onclick: async function () { var u = await A.pickMedia(false, kind); if (u[0]) { o[k] = u[0]; ch(); draw(); } } }),
+        h('button', { type: 'button', class: 'btn ghost small', text: o[k] ? 'Trocar' : (kind === 'video' ? 'Escolher vídeo' : 'Escolher imagem'), onclick: async function () { var u = await A.pickMedia(false, kind, { current: o[k] ? [o[k]] : [] }); if (u[0]) { o[k] = u[0]; ch(); draw(); } } }),
         o[k] ? h('button', { type: 'button', class: 'link-btn', text: 'Remover', onclick: function () { o[k] = ''; ch(); draw(); } }) : '');
     }
     draw();
@@ -432,7 +432,7 @@
         row.append(h('div', { class: 'item-ctl' }, [i ? iconBtn('up', 'Subir foto', function () { arr.splice(i - 1, 0, arr.splice(i, 1)[0]); ch(); draw(); }) : null, iconBtn('close', 'Remover foto ' + (i + 1), function () { arr.splice(i, 1); ch(); draw(); }, 'icon-x')]));
         box.append(row);
       });
-      if (arr.length < max) box.append(h('button', { type: 'button', class: 'btn ghost small', text: '+ Fotos', onclick: async function () { var u = await A.pickMedia(true, 'image'); u.slice(0, max - arr.length).forEach(function (src) { arr.push(withExtra ? { src: src, alt: '', label: '', link: null } : { src: src, alt: '' }); }); if (u.length) { ch(); draw(); } } }));
+      if (arr.length < max) box.append(h('button', { type: 'button', class: 'btn ghost small', text: '+ Fotos', onclick: async function () { var u = await A.pickMedia(true, 'image', { current: arr.map(function (x) { return typeof x === 'string' ? x : x.src; }) }); u.slice(0, max - arr.length).forEach(function (src) { arr.push(withExtra ? { src: src, alt: '', label: '', link: null } : { src: src, alt: '' }); }); if (u.length) { ch(); draw(); } } }));
     }
     draw(); return box;
   }
@@ -477,7 +477,7 @@
       });
       if (!arr.length) box.append(h('p', { class: 'muted small', text: 'Adicione fotos e vídeos. Eles aparecem na ordem desta lista.' }));
       if (arr.length < max) box.append(h('div', { class: 'mi-add' }, [
-        h('button', { type: 'button', class: 'btn ghost small', onclick: async function () { var u = await A.pickMedia(true, 'image'); u.slice(0, max - arr.length).forEach(function (src) { arr.push(newMediaItem('image', src)); open[arr.length - 1] = true; }); if (u.length) { ch(); draw(); } } }, [svg('plus'), 'Fotos']),
+        h('button', { type: 'button', class: 'btn ghost small', onclick: async function () { var u = await A.pickMedia(true, 'image', { current: arr.map(function (x) { return x && x.src; }) }); u.slice(0, max - arr.length).forEach(function (src) { arr.push(newMediaItem('image', src)); open[arr.length - 1] = true; }); if (u.length) { ch(); draw(); } } }, [svg('plus'), 'Fotos']),
         h('button', { type: 'button', class: 'btn ghost small', onclick: function () { arr.push(newMediaItem('video')); open[arr.length - 1] = true; ch(); draw(); } }, [svg('play'), 'Vídeo'])]));
     }
     draw(); return box;
@@ -881,7 +881,7 @@
               it.colors = cur.length === allFree.length ? [] : cur; ch();
             });
             var img = it.images.filter(function (x) { return x.color === ci; })[0];
-            var pick = h('button', { type: 'button', class: 'link-btn', text: img ? 'Trocar foto' : 'Outra foto', onclick: async function () { var u = await A.pickMedia(false, 'image'); if (!u[0]) return; it.images = it.images.filter(function (x) { return x.color !== ci; }).concat([{ color: ci, src: u[0] }]); ch(); draw(); } });
+            var pick = h('button', { type: 'button', class: 'link-btn', text: img ? 'Trocar foto' : 'Outra foto', onclick: async function () { var u = await A.pickMedia(false, 'image', { product: p.id, current: img ? [img.src] : [] }); if (!u[0]) return; it.images = it.images.filter(function (x) { return x.color !== ci; }).concat([{ color: ci, src: u[0] }]); ch(); draw(); } });
             var undo = img ? h('button', { type: 'button', class: 'link-btn', text: 'Usar a do cadastro', onclick: function () { it.images = it.images.filter(function (x) { return x.color !== ci; }); ch(); draw(); } }) : '';
             return h('label', { class: 'fin-color' + (dis ? ' off' : '') }, [cb, h('i', { style: 'background:' + A.hex(col[1]) }), h('span', { text: (col[0] || 'Cor ' + (ci + 1)) + (dis ? ' (esgotada)' : '') }), img ? h('img', { src: img.src, alt: '' }) : '', dis ? '' : pick, undo]);
           })));

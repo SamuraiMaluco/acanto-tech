@@ -132,42 +132,9 @@
     }
     return urls;
   }
-  // Seletor da biblioteca de mídias (com envio de novas imagens).
-  function pickMedia(multiple, kind) {
-    kind = kind || 'image'; var video = kind === 'video';
-    var list = function () { return data.media.filter(function (m) { return (m.kind || 'image') === kind; }); };
-    return new Promise(function (resolve) {
-      var chosen = [];
-      var d = h('dialog', { class: 'acanto-dialog picker', 'aria-labelledby': 'pk-t' });
-      var grid = h('div', { class: 'media-grid' });
-      var file = h('input', { type: 'file', accept: video ? 'video/mp4,video/webm' : 'image/jpeg,image/png,image/webp', multiple: multiple ? true : undefined, class: 'sr-only', id: 'pk-file' });
-      var upl = h('label', { for: 'pk-file', class: 'btn ghost', text: 'Enviar do computador' });
-      var done = h('button', { type: 'button', class: 'btn', text: 'Usar selecionadas', disabled: true, onclick: function () { resolve(chosen); d.close(); } });
-      function draw() {
-        grid.replaceChildren();
-        if (!list().length) grid.append(h('p', { class: 'muted', text: video ? 'Nenhum vídeo ainda. Envie o primeiro.' : 'Nenhuma imagem ainda. Envie a primeira.' }));
-        list().forEach(function (m) {
-          var on = chosen.indexOf(m.url) > -1;
-          grid.append(h('button', { type: 'button', class: 'media-item' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-label': (video ? 'Vídeo' : 'Imagem') + ' enviado em ' + when(m.createdAt), onclick: function () {
-            if (!multiple) { resolve([m.url]); d.close(); return; }
-            var i = chosen.indexOf(m.url); if (i > -1) chosen.splice(i, 1); else chosen.push(m.url);
-            done.disabled = !chosen.length; draw();
-          } }, [video ? h('video', { src: m.url, preload: 'metadata', muted: true }) : h('img', { src: m.url, alt: '', loading: 'lazy' })]));
-        });
-      }
-      file.addEventListener('change', async function () {
-        if (!file.files.length) return; upl.textContent = 'Enviando…';
-        try { var urls = await uploadFiles(file.files, kind); toast(video ? 'Vídeo enviado.' : urls.length > 1 ? urls.length + ' imagens enviadas.' : 'Imagem enviada.'); if (!multiple) { resolve(urls); d.close(); return; } chosen = chosen.concat(urls); done.disabled = false; draw(); }
-        catch (e) { toast(e.message, 'error'); } finally { upl.textContent = 'Enviar do computador'; file.value = ''; }
-      });
-      d.append(h('button', { type: 'button', class: 'dialog-close', 'aria-label': 'Fechar', onclick: function () { d.close(); } }, [svg('close')]),
-        h('h2', { id: 'pk-t', text: video ? 'Escolha um vídeo' : multiple ? 'Escolha as fotos' : 'Escolha uma imagem' }),
-        h('p', { class: 'muted small', text: video ? 'MP4 (H.264) ou WebM de até 60 MB. Para celular, prefira vídeos curtos e em 1080p.' : 'JPG, PNG ou WebP de até 8 MB. As fotos são otimizadas automaticamente; PNG ou WebP com fundo transparente aparecem recortados na loja.' }),
-        h('div', { class: 'pk-bar' }, [file, upl]), grid, multiple ? h('div', { class: 'cf-actions' }, [done]) : null);
-      d.addEventListener('close', function () { resolve([]); d.remove(); });
-      document.body.append(d); draw(); d.showModal();
-    });
-  }
+  // Seletor da biblioteca de mídias (com envio de novas imagens): public/js/admin-media.js.
+  // opts.current = imagens já usadas na composição; opts.product = abre filtrado por esse produto.
+  function pickMedia(multiple, kind, opts) { return window.AcantoMedia.pick(multiple, kind, opts); }
 
   /* ---------- acesso ---------- */
   function gateScreen(title, text, actions) {

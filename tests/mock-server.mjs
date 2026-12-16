@@ -49,6 +49,35 @@ store.product = process.env.MOCK_CATALOG === 'empty' ? [] : win.PRODUCTS.map((p,
 }));
 store.media ||= []; store.audit ||= []; store.contentBlock ||= [];
 
+// MOCK_MEDIA_QA=true: acervo de teste do refinamento retroativo. Fotos de estúdio com fundo removido ANTES
+// do refinamento existir (sem ajustes avançados), usadas em cores, galerias, duas prateleiras e no carrossel,
+// mais um PNG já transparente e uma foto opaca. Tudo pelas funções reais (storeImage/renderCutout).
+if (process.env.MOCK_MEDIA_QA === 'true') {
+  const sharp = (await import('sharp')).default;
+  const { renderCutout } = await import('../lib/bg-removal.ts');
+  fs.rmSync(mediaDir, { recursive: true, force: true }); fs.mkdirSync(mediaDir, { recursive: true });
+  const studio = (body, bg = '#ececec', w = 900, h = 900) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${bg}"/>${body}</svg>`)).jpeg({ quality: 90 }).toBuffer();
+  const phone = await studio('<rect x="300" y="110" width="300" height="680" rx="56" fill="#1d1d1f" stroke="#d9d9d9" stroke-width="7"/><circle cx="380" cy="190" r="34" fill="#3a3a3c"/>');
+  const tablet = await studio('<rect x="120" y="190" width="660" height="500" rx="40" fill="#2c2c2e" stroke="#dcdcdc" stroke-width="6"/>', '#f2f2f2', 1200, 900);
+  const watch = await studio('<rect x="330" y="120" width="240" height="660" rx="30" fill="#8e8e93"/><rect x="290" y="300" width="320" height="300" rx="70" fill="#111" stroke="#e5e5e5" stroke-width="6"/>');
+  const mk = async (buf, name) => (await storeImage(buf, { name })).url;
+  const cut = async (url, opts) => { const id = url.split('/').pop(); const src = fs.readFileSync(diskPath('products/' + id + '.webp')); const r = await renderCutout(src, opts); return (await storeImage(r.png, { sourceId: id, edit: JSON.stringify({ tool: 'remove-background', options: { tolerance: r.stats.tolerance, feather: 1, holes: false, shrink: 0, smooth: 0, decontam: 0, specks: 0, paint: null }, background: r.stats.background, quality: r.stats.quality }) })).url; };
+  const P = await mk(phone, 'iphone-17-pro-max-estudio.jpg'), T = await mk(tablet, 'ipad-air-estudio.jpg'), W = await mk(watch, 'apple-watch-estudio.jpg');
+  const PC = await cut(P, { tolerance: 14 }), TC = await cut(T, { tolerance: 14 }), WC = await cut(W, { tolerance: 14 });
+  const png = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect x="170" y="80" width="260" height="440" rx="44" fill="#232325" stroke="#f0f0f0" stroke-width="8"/><rect x="40" y="40" width="5" height="5" fill="#ccc"/></svg>')).png().toBuffer();
+  const TR = await mk(png, 'airpods-recortado.png');
+  await mk(await sharp({ create: { width: 800, height: 500, channels: 3, background: '#203040' } }).jpeg().toBuffer(), 'banner-campanha.jpg');
+  const setP = (id, colorSrc, gallery) => { const p = store.product.find(x => x.id === id); if (!p) return; const c = JSON.parse(p.colors); c[0][2] = colorSrc; p.colors = JSON.stringify(c); p.gallery = JSON.stringify(gallery); p.published = true; };
+  const ids = store.product.filter(p => p.published).map(p => p.id);
+  setP(ids[0], PC, [PC, P]); setP(ids[1], TC, [TC, T]); setP(ids[2], WC, [WC, W]); setP(ids[3], TR, [TR]);
+  const shelf = (id, name, light, picks) => ({ id, position: 50 + store.siteSection.length, hidden: false, draft: null, live: JSON.stringify({ name, slot: 'meio', background: light ? 'stage' : 'none', spacing: 'normal', width: 'contained', layout: 'stack', visibility: 'all', startsAt: null, endsAt: null,
+    components: [{ type: 'products', id: 'c' + id, span: 'full', align: 'start', animation: 'none', visibility: 'all', startsAt: null, endsAt: null, title: name, subtitle: '', productIds: ids.slice(0, 4), hidden: [], layout: 'grid', photo: { source: 'cutout', picks } }] }) });
+  store.siteSection ||= [];
+  store.siteSection.push(shelf('qa-escura', 'Vitrine escura', false, [{ id: ids[0], src: PC }]), shelf('qa-clara', 'Vitrine clara', true, [{ id: ids[0], src: PC }, { id: ids[1], src: TC }]));
+  globalThis.__QA_MEDIA = { P, PC, T, TC, W, WC, TR, ids };
+  console.log('QA media', JSON.stringify(globalThis.__QA_MEDIA));
+}
+
 const admin = process.env.MOCK_ADMIN === 'true';
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
 const send = (res, status, body, type = 'application/json') => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
@@ -94,6 +123,7 @@ http.createServer(async (req, res) => {
       store.media.push({ id, kind: 'image', mime: 'image/webp', size: src.size, rev: 0, createdAt: new Date(), sourceId: src.sourceId || null, edit: src.edit || null });
       return send(res, 200, { url: '/api/media/' + id });
     }
+    if (url.pathname === '/__qa' && globalThis.__QA_MEDIA) return send(res, 200, globalThis.__QA_MEDIA);
     if (url.pathname === '/api/catalog') return toRes(res, await GET(new Request('http://x/api/catalog'), { params: Promise.resolve({ path: ['catalog'] }) }));
     if (url.pathname.startsWith('/api/media/')) {
       const id = url.pathname.split('/').pop(), m = /^[a-f0-9-]{36}$/.test(id) ? await readMedia(id) : null;

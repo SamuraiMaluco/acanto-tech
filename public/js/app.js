@@ -83,7 +83,7 @@
   /* Foto do produto numa prateleira/componente (photo = escolha do editor para aquele lugar; null = como sempre).
      Ordem: foto escolhida à mão para o produto → versão sem fundo da foto principal (se pedida e existir) →
      foto principal. Nunca muda o produto: a página dele e as outras prateleiras seguem com as fotos de sempre. */
-  var MEDIA_SRC = /^\/api\/media\/[a-f0-9-]{36}$/;
+  var MEDIA_SRC = /^\/api\/media\/[a-f0-9-]{36}(\?v=\d{1,6})?$/; // ?v=revisão: versão atual após substituir/restaurar
   function shelfPhoto(p, photo) {
     var base = photoFor(p, 0);
     if (!photo) return base;
@@ -627,7 +627,7 @@
   /* Topo: slides configurados no "Meu site" (produto, prateleira, promoção, categoria, marca, foto, vídeo,
      composição livre) e, se o dono quiser, os produtos em destaque. Sem configuração = como sempre foi. */
   function heroCfg() { var h = SET.hero || {}; return { autoFill: h.autoFill !== false, slides: Array.isArray(h.slides) ? h.slides : [], autoplay: h.autoplay !== false, interval: Math.min(15, Math.max(4, +h.interval || 6)), height: h.height || 'normal', dots: h.dots !== false }; }
-  function mediaOk(v) { return typeof v === 'string' && /^\/api\/media\/[a-f0-9-]{36}$/.test(v) ? v : ''; }
+  function mediaOk(v) { return typeof v === 'string' && MEDIA_SRC.test(v) ? v : ''; }
   function brandName(ref) { var k = slugify(ref); return (PRODUCTS.filter(function (p) { return p.brand && slugify(p.brand) === k; })[0] || {}).brand || ''; }
   function inCat(id) { return PRODUCTS.filter(function (p) { return p.cat === id || (CATS.filter(function (c) { return c.id === p.cat; })[0] || {}).parentId === id; }); }
   /** Mesmas regras do servidor (lib/commerce.ts › liveHeroSlides): visível, no período e com o destino ainda público. */
@@ -982,7 +982,7 @@
   function viewSrc(p, src, look) {
     var ph = look && look.photo; if (!ph || !src) return src;
     var cut = p.cutouts || {}, pick = ph.picks.filter(function (x) { return x.id === p.id; })[0];
-    if (pick && (src === photoFor(p, 0) || cut[src] === pick.src)) return pick.src;
+    if (pick && (src === photoFor(p, 0) || (cut[src] && mediaKey(cut[src]) === mediaKey(pick.src)))) return pick.src;
     if (ph.source === 'cutout' && MEDIA_SRC.test(cut[src] || '')) return cut[src];
     return src;
   }

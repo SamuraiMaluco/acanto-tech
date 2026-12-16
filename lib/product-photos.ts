@@ -5,7 +5,8 @@
 import { db } from './db';
 
 const ID = /\/api\/media\/([a-f0-9-]{36})$/;
-const isCutout = (edit: string | null | undefined) => { try { const e = JSON.parse(edit || 'null'); return !!(e && e.options); } catch { return false; } };
+// "Salvar como nova imagem independente" (independent) fica fora da escolha automática: só aparece onde o dono a escolher.
+const isCutout = (edit: string | null | undefined) => { try { const e = JSON.parse(edit || 'null'); return !!(e && e.options && !e.independent); } catch { return false; } };
 
 /** Fotos de um produto (como vêm do banco ou já decodificadas): cores e galeria, sem repetir. */
 export function productPhotos(p: { colors: any; gallery: any }): string[] {

@@ -22,7 +22,7 @@ window.AcantoSections = (function () {
     s.append(p); return s;
   }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null && text !== '') e.textContent = text; return e; }
-  function media(v) { return typeof v === 'string' && /^\/api\/media\/[a-f0-9-]{36}$/.test(v) ? v : ''; }
+  function media(v) { return typeof v === 'string' && /^\/api\/media\/[a-f0-9-]{36}(\?v=\d{1,6})?$/.test(v) ? v : ''; }
   function inWindow(x, now) { return (!x.startsAt || Date.parse(x.startsAt) <= now) && (!x.endsAt || Date.parse(x.endsAt) > now); }
 
   /* Marcação mínima: parágrafos (linha em branco), listas ("- " ou "1. "), **negrito** e *itálico*. */
