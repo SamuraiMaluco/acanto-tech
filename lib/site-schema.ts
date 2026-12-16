@@ -23,6 +23,14 @@ export const PHOTO_STAGES = ['graphite', 'glow', 'transparent', 'light', 'gradie
 export const photoBgSchema = z.object({ style: z.enum(PHOTO_STAGES).default('graphite'), c1: hexColor.default('#2a2a30'), c2: hexColor.default('#0d0d10') }).strict();
 export const photoStageSchema = photoBgSchema.extend({ hero: z.boolean().default(false) }).strict();
 export const PHOTO_STAGE_DEFAULT = { style: 'graphite' as const, c1: '#2a2a30', c2: '#0d0d10', hero: false };
+/* Fundo das fotos na página do produto. mode 'inherit': quem chega por uma prateleira com fundo/fotos próprios
+   vê o produto do mesmo jeito; 'global': sempre o fundo da página de produtos. stage null = o fundo das fotos do
+   site. items: fundo individual de um produto (vale no acesso direto; com always, vale sempre). */
+export const productPageSchema = z.object({
+  mode: z.enum(['inherit', 'global']).default('inherit'),
+  stage: photoBgSchema.nullable().default(null),
+  items: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,80}$/), stage: photoBgSchema, always: z.boolean().default(false) }).strict()).max(300).default([])
+}).strict().superRefine((v, ctx) => { if (new Set(v.items.map(x => x.id)).size !== v.items.length) ctx.addIssue({ code: 'custom', message: 'Produto repetido no fundo individual' }); });
 const visibility = z.enum(['all', 'desktop', 'mobile']).default('all');
 /** Fotos de uma prateleira/componente: qual versão da foto do produto aparece AQUI e como ela assenta no fundo.
  *  Não muda o produto nem as outras partes do site. source: 'default' = foto principal do produto (a da 1ª cor
@@ -238,7 +246,29 @@ export const catalogLookSchema = z.object({
   animation: z.enum(ANIMATIONS).default('none')
 }).strict();
 
-export const BENTO_KINDS = ['product', 'category', 'brand', 'shelf', 'promotion', 'image', 'video', 'text', 'benefit', 'contact', 'countdown'] as const;
+/* ---------- tipografia ----------
+   Fontes da biblioteca da loja (public/fonts, licenças OFL/Apache) e estilo de cada linha de um título. Só valores
+   fechados ou cores #rrggbb: nada de CSS livre. 'system' = a fonte da loja. */
+export const FONT_IDS = ['system', 'unbounded', 'syncopate', 'space-grotesk', 'montserrat', 'inter', 'bebas-neue', 'sora', 'manrope', 'archivo-black', 'outfit'] as const;
+export const typeStyleSchema = z.object({
+  font: z.enum(FONT_IDS).default('system'),
+  size: z.enum(['xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl', 'mega']).default('xl'),
+  weight: z.enum(['300', '400', '500', '600', '700', '800', '900']).default('700'),
+  color: hexColor.or(z.literal('')).default(''),
+  opacity: z.number().int().min(10).max(100).default(100),
+  tracking: z.number().int().min(-10).max(40).default(0),     // centésimos de em
+  leading: z.number().int().min(80).max(170).default(100),    // % do tamanho
+  case: z.enum(['none', 'upper', 'lower', 'capitalize']).default('none'),
+  fill: z.enum(['solid', 'none', 'gradient']).default('solid'),
+  c1: hexColor.default('#f7d046'), c2: hexColor.default('#f5f5f7'),
+  stroke: z.number().int().min(0).max(6).default(0),           // px
+  strokeColor: hexColor.default('#f5f5f7'),
+  shadow: z.enum(['none', 'soft', 'deep', 'glow']).default('none'),
+  anim: z.enum(['none', 'fade', 'rise', 'reveal', 'slide']).default('none'),
+  width: z.enum(['auto', 'narrow', 'medium', 'wide']).default('auto')
+}).strict().superRefine((v, ctx) => { if (v.fill === 'none' && !v.stroke) ctx.addIssue({ code: 'custom', message: 'Texto sem preenchimento precisa de contorno' }); });
+export const HEADLINE_ROLES = ['eyebrow', 'title', 'title2', 'subtitle', 'text'] as const;
+export const BENTO_KINDS = ['product', 'category', 'brand', 'shelf', 'promotion', 'image', 'video', 'text', 'benefit', 'contact', 'countdown', 'specs', 'list'] as const;
 export const bentoTileSchema = z.object({
   id: uid,
   kind: z.enum(BENTO_KINDS).default('text'),
@@ -254,10 +284,13 @@ export const bentoTileSchema = z.object({
   link: linkSchema.nullable().default(null),           // bloco inteiro clicável (sem botão)
   tone: z.enum(['panel', 'deep', 'brand', 'accent', 'light', 'glow']).default('panel'),
   valign: z.enum(['start', 'center', 'end']).default('end'),
-  align: z.enum(['start', 'center']).default('start')
+  align: z.enum(['start', 'center']).default('start'),
+  items: z.array(req(120)).max(8).default([]),          // kind 'list': lista de benefícios
+  specs: z.number().int().min(1).max(8).default(4),     // kind 'specs': quantas linhas da ficha
+  mobileOrder: z.number().int().min(0).max(12).default(0) // 0 = a mesma ordem do computador
 }).strict().superRefine((t, ctx) => {
   const need = (m: string) => ctx.addIssue({ code: 'custom', message: m });
-  if (t.kind === 'product' && !t.productId) need('Escolha o produto do bloco');
+  if (t.kind === 'list' && !t.items.length) need('Escreva os itens da lista');
   if (['category', 'brand', 'shelf', 'promotion'].includes(t.kind) && !t.ref) need('Escolha o que o bloco mostra');
   if (t.kind === 'image' && !t.image) need('Escolha a foto do bloco');
   if (t.kind === 'video' && !t.video) need('Envie o vídeo do bloco');
@@ -279,7 +312,19 @@ export const componentSchema = z.discriminatedUnion('type', [
      comercial. Vídeo próprio toca mudo, em repetição e só enquanto está na tela; vídeo externo só carrega no clique. */
   c('cinema', {
     eyebrow: text(60).default(''), title: req(120), accent: text(120).default(''), text: text(600).default(''),
-    media: z.enum(['upload', 'youtube', 'vimeo', 'image']).default('upload'),
+    media: z.enum(['upload', 'youtube', 'vimeo', 'image', 'color']).default('upload'),
+    bgStyle: z.enum(['solid', 'gradient']).default('gradient'), c1: hexColor.default('#17171b'), c2: hexColor.default('#050506'),
+    badges: z.array(req(30)).max(4).default([]), until: iso,
+    // Camada do produto: automática ou posição livre, tamanho, opacidade, sombra, frente/atrás do texto.
+    productCutout: z.boolean().default(true),
+    layer: z.object({
+      pos: z.enum(['auto', 'free']).default('auto'),
+      x: z.number().int().min(0).max(100).default(72), y: z.number().int().min(0).max(100).default(50),
+      size: z.number().int().min(20).max(120).default(80), opacity: z.number().int().min(10).max(100).default(100),
+      shadow: z.enum(['none', 'soft', 'deep', 'glow']).default('deep'), z: z.enum(['front', 'behind']).default('front'),
+      radius: z.number().int().min(0).max(40).default(0), float: z.boolean().default(false), rotate: z.number().int().min(-20).max(20).default(0)
+    }).strict().nullable().default(null),
+    typo: z.object({ title: typeStyleSchema.nullable().default(null) }).strict().nullable().default(null),
     video: optMedia, videoId: z.string().max(20).default(''), poster: optMedia, image: optMedia, imageMobile: optMedia, alt: text(160).default(''),
     productId: slug.or(z.literal('')).default(''), productImage: optMedia, productAlt: text(160).default(''),
     specs: z.array(req(60)).max(6).default([]), features: z.array(req(140)).max(6).default([]),
@@ -300,12 +345,27 @@ export const componentSchema = z.discriminatedUnion('type', [
     specs: z.number().int().min(0).max(6).default(3),
     buy: z.boolean().default(true), details: z.boolean().default(true),
     glow: z.enum(['none', 'product', 'brand']).default('product'),
-    gap: z.enum(['tight', 'normal', 'airy']).default('normal')
+    gap: z.enum(['tight', 'normal', 'airy']).default('normal'),
+    display: z.enum(['fan', 'grid', 'carousel', 'cards', 'center']).default('fan'),
+    price: z.boolean().default(true),
+    bg: photoBgSchema.nullable().default(null), cardBg: photoBgSchema.nullable().default(null)
+  }),
+  /* Título Editorial: até 6 linhas, cada uma com papel semântico (antetítulo, título, título secundário, subtítulo,
+     descrição) e tipografia própria. Título e título secundário formam um único <h2>; tudo continua texto. */
+  c('headline', {
+    lines: z.array(z.object({ id: uid, role: z.enum(HEADLINE_ROLES).default('title'), text: req(240), style: typeStyleSchema }).strict()).min(1).max(6),
+    align: z.enum(['start', 'center', 'end']).default('start'), alignMobile: z.enum(['inherit', 'start', 'center']).default('inherit'),
+    scaleMobile: z.number().int().min(50).max(100).default(70),
+    button: button.nullable().default(null)
   }),
   // Bento: blocos de tamanhos diferentes, cada um com conteúdo do catálogo (ou próprio) e aparência própria.
   c('bento', {
     eyebrow: text(60).default(''), title: text(160).default(''), accent: text(120).default(''),
     tiles: z.array(bentoTileSchema).min(1).max(12),
+    // Mosaico: modelo de composição dos primeiros blocos (os demais seguem em grade); 'auto' = encaixe livre.
+    template: z.enum(['auto', 'main-sides', 'two-h', 'main-top', 'three-v', 'asym', 'editorial']).default('auto'),
+    invert: z.boolean().default(false),
+    productId: slug.or(z.literal('')).default(''),       // produto-fonte dos blocos de produto/ficha sem produto próprio
     height: z.enum(['sm', 'md', 'lg']).default('md'),
     gap: z.enum(['tight', 'normal', 'airy']).default('normal')
   }),
@@ -399,6 +459,7 @@ export const componentSchema = z.discriminatedUnion('type', [
     if (v.media === 'youtube' && !youtube.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do YouTube inválido' });
     if (v.media === 'vimeo' && !vimeo.safeParse(v.videoId).success) ctx.addIssue({ code: 'custom', message: 'Link do Vimeo inválido' });
     if (v.media === 'image' && !v.image) ctx.addIssue({ code: 'custom', message: 'Escolha a foto de fundo' });
+    if (new Set(v.badges).size !== v.badges.length) ctx.addIssue({ code: 'custom', message: 'Selo repetido' });
     if (v.image && !v.alt) ctx.addIssue({ code: 'custom', message: 'Descreva a foto de fundo' });
   }
   if (v.type === 'finishes') {
@@ -406,6 +467,11 @@ export const componentSchema = z.discriminatedUnion('type', [
     for (const it of v.items) if (new Set(it.images.map((x: any) => x.color)).size !== it.images.length) ctx.addIssue({ code: 'custom', message: 'Duas fotos para a mesma cor' });
   }
   if (v.type === 'bento' && new Set(v.tiles.map((x: any) => x.id)).size !== v.tiles.length) ctx.addIssue({ code: 'custom', message: 'Bloco repetido' });
+  if (v.type === 'bento') for (const t of v.tiles) if ((t.kind === 'product' || t.kind === 'specs') && !t.productId && !v.productId) ctx.addIssue({ code: 'custom', message: 'Escolha o produto do bloco (ou o produto da composição)' });
+  if (v.type === 'headline') {
+    if (new Set(v.lines.map((x: any) => x.id)).size !== v.lines.length) ctx.addIssue({ code: 'custom', message: 'Linha repetida' });
+    if (!v.lines.some((x: any) => x.role === 'title')) ctx.addIssue({ code: 'custom', message: 'O título editorial precisa de uma linha de título' });
+  }
   if (v.type === 'products' && v.feed.mode === 'manual' && !v.productIds.length) ctx.addIssue({ code: 'custom', message: 'Escolha os produtos da prateleira ou use a seleção automática' });
   if (v.type === 'compare' && v.rows.some((r: any) => r.values.length > v.columns.length)) ctx.addIssue({ code: 'custom', message: 'Comparativo com valores além das colunas' });
 });

@@ -950,3 +950,14 @@ img[data-probe]:not([data-fit]) { opacity: 0; animation: probe-reveal 0s 1.5s fo
 :is(.bc-products, .row.cat-look, .spotlight).ph-original .card-img > img[data-fit="photo"],
 :is(.bc-products, .row.cat-look, .spotlight).ph-original .spot-stage > img[data-fit="photo"] { object-fit: contain; }
 :is(.bc-products, .row.cat-look, .spotlight).ph-original .card-img > img[data-fit="cutout"] { width: 80%; height: 80%; }
+
+/* ---------- página do produto: fotos como na prateleira de origem (app.js › productLook) ----------
+   Só o palco e as miniaturas mudam. Integrar: sem caixa, o recorte pousa no fundo da página; foto de fundo liso
+   vira um quadro da cor dela. Fundo original: foto inteira nas miniaturas. */
+.gallery.ph-integrate { --shelf: transparent; --shelf-edge: none; }
+.gallery.ph-integrate .stage { background: transparent; box-shadow: none; }
+.gallery.ph-integrate .stage:has(> img[data-fit="flat"]) { background: var(--edge, transparent); }
+.gallery.ph-integrate .stage > img[data-fit="cutout"] { width: 86%; height: 88%; }
+.gallery.ph-integrate .thumb { background: rgba(255, 255, 255, .035); }
+.gallery.ph-original .thumb > img[data-fit="photo"] { object-fit: contain; }
+.gallery.stage-light .stage > img[data-fit="cutout"] { filter: drop-shadow(0 18px 20px rgba(0, 0, 0, .18)); }

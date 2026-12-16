@@ -333,7 +333,7 @@ window.AcantoSections = (function () {
       }
       if (head.children.length) g.append(head);
       if (c.photoBg) applyStage(g, c.photoBg);
-      photoClass(g, c.photo);
+      photoClass(g, c.photo); g.dataset.origin = 'c:' + c.id; // a página do produto procura esta prateleira no publicado
       g.append(shelfBody(list, c.layout, ctx, mode, c.title || 'Produtos', c.photo));
       return g;
     },
@@ -353,7 +353,7 @@ window.AcantoSections = (function () {
       var w = scroller([], c.title || 'Vistos recentemente'); cardsInto(w.querySelector('.track'), list, ctx); g.append(w);
       return g;
     },
-    featured: function (c, ctx) { var p = ctx.byId(c.productId); if (!p) return null; var s = spotlight(p, ctx, c.side, c.title, c.text, undefined, c.photo); photoClass(s, c.photo); return s; },
+    featured: function (c, ctx) { var p = ctx.byId(c.productId); if (!p) return null; var s = spotlight(p, ctx, c.side, c.title, c.text, undefined, c.photo); photoClass(s, c.photo); s.dataset.origin = 'c:' + c.id; return s; },
     image: function (c, ctx) {
       if (!media(c.src)) return null;
       var f = el('figure', 'bc-image ratio-' + c.ratio.replace(':', '-')), img = el('img'); img.src = c.src; img.alt = c.alt; img.loading = 'lazy'; img.decoding = 'async';
@@ -462,6 +462,7 @@ window.AcantoSections = (function () {
     var sec = el('section', ['bsec', 'bsec-catalog', 'bg-' + s.background, 'sp-' + s.spacing].join(' '));
     sec.id = 'sec-' + s.id; sec.dataset.section = s.id; sec.dataset.catalog = '1';
     if (c.photoBg) applyStage(sec, c.photoBg);
+    sec.dataset.origin = 'c:' + c.id;
     var anchor = el('div', 'catalog-anchor'); anchor.dataset.catalogAnchor = '1'; sec.append(anchor);
     sec.setAttribute('aria-label', 'Todos os produtos');
     return sec;

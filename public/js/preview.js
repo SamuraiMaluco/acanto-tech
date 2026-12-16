@@ -7,13 +7,15 @@
   if (window.parent === window) { document.documentElement.dataset.standalone = '1'; return; }
   var EDIT = /(?:^|[?&])edit=1(?:&|$)/.test(location.search);
   if (EDIT) { window.ACANTO_EDIT = true; document.documentElement.classList.add('ve-edit'); }
-  var first = null, gotFirst, editState = {}, names = {};
+  var first = null, gotFirst, editState = {}, names = {}, openedProduct = '';
   function remember(m) { if (m.edit) editState = m.edit; if (Array.isArray(m.sections)) { names = {}; m.sections.forEach(function (x) { names[x.id] = x.name; }); } }
   var waitFirst = new Promise(function (resolve) { gotFirst = resolve; setTimeout(function () { resolve(null); }, 4000); });
   window.addEventListener('message', function (e) {
     if (e.origin !== location.origin || e.source !== window.parent || !e.data) return;
     if (e.data.type === 'acanto-focus' && typeof e.data.id === 'string') { var t = document.getElementById(e.data.id); if (t) t.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     if (e.data.type === 'acanto-intro') { playIntro(); return; }
+    // Painel "Fotos dos produtos › Página do produto": mostra a página de um produto na prévia (ou volta ao início).
+    if (e.data.type === 'acanto-open') { var pid = e.data.id; openedProduct = typeof pid === 'string' && /^[a-z0-9-]{1,80}$/.test(pid) ? pid : ''; location.hash = openedProduct ? '#p-' + openedProduct : '#inicio'; return; }
     if (e.data.type !== 'acanto-preview') return;
     remember(e.data);
     if (!first) { first = e.data; gotFirst(e.data); return; }
@@ -137,6 +139,7 @@
       if (t.closest('.ve-fixed')) send({ action: 'fixed' });
     }, true);
     document.addEventListener('submit', function (e) { e.preventDefault(); }, true);
-    window.addEventListener('hashchange', function () { if (location.hash && location.hash !== '#inicio') history.replaceState(null, '', location.pathname + location.search); });
+    // Na edição a prévia não navega; a exceção é o produto aberto pelo próprio painel (fundo da página do produto).
+    window.addEventListener('hashchange', function () { if (location.hash && location.hash !== '#inicio' && location.hash !== '#p-' + openedProduct) history.replaceState(null, '', location.pathname + location.search); });
   }
 })();

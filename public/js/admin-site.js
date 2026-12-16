@@ -37,8 +37,9 @@
     button: { label: 'Botão de ação', group: 'Ação', hint: 'Leva a um produto, categoria ou WhatsApp.', make: function () { return { button: { label: '', link: { kind: 'whatsapp', text: '' }, style: 'primary' } }; } },
     countdown: { label: 'Temporizador', group: 'Ação', hint: 'Contagem regressiva até uma data.', make: function () { return { title: '', until: new Date(Date.now() + 7 * 864e5).toISOString(), doneText: '' }; } },
     divider: { label: 'Divisor', group: 'Ação', hint: 'Linha ou espaço entre blocos.', make: function () { return { style: 'line' }; } },
-    cinema: { label: 'Vitrine cinematográfica', group: 'Composição', hint: 'Vídeo ou foto de fundo, produto por cima, texto, ficha e botões.', make: function () { return { eyebrow: '', title: '', accent: '', text: '', media: 'upload', video: '', videoId: '', poster: '', image: '', imageMobile: '', alt: '', productId: '', productImage: '', productAlt: '', specs: [], features: [], buttons: [], layout: 'side', side: 'left', dim: 45, autoplay: true, loop: true, inView: true, height: 'lg' }; } },
-    finishes: { label: 'Galeria de acabamentos', group: 'Composição', hint: 'As cores do produto abrindo em leque, com ficha e botão.', make: function () { return { eyebrow: '', title: '', accent: '', items: [], spread: 55, trigger: 'enter', specs: 3, buy: true, details: true, glow: 'product', gap: 'normal' }; } },
+    headline: { label: 'Título Editorial', group: 'Texto', hint: 'Título em várias linhas, cada uma com fonte, tamanho, cor e contorno próprios.', make: function () { return applyTypoPreset({ lines: [hlLine('eyebrow', 'Imersão de estúdio'), hlLine('title', 'Experiência'), hlLine('title2', 'em movimento'), hlLine('text', '')].filter(function (l) { return l.text; }), align: 'start', alignMobile: 'inherit', scaleMobile: 70, button: null }, 'monument'); } },
+    cinema: { label: 'Vitrine cinematográfica', group: 'Composição', hint: 'Vídeo ou foto de fundo, produto por cima, texto, ficha e botões.', make: function () { return { eyebrow: '', title: '', accent: '', text: '', media: 'upload', video: '', videoId: '', poster: '', image: '', imageMobile: '', alt: '', productId: '', productImage: '', productAlt: '', specs: [], features: [], buttons: [], layout: 'side', side: 'left', dim: 45, autoplay: true, loop: true, inView: true, height: 'lg', bgStyle: 'gradient', c1: '#17171b', c2: '#050506', badges: [], until: null, productCutout: true, layer: null, typo: null }; } },
+    finishes: { label: 'Galeria de acabamentos', group: 'Composição', hint: 'As cores do produto abrindo em leque, com ficha e botão.', make: function () { return { eyebrow: '', title: '', accent: '', items: [], spread: 55, trigger: 'enter', specs: 3, buy: true, details: true, glow: 'product', gap: 'normal', display: 'fan', price: true, bg: null, cardBg: null }; } },
     bento: { label: 'Bento Grid', group: 'Composição', hint: 'Blocos de tamanhos diferentes: categorias, produtos, campanhas, diferenciais.', make: function () { return { eyebrow: '', title: '', accent: '', tiles: [bentoTile('category', 'large'), bentoTile('category', 'square'), bentoTile('contact', 'square')], height: 'md', gap: 'normal' }; } },
     concierge: { label: 'Atendimento', group: 'Ação', hint: 'Produto não encontrado, encomendas e trocas direto no WhatsApp.', make: function () { return { eyebrow: '', title: 'Procura outra configuração?', text: '', buttonLabel: 'Falar no WhatsApp', message: 'Olá! Vim pelo site e procuro um produto que não encontrei.', topics: [], tone: 'brand' }; } },
     // Catálogo completo: obrigatório e único; não aparece em "Adicionar" (grupo fora da biblioteca).
@@ -215,6 +216,7 @@
       case 'divider': return c.style === 'line' ? 'Linha' : 'Espaço';
       case 'announcement': return c.text || 'Sem texto';
       case 'cinema': case 'concierge': return c.title || 'Sem título';
+      case 'headline': return c.lines.filter(function (l) { return l.role === 'title' || l.role === 'title2'; }).map(function (l) { return l.text; }).join(' ') || 'Sem título';
       case 'finishes': return c.items.length ? c.items.map(function (x) { return productName(x.productId); }).join(', ') : 'Escolha os produtos';
       case 'bento': return c.tiles.length + (c.tiles.length === 1 ? ' bloco' : ' blocos') + (c.title ? ' · ' + c.title : '');
     }
@@ -264,7 +266,8 @@
         else if (c.image && !need(c.alt)) m = 'descreva a foto de fundo';
         else if (c.buttons.some(function (b) { return !btnOk(b); })) m = 'complete os botões (texto e destino)'; break;
       case 'finishes': if (!c.items.length) m = 'escolha pelo menos um produto'; break;
-      case 'bento': var tb = c.tiles.map(tileProblem).map(function (x, i) { return x ? 'bloco ' + (i + 1) + ': ' + x : ''; }).filter(Boolean)[0]; if (tb) m = tb; break;
+      case 'headline': if (!c.lines.some(function (l) { return l.role === 'title' && need(l.text); })) m = 'escreva a linha de título'; else if (c.lines.some(function (l) { return !need(l.text); })) m = 'complete ou remova as linhas vazias'; else if (c.lines.some(function (l) { return l.style.fill === 'none' && !l.style.stroke; })) m = 'linha sem preenchimento precisa de contorno'; else if (c.button && !btnOk(c.button)) m = 'complete o botão'; break;
+      case 'bento': var tb = c.tiles.map(function (t) { return tileProblem(t, c); }).map(function (x, i) { return x ? 'bloco ' + (i + 1) + ': ' + x : ''; }).filter(Boolean)[0]; if (tb) m = tb; break;
       case 'concierge': if (!need(c.title)) m = 'escreva o título'; else if (!need(c.message)) m = 'escreva a mensagem do WhatsApp'; else if (c.topics.some(function (t) { return !need(t.label) || !need(t.message); })) m = 'complete os assuntos (nome e mensagem)'; break;
     }
     if (!m && c.startsAt && c.endsAt && c.startsAt >= c.endsAt) m = 'o término precisa ser depois do início';
@@ -654,6 +657,92 @@
     }
     draw(); return box;
   }
+  /* ---------- tipografia: biblioteca de fontes, editor por linha e modelos prontos ---------- */
+  var FONT_LIB = [['system', 'Padrão da loja', 'Comercial'], ['outfit', 'Outfit', 'Comercial'], ['inter', 'Inter', 'Minimalista'], ['manrope', 'Manrope', 'Minimalista'],
+    ['unbounded', 'Unbounded', 'Futurista'], ['syncopate', 'Syncopate', 'Futurista'], ['space-grotesk', 'Space Grotesk', 'Tecnológica'], ['sora', 'Sora', 'Tecnológica'],
+    ['archivo-black', 'Archivo Black', 'Industrial'], ['montserrat', 'Montserrat', 'Editorial'], ['bebas-neue', 'Bebas Neue', 'Monumental']];
+  var FONT_GROUPS = ['Comercial', 'Minimalista', 'Futurista', 'Tecnológica', 'Industrial', 'Editorial', 'Monumental'];
+  function ts(o) { return Object.assign({ font: 'system', size: 'xl', weight: '700', color: '', opacity: 100, tracking: 0, leading: 100, case: 'none', fill: 'solid', c1: '#f7d046', c2: '#f5f5f7', stroke: 0, strokeColor: '#f5f5f7', shadow: 'none', anim: 'none', width: 'auto' }, o || {}); }
+  function hlLine(role, text, st) { return { id: uid(), role: role, text: text || '', style: ts(st) }; }
+  var ROLE_NAMES = { eyebrow: 'Antetítulo', title: 'Título principal', title2: 'Título secundário', subtitle: 'Subtítulo', text: 'Descrição' };
+  var ROLE_BASE = { eyebrow: { size: 'xs', weight: '700', case: 'upper', tracking: 12, color: '#f7d046' }, title: { size: '2xl', weight: '800' }, title2: { size: '2xl', weight: '800' }, subtitle: { size: 'lg', weight: '500', color: '#d2d2d7' }, text: { size: 'md', weight: '400', color: '#a1a1a6', leading: 150, width: 'wide' } };
+  var TYPO_PRESETS = [
+    ['monument', 'Monumental contornado', { title: { font: 'unbounded', size: '3xl', weight: '800', case: 'upper', leading: 92, tracking: -2 }, title2: { font: 'unbounded', size: '3xl', weight: '800', case: 'upper', leading: 92, tracking: -2, fill: 'none', stroke: 2, strokeColor: '#f5f5f7', opacity: 70 } }],
+    ['editorial', 'Editorial clássico', { title: { font: 'montserrat', size: '2xl', weight: '800', leading: 98, tracking: -3 }, title2: { font: 'montserrat', size: '2xl', weight: '400', leading: 98, tracking: -3, color: '#a1a1a6' }, subtitle: { font: 'manrope' }, text: { font: 'manrope' } }],
+    ['future', 'Futurista', { eyebrow: { font: 'space-grotesk' }, title: { font: 'syncopate', size: '2xl', weight: '700', case: 'upper', tracking: 6 }, title2: { font: 'syncopate', size: 'xl', weight: '400', case: 'upper', tracking: 10, fill: 'gradient', c1: '#f7d046', c2: '#f5f5f7' } }],
+    ['minimal', 'Minimalista', { eyebrow: { font: 'inter', color: '#a1a1a6' }, title: { font: 'inter', size: '2xl', weight: '300', tracking: -4 }, title2: { font: 'inter', size: '2xl', weight: '800', tracking: -4 } }],
+    ['impact', 'Impacto comercial', { title: { font: 'bebas-neue', size: 'mega', weight: '400', case: 'upper', leading: 88, tracking: 1 }, title2: { font: 'bebas-neue', size: 'mega', weight: '400', case: 'upper', leading: 88, fill: 'gradient', c1: '#f7d046', c2: '#ffb020' } }],
+    ['tech', 'Tecnológico', { title: { font: 'sora', size: '2xl', weight: '700', tracking: -3 }, title2: { font: 'sora', size: '2xl', weight: '300', tracking: -3, fill: 'none', stroke: 1, strokeColor: '#f7d046' }, text: { font: 'sora' } }]];
+  function applyTypoPreset(c, key) {
+    var pr = TYPO_PRESETS.filter(function (x) { return x[0] === key; })[0]; if (!pr) return c;
+    c.lines.forEach(function (l) { var id = l.id, text = l.text; l.style = ts(Object.assign({}, ROLE_BASE[l.role] || {}, pr[2][l.role] || {})); l.id = id; l.text = text; });
+    return c;
+  }
+  function fontPicker(st, ch) {
+    var g = h('div', { class: 'font-pick', role: 'radiogroup', 'aria-label': 'Fonte' });
+    function draw() {
+      g.replaceChildren();
+      FONT_GROUPS.forEach(function (grp) {
+        var list = FONT_LIB.filter(function (f) { return f[2] === grp; }); if (!list.length) return;
+        g.append(h('span', { class: 'font-grp', text: grp }));
+        list.forEach(function (f) {
+          var on = st.font === f[0];
+          // Prévia real: o nome da fonte escrito nela mesma (mesmos arquivos que a loja usa).
+          g.append(h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), class: 'font-opt' + (on ? ' on' : '') + (f[0] === 'system' ? '' : ' ff-' + f[0]), onclick: function () { st.font = f[0]; ch(); draw(); } }, [h('b', { text: 'Ação ' + f[1] }), h('small', { text: f[1] })]));
+        });
+      });
+    }
+    draw(); return h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fonte' }), g]);
+  }
+  function typoEditor(st, ch, opt) {
+    opt = opt || {};
+    var box = h('div', { class: 'stack typo-ed' });
+    function draw() {
+      var fill = { v: st.fill };
+      box.replaceChildren(fontPicker(st, ch),
+        h('div', { class: 'grid2' }, [fSelect(st, 'size', 'Tamanho', [['xs', 'Mínimo'], ['sm', 'Pequeno'], ['md', 'Médio'], ['lg', 'Grande'], ['xl', 'Muito grande'], ['2xl', 'Destaque'], ['3xl', 'Monumental'], ['mega', 'Gigante']], ch),
+          fSelect(st, 'weight', 'Peso', [['300', 'Leve'], ['400', 'Regular'], ['500', 'Médio'], ['600', 'Seminegrito'], ['700', 'Negrito'], ['800', 'Extra negrito'], ['900', 'Black']], ch)]),
+        fSegment(fill, 'v', 'Preenchimento', [['solid', 'Cor'], ['gradient', 'Degradê'], ['none', 'Só contorno']], function () { st.fill = fill.v; if (st.fill === 'none' && !st.stroke) st.stroke = 2; ch(); draw(); }),
+        st.fill === 'solid' ? fColor(st, 'color', 'Cor do texto', ch, 'Cor padrão da loja') : '',
+        st.fill === 'gradient' ? h('div', { class: 'grid2' }, [fColor(st, 'c1', 'Degradê: início', ch), fColor(st, 'c2', 'Degradê: fim', ch)]) : '',
+        h('div', { class: 'grid2' }, [fRange(st, 'stroke', 'Contorno', st.fill === 'none' ? 1 : 0, 6, 1, ' px', ch), st.stroke || st.fill === 'none' ? fColor(st, 'strokeColor', 'Cor do contorno', ch) : h('span')]),
+        h('details', { class: 'opt-more' }, [h('summary', { text: 'Ajustes finos' }),
+          h('div', { class: 'grid2' }, [fSelect(st, 'case', 'Letras', [['none', 'Como escrito'], ['upper', 'MAIÚSCULAS'], ['lower', 'minúsculas'], ['capitalize', 'Iniciais Maiúsculas']], ch), fSelect(st, 'width', 'Largura máxima', [['auto', 'Livre'], ['narrow', 'Estreita'], ['medium', 'Média'], ['wide', 'Ampla']], ch)]),
+          fRange(st, 'tracking', 'Espaço entre letras', -10, 40, 1, '', ch), fRange(st, 'leading', 'Altura da linha', 80, 170, 5, '%', ch), fRange(st, 'opacity', 'Opacidade', 10, 100, 5, '%', ch),
+          h('div', { class: 'grid2' }, [fSelect(st, 'shadow', 'Sombra', [['none', 'Sem'], ['soft', 'Suave'], ['deep', 'Profunda'], ['glow', 'Brilho dourado']], ch), opt.noAnim ? h('span') : fSelect(st, 'anim', 'Animação', [['none', 'Sem'], ['fade', 'Surgir'], ['rise', 'Subir'], ['slide', 'Deslizar'], ['reveal', 'Revelar']], ch)])]));
+    }
+    draw(); return box;
+  }
+  function headlineForm(c, ch) {
+    var box = h('div', { class: 'stack' }), open = {};
+    function draw() {
+      var pre = h('div', { class: 'typo-presets', role: 'group', 'aria-label': 'Modelos tipográficos' }, TYPO_PRESETS.map(function (pr) {
+        return h('button', { type: 'button', class: 'btn ghost small', text: pr[1], onclick: function () { applyTypoPreset(c, pr[0]); ch(); draw(); } });
+      }));
+      box.replaceChildren(h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Modelos prontos (aplicam a tipografia, mantêm os textos)' }), pre]));
+      var list = h('div', { class: 'items' });
+      c.lines.forEach(function (l, i) {
+        var det = h('details', { class: 'item hl-item' }); if (open[l.id]) det.open = true;
+        det.addEventListener('toggle', function () { open[l.id] = det.open; });
+        var sample = h('span', { class: 'hl-sample', text: l.text || ROLE_NAMES[l.role] });
+        det.append(h('summary', {}, [h('small', { class: 'muted', text: ROLE_NAMES[l.role] + ' · ' }), sample]),
+          h('div', { class: 'grid2' }, [fSelect(l, 'role', 'Papel da linha', Object.keys(ROLE_NAMES).map(function (k) { return [k, ROLE_NAMES[k]]; }), function () { ch(); draw(); }, l.role === 'title' || l.role === 'title2' ? 'Faz parte do título (h2) da página.' : ''), h('span')]),
+          fText(l, 'text', 'Texto', { max: 240, multiline: l.role === 'text', rows: 2 }, function () { sample.textContent = l.text || ROLE_NAMES[l.role]; ch(); }),
+          typoEditor(l.style, ch),
+          h('div', { class: 'item-ctl' }, [i ? iconBtn('up', 'Subir linha', function () { c.lines.splice(i - 1, 0, c.lines.splice(i, 1)[0]); ch(); draw(); }) : null, i < c.lines.length - 1 ? iconBtn('down', 'Descer linha', function () { c.lines.splice(i + 1, 0, c.lines.splice(i, 1)[0]); ch(); draw(); }) : null,
+            c.lines.length < 6 ? iconBtn('copy', 'Duplicar linha', function () { var cp = clone(l); cp.id = uid(); c.lines.splice(i + 1, 0, cp); ch(); draw(); }) : null,
+            c.lines.length > 1 ? iconBtn('close', 'Remover linha', function () { c.lines.splice(i, 1); ch(); draw(); }) : null]));
+        list.append(det);
+      });
+      if (c.lines.length < 6) { var add = { r: '' }; list.append(fSelect(add, 'r', 'Adicionar linha', [['', 'Escolha o tipo…']].concat(Object.keys(ROLE_NAMES).map(function (k) { return [k, ROLE_NAMES[k]]; })), function () { if (!add.r) return; var nl = hlLine(add.r, '', ROLE_BASE[add.r]); c.lines.push(nl); open[nl.id] = true; ch(); draw(); })); }
+      box.append(list,
+        h('details', { class: 'opt-more', open: true }, [h('summary', { text: 'Composição e celular' }), fSegment(c, 'align', 'Alinhamento', [['start', 'Esquerda'], ['center', 'Centro'], ['end', 'Direita']], ch),
+          h('div', { class: 'grid2' }, [fSelect(c, 'alignMobile', 'Alinhamento no celular', [['inherit', 'Igual ao computador'], ['start', 'Esquerda'], ['center', 'Centro']], ch), fRange(c, 'scaleMobile', 'Tamanho no celular', 50, 100, 5, '%', ch)]),
+          h('p', { class: 'hint', text: 'No celular o texto nunca fica menor que um tamanho legível.' })]),
+        fButton(c, 'button', 'Botão (opcional)', ch, true));
+    }
+    draw(); return [box];
+  }
   /* ---------- composição premium: formulários ---------- */
   function fColor(o, k, label, ch, emptyLabel) {
     var inp = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(o[k] || '') ? o[k] : '#f7d046', 'aria-label': label });
@@ -720,21 +809,49 @@
     }
     draw(); return h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Botões' }), box]);
   }
+  function layerForm(c, ch) {
+    var box = h('div', { class: 'stack' });
+    function draw() {
+      var on = A.toggle('Ajustar a camada do produto', !!c.layer, 'Posição, tamanho, opacidade, sombra e se fica na frente ou atrás do texto.');
+      on.input.addEventListener('change', function () { c.layer = on.input.checked ? { pos: 'auto', x: 72, y: 50, size: 80, opacity: 100, shadow: 'deep', z: 'front', radius: 0, float: false, rotate: 0 } : null; ch(); draw(); });
+      box.replaceChildren(on.el);
+      if (!c.layer) return;
+      var L = c.layer;
+      box.append(fSegment(L, 'pos', 'Posição', [['auto', 'Automática'], ['free', 'Livre']], function () { ch(); draw(); }),
+        L.pos === 'free' ? h('div', { class: 'grid2' }, [fRange(L, 'x', 'Horizontal', 0, 100, 1, '%', ch), fRange(L, 'y', 'Vertical', 0, 100, 1, '%', ch)]) : '',
+        h('div', { class: 'grid2' }, [fRange(L, 'size', 'Tamanho', 20, 120, 5, '%', ch), fRange(L, 'opacity', 'Opacidade', 10, 100, 5, '%', ch)]),
+        h('div', { class: 'grid2' }, [fSelect(L, 'shadow', 'Sombra', [['none', 'Sem'], ['soft', 'Suave'], ['deep', 'Profunda'], ['glow', 'Iluminada']], ch), fSelect(L, 'z', 'Camada', [['front', 'Na frente do texto'], ['behind', 'Atrás do texto']], ch)]),
+        h('div', { class: 'grid2' }, [fRange(L, 'rotate', 'Inclinação', -20, 20, 1, '°', ch), fRange(L, 'radius', 'Arredondamento', 0, 40, 2, ' px', ch)]),
+        fToggle(L, 'float', 'Flutuar suavemente (parado para quem pede menos movimento)', ch));
+    }
+    draw(); return box;
+  }
   function cinemaForm(c, ch) {
     var box = h('div', { class: 'stack' });
     function draw() {
       var src = { s: c.media };
       box.replaceChildren(
-        fSegment(src, 's', 'Fundo', [['upload', 'Vídeo próprio'], ['youtube', 'YouTube'], ['vimeo', 'Vimeo'], ['image', 'Foto']], function () { c.media = src.s; ch(); draw(); }));
+        fSegment(src, 's', 'Fundo', [['upload', 'Vídeo próprio'], ['youtube', 'YouTube'], ['vimeo', 'Vimeo'], ['image', 'Foto'], ['color', 'Cor']], function () { c.media = src.s; ch(); draw(); }));
+      ['bgStyle', 'c1', 'c2', 'badges', 'until', 'productCutout', 'layer', 'typo'].forEach(function (k) { if (c[k] === undefined) c[k] = { bgStyle: 'gradient', c1: '#17171b', c2: '#050506', badges: [], until: null, productCutout: true, layer: null, typo: null }[k]; });
+      if (c.media === 'color') box.append(fSegment(c, 'bgStyle', 'Tipo', [['gradient', 'Degradê'], ['solid', 'Cor sólida']], function () { ch(); draw(); }), h('div', { class: 'grid2' }, [fColor(c, 'c1', c.bgStyle === 'solid' ? 'Cor' : 'Cor de cima', ch), c.bgStyle === 'solid' ? h('span') : fColor(c, 'c2', 'Cor de baixo', ch)]));
       if (c.media === 'upload') box.append(fMedia(c, 'video', 'Vídeo', 'video', ch, 'MP4 (H.264) ou WebM, curto e sem áudio importante: ele toca mudo.'), fMedia(c, 'poster', 'Capa (aparece antes de tocar e para quem prefere menos movimento)', 'image', ch));
       else if (c.media === 'image') box.append(fMedia(c, 'image', 'Foto de fundo', 'image', function () { ch(); draw(); }), c.image ? fMedia(c, 'imageMobile', 'Foto para celular (opcional)', 'image', ch) : '', c.image ? fText(c, 'alt', 'Descrição da foto', { max: 160 }, ch) : '');
       else box.append(fVideoLink(c, 'media', 'videoId', 'Vídeo', [[c.media, c.media === 'youtube' ? 'YouTube' : 'Vimeo']], ch), fMedia(c, 'poster', 'Capa (opcional)', 'image', ch), h('p', { class: 'hint', text: 'Vídeos do YouTube e do Vimeo só carregam quando a pessoa clica (regra dos próprios players). Para fundo em movimento automático, use vídeo próprio.' }));
       box.append(fText(c, 'eyebrow', 'Etiqueta (opcional)', { max: 60, placeholder: 'Ex.: Linha áudio · lacrada' }, ch), fText(c, 'title', 'Título', { max: 120, placeholder: 'Ex.: AirPods' }, ch),
         fText(c, 'accent', 'Continuação contornada (opcional)', { max: 120, placeholder: 'Ex.: Spatial Audio' }, ch), fText(c, 'text', 'Descrição', { max: 600, multiline: true, rows: 3 }, ch),
         fStrings(c.features, 'Diferenciais (opcional)', '+ Diferencial', 140, ch), fStrings(c.specs, 'Especificações em destaque (opcional)', '+ Especificação', 60, ch),
+        fStrings(c.badges, 'Selos comerciais (opcional)', '+ Selo', 30, ch), fDate(c, 'until', 'Temporizador até (opcional)', ch, 'A contagem some quando termina.', true),
         fButtons(c.buttons, 3, ch),
+        h('details', { class: 'opt-more' + (c.typo ? ' has-value' : '') }, [h('summary', { text: 'Tipografia do título' }), (function () {
+          var t = A.toggle('Tipografia própria', !!(c.typo && c.typo.title), 'Desligado, o título segue o estilo da loja.'), w = h('div');
+          function d2() { w.replaceChildren(c.typo && c.typo.title ? typoEditor(c.typo.title, ch, { noAnim: true }) : ''); }
+          t.input.addEventListener('change', function () { c.typo = t.input.checked ? { title: ts({ font: 'unbounded', size: '2xl', weight: '800', case: 'upper', leading: 95 }) } : null; ch(); d2(); });
+          d2(); return h('div', { class: 'stack' }, [t.el, w]);
+        })()]),
         h('details', { class: 'opt-more' }, [h('summary', { text: 'Produto por cima' }), fSelect(c, 'productId', 'Produto (opcional)', [['', 'Nenhum']].concat(data.products.filter(function (p) { return !p.archivedAt || p.id === c.productId; }).map(function (p) { return [p.id, p.name]; })), ch, 'Usa a foto do produto; troque abaixo se quiser outra.'),
-          fMedia(c, 'productImage', 'Outra foto do produto (opcional)', 'image', ch), fText(c, 'productAlt', 'Descrição da foto do produto', { max: 160 }, ch)]),
+          fToggle(c, 'productCutout', 'Usar a versão sem fundo da foto do produto, se existir', ch),
+          fMedia(c, 'productImage', 'Outra foto do produto (opcional)', 'image', ch), fText(c, 'productAlt', 'Descrição da foto do produto', { max: 160 }, ch),
+          layerForm(c, ch)]),
         h('details', { class: 'opt-more', open: true }, [h('summary', { text: 'Composição' }), fSelect(c, 'layout', 'Composição', [['side', 'Lateral'], ['center', 'Centralizada'], ['split', 'Dividida'], ['asym', 'Assimétrica'], ['immersive', 'Imersiva (largura total)']], ch),
           fSegment(c, 'side', 'Texto', [['left', 'À esquerda'], ['right', 'À direita']], ch), fSegment(c, 'height', 'Altura', [['md', 'Média'], ['lg', 'Alta'], ['full', 'Tela cheia']], ch),
           fRange(c, 'dim', 'Escurecer o fundo', 0, 90, 5, '%', ch, 'Aumente se o texto ficar difícil de ler sobre o vídeo.')]),
@@ -744,6 +861,7 @@
   }
   function finishesForm(c, ch) {
     var box = h('div', { class: 'stack' });
+    ['display', 'price', 'bg', 'cardBg'].forEach(function (k) { if (c[k] === undefined) c[k] = { display: 'fan', price: true, bg: null, cardBg: null }[k]; });
     function draw() {
       box.replaceChildren(fText(c, 'eyebrow', 'Etiqueta (opcional)', { max: 60, placeholder: 'Ex.: Exposição multicores' }, ch), fText(c, 'title', 'Título (vazio: nome do produto)', { max: 160 }, ch), fText(c, 'accent', 'Continuação contornada (vazio: “N acabamentos”)', { max: 120 }, ch));
       var list = h('div', { class: 'items' });
@@ -774,18 +892,40 @@
       var add = { id: '' }, avail = data.products.filter(function (p) { return !p.archivedAt && p.colors && p.colors.length > 1 && !c.items.some(function (x) { return x.productId === p.id; }); });
       if (c.items.length < 6) list.append(fSelect(add, 'id', 'Adicionar produto', [['', avail.length ? 'Escolha…' : 'Nenhum outro produto com mais de uma cor']].concat(avail.map(function (p) { return [p.id, p.name + ' (' + p.colors.length + ' cores)']; })), function () { if (!add.id) return; c.items.push({ productId: add.id, colors: [], images: [] }); ch(); draw(); }));
       box.append(list, h('p', { class: 'hint', text: 'Só aparecem cores cadastradas e disponíveis. Cor esgotada e produto indisponível somem sozinhos.' }),
-        h('details', { class: 'opt-more', open: true }, [h('summary', { text: 'Aparência e movimento' }), fRange(c, 'spread', 'Abertura do leque', 0, 100, 5, '%', ch),
-          fSelect(c, 'trigger', 'Quando o leque abre', [['enter', 'Ao aparecer na tela'], ['hover', 'Ao passar o mouse'], ['scroll', 'Acompanhando a rolagem'], ['none', 'Sempre aberto']], ch),
+        h('details', { class: 'opt-more', open: true }, [h('summary', { text: 'Aparência e movimento' }),
+          fSelect(c, 'display', 'Formato', [['fan', 'Galeria em leque'], ['grid', 'Grade de acabamentos'], ['carousel', 'Carrossel horizontal'], ['cards', 'Cartões individuais'], ['center', 'Produto central com seleção de cores']], function () { ch(); draw(); }),
+          fToggle(c, 'price', 'Mostrar preço (quando público) e disponibilidade', ch),
+          h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fundo do contêiner' }), stagePicker(c.bg || null, function (v) { c.bg = v ? { style: v.style, c1: v.c1, c2: v.c2 } : null; ch(); }, { inherit: true, label: 'Fundo do contêiner' })]),
+          h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fundo dos cartões' }), stagePicker(c.cardBg || null, function (v) { c.cardBg = v ? { style: v.style, c1: v.c1, c2: v.c2 } : null; ch(); }, { inherit: true, label: 'Fundo dos cartões' })]),
+          (c.display || 'fan') === 'fan' ? fRange(c, 'spread', 'Abertura do leque', 0, 100, 5, '%', ch) : '',
+          (c.display || 'fan') !== 'fan' ? '' : fSelect(c, 'trigger', 'Quando o leque abre', [['enter', 'Ao aparecer na tela'], ['hover', 'Ao passar o mouse'], ['scroll', 'Acompanhando a rolagem'], ['none', 'Sempre aberto']], ch),
           h('div', { class: 'grid2' }, [fSelect(c, 'glow', 'Iluminação', [['product', 'Da cor escolhida'], ['brand', 'Dourada'], ['none', 'Sem']], ch), fSelect(c, 'gap', 'Espaçamento', [['tight', 'Justo'], ['normal', 'Normal'], ['airy', 'Amplo']], ch)]),
           fSelect(c, 'specs', 'Características da ficha', [0, 1, 2, 3, 4, 5, 6].map(function (n) { return [String(n), n ? n + ' primeiras' : 'Não mostrar']; }), function () { c.specs = +c.specs || 0; ch(); }),
           fToggle(c, 'details', 'Botão “Ver ficha técnica”', ch), fToggle(c, 'buy', 'Botão “Escolher esta cor” (abre o produto já na cor)', ch)]));
     }
     draw(); return [box];
   }
-  var TILE_KINDS = [['category', 'Categoria'], ['product', 'Produto'], ['brand', 'Marca'], ['shelf', 'Prateleira'], ['promotion', 'Promoção'], ['image', 'Foto'], ['video', 'Vídeo'], ['text', 'Texto'], ['benefit', 'Benefício'], ['contact', 'Atendimento (WhatsApp)'], ['countdown', 'Temporizador']];
-  function bentoTile(kind, size) { return { id: uid(), kind: kind || 'text', productId: '', ref: '', size: size || 'square', eyebrow: '', title: '', text: '', image: '', imageMobile: '', alt: '', fit: 'cover', video: '', poster: '', icon: kind === 'contact' ? 'chat' : null, until: null, button: null, link: null, tone: kind === 'contact' ? 'brand' : 'panel', valign: 'end', align: 'start' }; }
-  function tileProblem(t) {
-    if (t.kind === 'product' && !t.productId) return 'escolha o produto';
+  var TILE_KINDS = [['category', 'Categoria'], ['product', 'Produto'], ['specs', 'Ficha técnica do produto'], ['list', 'Lista de benefícios'], ['brand', 'Marca'], ['shelf', 'Prateleira'], ['promotion', 'Promoção'], ['image', 'Foto'], ['video', 'Vídeo'], ['text', 'Texto'], ['benefit', 'Benefício'], ['contact', 'Atendimento (WhatsApp)'], ['countdown', 'Temporizador']];
+  var MOSAIC = [['auto', 'Encaixe livre', '<rect x="4" y="4" width="20" height="20" rx="3"/><rect x="28" y="4" width="20" height="20" rx="3"/><rect x="52" y="4" width="20" height="20" rx="3"/><rect x="4" y="28" width="44" height="16" rx="3"/><rect x="52" y="28" width="20" height="16" rx="3"/>'],
+    ['main-sides', 'Principal + 2 laterais', '<rect x="4" y="4" width="44" height="40" rx="3" class="ac"/><rect x="52" y="4" width="20" height="18" rx="3"/><rect x="52" y="26" width="20" height="18" rx="3"/>'],
+    ['two-h', 'Dois blocos', '<rect x="4" y="4" width="32" height="40" rx="3" class="ac"/><rect x="40" y="4" width="32" height="40" rx="3"/>'],
+    ['main-top', 'Principal em cima + 2', '<rect x="4" y="4" width="68" height="22" rx="3" class="ac"/><rect x="4" y="30" width="32" height="14" rx="3"/><rect x="40" y="30" width="32" height="14" rx="3"/>'],
+    ['three-v', 'Três verticais', '<rect x="4" y="4" width="20" height="40" rx="3" class="ac"/><rect x="28" y="4" width="20" height="40" rx="3"/><rect x="52" y="4" width="20" height="40" rx="3"/>'],
+    ['asym', 'Grade assimétrica', '<rect x="4" y="4" width="28" height="40" rx="3" class="ac"/><rect x="36" y="4" width="36" height="18" rx="3"/><rect x="36" y="26" width="16" height="18" rx="3"/><rect x="56" y="26" width="16" height="18" rx="3"/>'],
+    ['editorial', 'Editorial ampla', '<rect x="4" y="4" width="68" height="18" rx="3" class="ac"/><rect x="4" y="26" width="32" height="8" rx="2"/><rect x="40" y="26" width="32" height="8" rx="2"/><rect x="4" y="37" width="20" height="7" rx="2"/><rect x="28" y="37" width="20" height="7" rx="2"/><rect x="52" y="37" width="20" height="7" rx="2"/>']];
+  function mosaicPicker(c, ch, redraw) {
+    var g = h('div', { class: 'mosaic-pick', role: 'radiogroup', 'aria-label': 'Modelo do mosaico' });
+    MOSAIC.forEach(function (m) {
+      var on = (c.template || 'auto') === m[0], b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), class: on ? 'on' : '', onclick: function () { c.template = m[0]; ch(); redraw(); } });
+      b.innerHTML = '<svg viewBox="0 0 76 48" aria-hidden="true">' + m[2] + '</svg>'; // desenho fixo do código
+      b.append(h('small', { text: m[1] })); g.append(b);
+    });
+    return h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Composição' }), g]);
+  }
+  function bentoTile(kind, size) { return { id: uid(), kind: kind || 'text', productId: '', ref: '', size: size || 'square', items: [], specs: 4, mobileOrder: 0, eyebrow: '', title: '', text: '', image: '', imageMobile: '', alt: '', fit: 'cover', video: '', poster: '', icon: kind === 'contact' ? 'chat' : null, until: null, button: null, link: null, tone: kind === 'contact' ? 'brand' : 'panel', valign: 'end', align: 'start' }; }
+  function tileProblem(t, comp) {
+    if ((t.kind === 'product' || t.kind === 'specs') && !t.productId && !(comp && comp.productId)) return 'escolha o produto';
+    if (t.kind === 'list' && !(t.items || []).length) return 'escreva os itens';
     if (['category', 'brand', 'shelf', 'promotion'].indexOf(t.kind) > -1 && !t.ref) return 'escolha o que ele mostra';
     if (t.kind === 'image' && !t.image) return 'escolha a foto';
     if (t.kind === 'video' && !t.video) return 'envie o vídeo';
@@ -805,20 +945,26 @@
   }
   function bentoForm(c, ch) {
     var box = h('div', { class: 'stack' }), open = {};
+    ['template', 'invert', 'productId'].forEach(function (k) { if (c[k] === undefined) c[k] = { template: 'auto', invert: false, productId: '' }[k]; });
     function draw() {
       box.replaceChildren(fText(c, 'eyebrow', 'Etiqueta (opcional)', { max: 60, placeholder: 'Ex.: Navegue por linha' }, ch), fText(c, 'title', 'Título (opcional)', { max: 160 }, ch), fText(c, 'accent', 'Continuação contornada (opcional)', { max: 120 }, ch),
         h('div', { class: 'grid2' }, [fSelect(c, 'height', 'Altura dos blocos', [['sm', 'Baixa'], ['md', 'Média'], ['lg', 'Alta']], ch), fSelect(c, 'gap', 'Espaçamento', [['tight', 'Justo'], ['normal', 'Normal'], ['airy', 'Amplo']], ch)]),
-        h('p', { class: 'hint', text: 'Os blocos se encaixam sozinhos em 4 colunas no computador e em 2 no celular, na ordem da lista.' }));
+        mosaicPicker(c, ch, draw),
+        c.template !== 'auto' ? fToggle(c, 'invert', 'Inverter (principal do outro lado)', ch) : '',
+        fSelect(c, 'productId', 'Produto da composição (opcional)', [['', 'Nenhum']].concat(data.products.filter(function (p) { return !p.archivedAt || p.id === c.productId; }).map(function (p) { return [p.id, p.name]; })), function () { ch(); draw(); }, 'Blocos de produto e de ficha técnica sem produto próprio usam este: cadastre as informações uma vez só.'),
+        h('p', { class: 'hint', text: c.template === 'auto' ? 'Os blocos se encaixam sozinhos em 4 colunas no computador e em 2 no celular, na ordem da lista.' : 'Os primeiros blocos ocupam o modelo; os demais seguem em grade. No celular ficam um abaixo do outro, com o principal primeiro.' }));
       var list = h('div', { class: 'items bento-edit' });
       c.tiles.forEach(function (t, i) {
-        var prob = tileProblem(t), det = h('details', { class: 'item' + (prob ? ' warn' : '') }); if (open[t.id]) det.open = true;
+        var prob = tileProblem(t, c), det = h('details', { class: 'item' + (prob ? ' warn' : '') }); if (open[t.id]) det.open = true;
         det.addEventListener('toggle', function () { open[t.id] = det.open; });
         var kindName = (TILE_KINDS.filter(function (k) { return k[0] === t.kind; })[0] || [0, ''])[1];
         det.append(h('summary', {}, [h('b', { text: (i + 1) + '. ' + (t.title || kindName) }), h('small', { class: 'muted', text: ' · ' + kindName + ' · ' + ({ square: 'quadrado', wide: 'horizontal', tall: 'vertical', large: 'grande', panorama: 'panorâmico' })[t.size] + (prob ? ' · falta: ' + prob : '') })]));
         var ref = { k: t.kind };
         det.append(h('div', { class: 'grid2' }, [fSelect(ref, 'k', 'Conteúdo', TILE_KINDS, function () { var n = bentoTile(ref.k, t.size); n.id = t.id; Object.keys(n).forEach(function (key) { t[key] = n[key]; }); ch(); draw(); }),
           fSelect(t, 'size', 'Tamanho', [['square', 'Quadrado'], ['wide', 'Horizontal'], ['tall', 'Vertical'], ['large', 'Grande'], ['panorama', 'Panorâmico (linha inteira)']], function () { ch(); draw(); })]));
-        if (t.kind === 'product') det.append(fProduct(t, 'productId', function () { ch(); draw(); }));
+        if (t.kind === 'product' || t.kind === 'specs') det.append(fSelect(t, 'productId', 'Produto', [['', c.productId ? 'O da composição' : 'Escolha…']].concat(data.products.filter(function (p) { return !p.archivedAt || p.id === t.productId; }).map(function (p) { return [p.id, p.name]; })), function () { ch(); draw(); }));
+        if (t.kind === 'specs') det.append(fSelect(t, 'specs', 'Linhas da ficha', [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return [String(n), n + (n === 1 ? ' linha' : ' linhas')]; }), function () { t.specs = +t.specs || 4; ch(); }));
+        if (t.kind === 'list') { if (!t.items) t.items = []; det.append(fStrings(t.items, 'Itens da lista', '+ Item', 120, ch)); }
         if (['category', 'brand', 'shelf', 'promotion'].indexOf(t.kind) > -1) { var opts = tileRefOptions(t.kind); det.append(fSelect(t, 'ref', 'Qual', [['', opts.length ? 'Escolha…' : 'Nada cadastrado deste tipo']].concat(opts), function () { ch(); draw(); })); }
         var auto = ['product', 'category', 'brand', 'shelf', 'promotion'].indexOf(t.kind) > -1;
         det.append(fText(t, 'eyebrow', 'Etiqueta (opcional)', { max: 60 }, ch), fText(t, 'title', auto ? 'Título (vazio: o do catálogo)' : 'Título', { max: 120 }, ch), fText(t, 'text', t.kind === 'contact' ? 'Mensagem do WhatsApp (e texto do bloco)' : auto ? 'Texto (vazio: automático)' : 'Texto (opcional)', { max: 280, multiline: true, rows: 2 }, ch));
@@ -828,6 +974,7 @@
         det.append(h('details', { class: 'opt-more' }, [h('summary', { text: 'Aparência e destino' }),
           h('div', { class: 'grid2' }, [fSelect(t, 'tone', 'Fundo', [['panel', 'Grafite'], ['deep', 'Preto'], ['glow', 'Iluminado'], ['brand', 'Dourado escuro'], ['accent', 'Amarelo da marca'], ['light', 'Claro']], ch), fSelect(t, 'valign', 'Texto', [['end', 'Embaixo'], ['center', 'No meio'], ['start', 'Em cima']], ch)]),
           fSegment(t, 'align', 'Alinhamento', [['start', 'À esquerda'], ['center', 'Centralizado']], ch), iconPicker(t, 'icon', ch, true),
+          fSelect(t, 'mobileOrder', 'Posição no celular', [['0', 'Mesma ordem do computador']].concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) { return [String(n), n + 'º']; })), function () { t.mobileOrder = +t.mobileOrder || 0; ch(); }),
           fButton(t, 'button', 'Botão (opcional)', function () { if (t.button) t.link = null; ch(); }, true),
           auto || t.kind === 'contact' ? h('p', { class: 'hint', text: 'Sem botão, o bloco inteiro leva ao ' + (t.kind === 'contact' ? 'WhatsApp' : 'conteúdo escolhido') + '.' }) : fLink(t, 'link', 'Bloco inteiro clicável (opcional)', function () { if (t.link) t.button = null; ch(); }, true)]));
         det.append(h('div', { class: 'item-ctl' }, [i ? iconBtn('up', 'Subir bloco', function () { c.tiles.splice(i - 1, 0, c.tiles.splice(i, 1)[0]); ch(); draw(); }) : null, i < c.tiles.length - 1 ? iconBtn('down', 'Descer bloco', function () { c.tiles.splice(i + 1, 0, c.tiles.splice(i, 1)[0]); ch(); draw(); }) : null,
@@ -900,6 +1047,7 @@
       case 'countdown': f.push(fText(c, 'title', 'Título', { max: 120, placeholder: 'Ex.: A oferta termina em' }, ch), fDate(c, 'until', 'Termina em', ch, 'Horário do seu computador.', true), fText(c, 'doneText', 'Texto depois que terminar (opcional)', { max: 120, hint: 'Vazio: o temporizador some.' }, ch)); break;
       case 'divider': f.push(fSegment(c, 'style', 'Tipo', [['line', 'Linha'], ['space', 'Espaço']], ch)); break;
       case 'cinema': f.push.apply(f, cinemaForm(c, ch)); break;
+      case 'headline': f.push.apply(f, headlineForm(c, ch)); break;
       case 'finishes': f.push.apply(f, finishesForm(c, ch)); break;
       case 'bento': f.push.apply(f, bentoForm(c, ch)); break;
       case 'concierge': f.push(fText(c, 'eyebrow', 'Etiqueta (opcional)', { max: 40, placeholder: 'Ex.: Atendimento Rio' }, ch), fText(c, 'title', 'Título', { max: 120 }, ch), fText(c, 'text', 'Texto (opcional)', { max: 300, multiline: true, rows: 2 }, ch),
@@ -1052,6 +1200,7 @@
      no painel. Tudo vai para uma cópia de trabalho salva sozinha; a loja só muda ao publicar.
      ====================================================================== */
   var THUMB = {
+    headline: '<rect x="12" y="14" width="26" height="4" rx="2" class="ac"/><rect x="12" y="24" width="72" height="12" rx="2"/><rect x="12" y="40" width="88" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".7"/><rect x="12" y="57" width="50" height="4" rx="2" opacity=".5"/>',
     cinema: '<rect x="8" y="10" width="104" height="52" rx="6" opacity=".35"/><rect x="16" y="24" width="40" height="7" rx="2"/><rect x="16" y="35" width="32" height="4" rx="2" opacity=".6"/><rect x="16" y="45" width="22" height="8" rx="4" class="ac"/><rect x="76" y="18" width="24" height="38" rx="5" opacity=".85"/>',
     finishes: '<g opacity=".9"><rect x="16" y="22" width="20" height="34" rx="4" transform="rotate(-10 26 56)"/><rect x="38" y="18" width="20" height="34" rx="4" transform="rotate(-3 48 52)"/><rect x="62" y="18" width="20" height="34" rx="4" transform="rotate(3 72 52)"/><rect x="84" y="22" width="20" height="34" rx="4" transform="rotate(10 94 56)"/></g><circle cx="26" cy="62" r="2" class="ac"/><circle cx="48" cy="60" r="2" class="ac"/><circle cx="72" cy="60" r="2" class="ac"/><circle cx="94" cy="62" r="2" class="ac"/>',
     bento: '<rect x="10" y="10" width="48" height="52" rx="5"/><rect x="62" y="10" width="48" height="24" rx="5" opacity=".6"/><rect x="62" y="38" width="22" height="24" rx="5" opacity=".6"/><rect x="88" y="38" width="22" height="24" rx="5" class="ac"/>',
@@ -1087,7 +1236,7 @@
     benefits: 'Ex.: nota fiscal, garantia, entrega.', compare: 'Ex.: iPhone 17 × iPhone 18.', testimonials: 'Ex.: o que clientes disseram.', faq: 'Ex.: dúvidas sobre entrega.', shelf: 'Ex.: “Seminovos revisados”.',
     carousel: 'Ex.: três lançamentos em destaque.', grid: 'Ex.: todos os AirPods.', featured: 'Ex.: o produto do mês.', image: 'Ex.: foto da loja.', gallery: 'Ex.: fotos do aparelho.', mosaic: 'Ex.: cores do novo modelo.',
     recent: 'Ex.: “Você viu recentemente”.', quicknav: 'Ex.: Consoles · Notebooks · Ofertas.', video: 'Ex.: vídeo de lançamento.', banner: 'Ex.: “Semana do consumidor”.', button: 'Ex.: “Falar no WhatsApp”.', countdown: 'Ex.: “A oferta acaba em”.', divider: 'Separa um assunto do outro.', announcement: 'Ex.: “Frete grátis no Rio”.', popup: 'Ex.: aviso de lançamento.',
-    cinema: 'Ex.: vídeo dos AirPods com o produto por cima.', finishes: 'Ex.: as 4 cores do iPhone lado a lado.', bento: 'Ex.: mosaico de categorias e campanhas.', concierge: 'Ex.: “Procura outra configuração?”.'
+    headline: 'Ex.: “Experiência” cheia + “em movimento” contornado.', cinema: 'Ex.: vídeo dos AirPods com o produto por cima.', finishes: 'Ex.: as 4 cores do iPhone lado a lado.', bento: 'Ex.: mosaico de categorias e campanhas.', concierge: 'Ex.: “Procura outra configuração?”.'
   };
   function thumb(key) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 120 72'); s.setAttribute('class', 'lib-thumb'); s.setAttribute('aria-hidden', 'true'); var doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">' + (THUMB[key] || '') + '</svg>', 'image/svg+xml'); Array.prototype.forEach.call(doc.documentElement.childNodes, function (n) { s.append(document.importNode(n, true)); }); return s; } // desenho fixo do próprio código, nunca conteúdo digitado
   var TEMPLATES = [
@@ -1125,7 +1274,7 @@
     // Precisa ser IGUAL a PAGE_SETTINGS em lib/site-routes.ts (o servidor aceita e publica exatamente estas chaves).
     // Sem 'hero' aqui, depois de publicar (o rascunho é apagado) o editor abria o carrossel vazio, embora a loja
     // mostrasse os slides publicados, e editar recomeçava do zero. Teste: tests/static.test.cjs.
-    var PAGE_KEYS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero', 'photoStage', 'footer'];
+    var PAGE_KEYS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero', 'photoStage', 'productPage', 'footer'];
     function pick(src) { var o = {}; PAGE_KEYS.forEach(function (k) { if (src && src[k] !== undefined) o[k] = clone(src[k]); }); return o; }
     var liveSettings = pick(data.settings || {});
     function pageSettings() { return Object.assign({}, liveSettings, w.settings || {}); }
@@ -1734,7 +1883,41 @@
         h('p', { class: 'muted', text: 'Fundo atrás das fotos nos cards, prateleiras, destaques e na galeria do produto. Vale para a loja toda quando você publicar; cada prateleira pode ter o seu.' })]),
         h('section', { class: 'wiz-sec' }, [h('h3', { text: 'Fundo' }), stagePicker(cfg, function (v) { cfg = Object.assign(cfg, v); save(); })]),
         h('section', { class: 'wiz-sec' }, [heroT.el]),
-        h('p', { class: 'hint', text: 'Funciona melhor com fotos sem fundo (PNG/WebP recortados ou tratados em “Fotos e vídeos › Remover fundo”). Fotos com fundo próprio continuam com o fundo delas.' }));
+        h('p', { class: 'hint', text: 'Funciona melhor com fotos sem fundo (PNG/WebP recortados ou tratados em “Fotos e vídeos › Remover fundo”). Fotos com fundo próprio continuam com o fundo delas.' }),
+        productPageEditor());
+    }
+    /* Página do produto: herdar a prateleira de origem, fundo global da página de produtos e fundo por produto.
+       Reaproveita o mesmo seletor de fundo das prateleiras; nada novo é gravado no produto. */
+    function productPageEditor() {
+      var cur = pageSettings().productPage, pp = cur ? clone(cur) : { mode: 'inherit', stage: null, items: [] };
+      var box = h('section', { class: 'wiz-sec pp-sec' }), seen = '';
+      function save() { var v = { mode: pp.mode, stage: pp.stage, items: pp.items }; setPage('productPage', v.mode === 'inherit' && !v.stage && !v.items.length ? null : clone(v)); refreshPreview(); }
+      function show(id) { if (id && id !== seen) { seen = id; pv.send({ type: 'acanto-open', id: id }); } }
+      function draw() {
+        var m = { v: pp.mode };
+        box.replaceChildren(h('h3', { text: 'Página do produto' }),
+          h('p', { class: 'muted small', text: 'Só o espaço das fotos (foto grande e miniaturas) muda; o resto da página continua igual.' }),
+          fSegment(m, 'v', 'Quando o cliente abre um produto', [['inherit', 'Herdar da prateleira de origem'], ['global', 'Usar a configuração da página de produtos']], function () { pp.mode = m.v; save(); draw(); }),
+          h('p', { class: 'hint', text: pp.mode === 'inherit' ? 'Vindo de uma prateleira com fundo ou fotos próprios, o produto aparece do mesmo jeito (fundo, tratamento e versão da foto). Pelo Google, link compartilhado ou favoritos vale o fundo do produto ou o da página de produtos.' : 'O produto aparece sempre com o fundo da página de produtos (ou o fundo próprio dele), venha de onde vier.' }),
+          h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fundo da página de produtos' }), stagePicker(pp.stage, function (v) { pp.stage = v ? { style: v.style, c1: v.c1, c2: v.c2 } : null; save(); }, { inherit: true, label: 'Fundo da página de produtos' })]));
+        var list = h('div', { class: 'items' });
+        pp.items.forEach(function (it, i) {
+          var p = data.products.filter(function (x) { return x.id === it.id; })[0];
+          var al = A.toggle('Usar sempre, mesmo vindo de uma prateleira', !!it.always);
+          al.input.addEventListener('change', function () { it.always = al.input.checked; save(); });
+          list.append(h('fieldset', { class: 'item' }, [h('legend', { text: p ? p.name : it.id + ' (não encontrado)' }),
+            stagePicker(it.stage, function (v) { if (v) it.stage = { style: v.style, c1: v.c1, c2: v.c2 }; save(); show(it.id); }, { label: 'Fundo de ' + (p ? p.name : it.id) }), al.el,
+            h('div', { class: 'item-ctl' }, [p ? h('button', { type: 'button', class: 'link-btn', text: 'Ver na prévia', onclick: function () { seen = ''; show(it.id); } }) : null,
+              iconBtn('close', 'Remover o fundo individual de ' + (p ? p.name : it.id), function () { pp.items.splice(i, 1); save(); draw(); })])]));
+        });
+        var add = { id: '' }, free = data.products.filter(function (p) { return !p.archivedAt && !pp.items.some(function (x) { return x.id === p.id; }); });
+        if (pp.items.length < 300) list.append(fSelect(add, 'id', 'Personalizar o fundo de um produto', [['', 'Escolha um produto…']].concat(free.map(function (p) { return [p.id, p.name]; })),
+          function () { if (!add.id) return; pp.items.push({ id: add.id, stage: { style: 'glow', c1: '#2a2a30', c2: '#0d0d10' }, always: false }); save(); draw(); show(add.id); }));
+        box.append(h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fundo individual por produto' }), list]),
+          h('p', { class: 'hint', text: 'O fundo individual vale quando o cliente chega direto (Google, link, favoritos) ou, ligado “sempre”, em qualquer caminho.' }),
+          h('button', { type: 'button', class: 'btn ghost small', text: 'Voltar a prévia para o início', onclick: function () { seen = ''; pv.send({ type: 'acanto-open', id: '' }); } }));
+      }
+      draw(); return box;
     }
     /* ----- Topo da loja: título, descrição, abertura, movimento e navegação rápida ----- */
     function drawHero() {

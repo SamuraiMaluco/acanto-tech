@@ -912,7 +912,7 @@
       if (look.subtitle) { var sub = document.createElement('p'); sub.className = 'shelf-sub'; sub.textContent = look.subtitle; row.querySelector('.row-head').after(sub); }
       var ctx = { card: card, art: art, byId: byId, priceInfo: priceInfo, priceLine: priceLine, photoSrc: shelfPhoto };
       row.append(window.AcantoSections.shelfBody(list, look.layout, ctx, look.priceDisplay || 'auto', c.name, look.photo));
-      window.AcantoSections.photoClass(row, look.photo);
+      window.AcantoSections.photoClass(row, look.photo); row.dataset.origin = 'l:' + c.id;
       if (look.photoBg) window.AcantoSections.applyStage(row, look.photoBg);
       box.append(row); animateRow(row, look.animation);
     });
@@ -956,6 +956,36 @@
     if (m) return 'm:' + m[1].toLowerCase();
     try { var u = new URL(s, location.href); return 'u:' + (u.origin === location.origin ? '' : u.origin) + u.pathname; } catch (e) { return 'u:' + s.split(/[?#]/)[0]; }
   }
+  /* Como as fotos aparecem na página do produto. Ordem: fundo individual marcado como "sempre" → prateleira de
+     origem (se a regra geral for herdar) → fundo individual → fundo da página de produtos → fundo das fotos do site. */
+  var HEX6 = /^#[0-9a-f]{6}$/i, STAGE_STYLES = ['graphite', 'glow', 'transparent', 'light', 'gradient', 'color'];
+  function okStage(v) { return v && STAGE_STYLES.indexOf(v.style) > -1 ? { style: v.style, c1: HEX6.test(v.c1) ? v.c1 : '#2a2a30', c2: HEX6.test(v.c2) ? v.c2 : '#0d0d10' } : null; }
+  function okPhoto(v) {
+    if (!v || typeof v !== 'object') return null;
+    return { source: v.source === 'cutout' ? 'cutout' : 'default', blend: ['integrate', 'original'].indexOf(v.blend) > -1 ? v.blend : 'auto',
+      picks: (Array.isArray(v.picks) ? v.picks : []).filter(function (x) { return x && typeof x.id === 'string' && MEDIA_SRC.test(x.src); }) };
+  }
+  function productLook(p) {
+    var cfg = SET.productPage || {}, own = (cfg.items || []).filter(function (x) { return x.id === p.id; })[0];
+    var o = readOrigin(), origin = o && o.id === p.id ? resolveOrigin(o.ref) : null;
+    if (own && own.always) return { stage: okStage(own.stage), photo: null, from: 'own' };
+    if (cfg.mode !== 'global' && origin) {
+      var st = okStage(origin.stage), ph = okPhoto(origin.photo);
+      if (st || ph) return { stage: st || okStage(cfg.stage), photo: ph, from: 'shelf' };
+    }
+    if (own) return { stage: okStage(own.stage), photo: null, from: 'own' };
+    return { stage: okStage(cfg.stage), photo: null, from: cfg.stage ? 'page' : 'site' };
+  }
+  /* Foto mostrada para uma imagem do produto, segundo a prateleira de origem: a escolhida à mão vale para a foto
+     principal (ou para a variante de que ela é versão); "sem fundo" troca cada foto pela versão sem fundo dela.
+     As chaves da galeria continuam as das fotos originais: nada duplica e a troca de cor segue igual. */
+  function viewSrc(p, src, look) {
+    var ph = look && look.photo; if (!ph || !src) return src;
+    var cut = p.cutouts || {}, pick = ph.picks.filter(function (x) { return x.id === p.id; })[0];
+    if (pick && (src === photoFor(p, 0) || cut[src] === pick.src)) return pick.src;
+    if (ph.source === 'cutout' && MEDIA_SRC.test(cut[src] || '')) return cut[src];
+    return src;
+  }
   function galleryItems(p) {
     var items = [], at = {};
     function add(src, color) {
@@ -976,10 +1006,11 @@
     var src = photoFor(p, state.color);
     return src ? mediaKey(src) : 'c:' + state.color;
   }
-  function stageMedia(p) {
-    if (state.media) { var it = galleryItems(p).filter(function (x) { return x.key === state.media && x.src; })[0]; if (it) { var all = galleryItems(p).filter(function (x) { return x.src; }), n = all.indexOf(it) + 1; return photoTag(it.src, p, it.colors.length === 1 ? it.colors[0] : state.color, true, it.colors.length === 1 ? '' : p.name + ', foto ' + n + ' de ' + all.length); } }
+  function stageMedia(p, look) {
+    if (state.media) { var it = galleryItems(p).filter(function (x) { return x.key === state.media && x.src; })[0]; if (it) { var all = galleryItems(p).filter(function (x) { return x.src; }), n = all.indexOf(it) + 1; return photoTag(viewSrc(p, it.src, look), p, it.colors.length === 1 ? it.colors[0] : state.color, true, it.colors.length === 1 ? '' : p.name + ', foto ' + n + ' de ' + all.length); } }
     if (state.view === -2 && p.videoId) return '<iframe src="https://www.youtube-nocookie.com/embed/' + esc(p.videoId) + '?autoplay=1&rel=0" title="Vídeo: ' + esc(p.name) + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
-    return art(p, state.color, true);
+    var main = photoFor(p, state.color);
+    return art(p, state.color, true, false, main ? viewSrc(p, main, look) : '');
   }
   function curOpts(p) { return p.options.map(function (o, i) { return state.opts[i] || 0; }); }
   function firstFree(list, out) { for (var i = 0; i < list.length; i++) if ((out || []).indexOf(i) < 0) return i; return 0; }
@@ -1052,11 +1083,11 @@
     var specRows = facts.concat(general).concat(col[0] ? [['Cor', col[0]]] : []);
     var specs = specRows.length ? '<section><h2><b>Ficha do produto.</b> Os detalhes.</h2><dl class="specs">' + specRows.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>'; }).join('') + '</dl></section>' : '';
 
-    var current = stageKey(p);
+    var current = stageKey(p), look = productLook(p);
     var thumbs = galleryItems(p).map(function (it) {
       var on = it.key === current, named = it.colors.length === 1 ? p.colors[it.colors[0]][0] : '';
       return '<button type="button" class="thumb' + (on ? ' on' : '') + '" data-media="' + esc(it.key) + '" aria-label="' + esc(it.src ? 'Foto' + (named ? ' na cor ' + named : '') : 'Ver na cor ' + (p.colors[it.art][0] || String(it.art + 1))) + '" aria-pressed="' + on + '">' +
-        (it.src ? '<img src="' + esc(it.src) + '" alt="" loading="lazy" decoding="async"' + probeAttr(it.src) + '>' : art(p, it.art)) + '</button>';
+        (it.src ? '<img src="' + esc(viewSrc(p, it.src, look)) + '" alt="" loading="lazy" decoding="async"' + probeAttr(viewSrc(p, it.src, look)) + '>' : art(p, it.art)) + '</button>';
     }).concat(p.videoId ? ['<button type="button" class="thumb video' + (current === 'video' ? ' on' : '') + '" data-view="-2" aria-label="Assistir ao vídeo" aria-pressed="' + (current === 'video') + '">' + ICON.play + '</button>'] : []);
 
     var others = sibs.filter(function (m) { return m !== p; }).slice(0, 8);
@@ -1067,7 +1098,7 @@
       '<p class="tags">' + (p.brand ? '<a class="brand" href="' + esc(brandHref(p.brand)) + '">' + esc(p.brand) + '</a>' : '') + (p.cond ? '<span class="cond">' + esc(p.cond) + '</span>' : '') + promoBadge(info) + (p.badge ? '<span class="badge">' + esc(p.badge) + '</span>' : '') + '</p>' +
       '<div class="pdp-head"><h1 id="pdp-title" tabindex="-1">' + esc(p.name) + '</h1>' + favBtn(p, 'big') + '</div>' +
       '<p class="muted">' + esc(sub) + '</p>' +
-      '<div class="pgrid"><div class="gallery"><div class="stage' + (animate ? ' swap' : '') + (state.view === -2 ? ' is-video' : '') + '">' + stageMedia(p) + '</div>' +
+      '<div class="pgrid"><div class="gallery" data-look="' + look.from + '"><div class="stage' + (animate ? ' swap' : '') + (state.view === -2 ? ' is-video' : '') + '">' + stageMedia(p, look) + '</div>' +
       (thumbs.length > 1 ? '<div class="thumbs">' + thumbs.join('') + '</div>' : '') + '</div>' +
       '<div class="config">' + models + colors + options + payBox + buy + unitBox + specs + '</div></div>' +
       (others.length ? '<div class="row related"><div class="row-head"><h3>Veja também</h3></div>' + track(others, 'Veja também') + '</div>' : '') +
@@ -1076,6 +1107,9 @@
       '<div class="buybar"><div><b>' + (info.hidden ? 'Consultar preço' : brl(info.total * state.qty)) + '</b><small>' + esc([info.hidden ? '' : (pay ? 'no ' + payLabel(pay) : info.conditional[0] ? 'ou ' + brl0(info.conditional[0].total) + ' ' + info.conditional[0].label : SET.priceLabel || ''), col[0]].filter(Boolean).join(' · ')) + '</small></div>' +
       (blocked ? '<span class="muted small">' + (out ? 'Indisponível' : 'Opção esgotada') + '</span>' : '<a class="btn wa" target="_blank" rel="noopener" href="#" data-purchase="true">' + WA_ICON + 'Tenho interesse</a>') + '</div>';
     initTracks($('#product'));
+    // Só os espaços das fotos (palco e miniaturas) mudam; o resto da página segue a identidade da loja.
+    var gal = $('#product .gallery');
+    if (gal && window.AcantoSections) { if (look.stage) window.AcantoSections.applyStage(gal, look.stage); if (look.stage && look.stage.style === 'graphite') { gal.style.setProperty('--shelf', 'radial-gradient(70% 58% at 50% 36%, rgba(255, 255, 255, .075), transparent 72%), linear-gradient(180deg, var(--shelf-1), var(--shelf-2))'); gal.style.setProperty('--shelf-edge', 'inset 0 0 0 1px rgba(255, 255, 255, .055)'); gal.style.setProperty('--cutout-shadow', 'drop-shadow(0 16px 16px rgba(0, 0, 0, .5))'); } if (look.photo) window.AcantoSections.photoClass(gal, look.photo); delete gal.dataset.stage; delete gal.dataset.photo; }
     document.title = p.seoTitle || p.name + ' — ' + S.name;
   }
 
@@ -1383,7 +1417,7 @@
     if (d.product && /^[a-z0-9-]{1,80}$/.test(d.product.id || '')) { PRODUCTS = PRODUCTS.filter(function (x) { return x.id !== d.product.id; }).concat([d.product]); window.PRODUCTS = PRODUCTS; state.id = null; if (location.hash !== '#p-' + d.product.id) history.replaceState(null, '', '#p-' + d.product.id); }
     if (Array.isArray(d.offers)) SERVER_OFFERS = SERVER_OFFERS.filter(function (o) { return !d.offers.some(function (x) { return x.id === o.id; }); }).concat(d.offers);
     if (Array.isArray(d.sections) || Array.isArray(d.offers)) previewOffers();
-    renderBuilder(); renderCatalog(); if (d.product) route();
+    renderBuilder(); renderCatalog(); if (d.product || (d.settings && !$('#product').hidden)) route(); // página aberta na prévia acompanha as mudanças
     if (d.focus) { var t = document.getElementById(d.focus); if (t) t.scrollIntoView({ block: 'start' }); }
   });
 
@@ -1393,6 +1427,33 @@
   window.addEventListener('popstate', route);
   // Cor escolhida antes de abrir o produto (data-pick-color="id:índice"), lida pela rota do produto.
   var pickedColor = null;
+  /* Origem da visita ao produto: ao abrir um produto a partir de uma prateleira com fundo ou fotos próprios, a
+     página dele mostra as fotos do mesmo jeito (fundo, tratamento, versão escolhida). Fica só nesta aba
+     (sessionStorage), sobrevive ao recarregar e some ao chegar pelo Google, link compartilhado, favoritos ou
+     qualquer outro link sem prateleira. Nada é gravado no produto nem nas outras prateleiras. */
+  var ORIGIN_KEY = 'acanto:origem', PRODUCT_LINK = /(?:^|\/)produtos\/([a-z0-9-]{1,80})\/?$|^#p-([a-z0-9-]{1,80})$/;
+  function readOrigin() { try { var o = JSON.parse(sessionStorage.getItem(ORIGIN_KEY) || 'null'); return o && typeof o.id === 'string' ? o : null; } catch (e) { return null; } }
+  function writeOrigin(o) { try { if (o) sessionStorage.setItem(ORIGIN_KEY, JSON.stringify(o)); else sessionStorage.removeItem(ORIGIN_KEY); } catch (e) { /* armazenamento indisponível */ } }
+  var ORIGIN_REF = /^(c|l):[A-Za-z0-9_-]{1,80}$/;
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]'); if (!a || a.closest('#product .gallery')) return;
+    var href = a.getAttribute('href') || '', m = PRODUCT_LINK.exec(href.replace(location.origin, '')); if (!m) return;
+    // Guarda só QUAL prateleira (referência); o fundo é sempre lido do que está publicado (resolveOrigin).
+    var o = a.closest('[data-origin]'), ref = o && ORIGIN_REF.test(o.dataset.origin) ? o.dataset.origin : '';
+    writeOrigin(ref ? { id: m[1] || m[2], ref: ref } : null);
+  }, true);
+  /* Prateleira de origem → fundo e fotos dela, procurados na configuração publicada (ou na prévia do editor).
+     Referência que não existe mais, ou sem nada próprio, = sem herança. */
+  function resolveOrigin(ref) {
+    if (!ORIGIN_REF.test(ref || '')) return null;
+    var kind = ref.charAt(0), key = ref.slice(2), found = null;
+    (SECTIONS || []).forEach(function (sec) { (sec.components || []).forEach(function (c) {
+      if (found) return;
+      if (kind === 'c' && c.id === key && (c.type === 'products' || c.type === 'featured' || c.type === 'catalog')) found = { stage: c.photoBg || null, photo: c.photo || null };
+      if (kind === 'l' && c.type === 'catalog') { var l = (c.looks || []).filter(function (x) { return x.cat === key; })[0]; if (l) found = { stage: l.photoBg || null, photo: l.photo || null }; }
+    }); });
+    return found;
+  }
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[data-pick-color]'); if (!a) return;
     var m = /^([a-z0-9-]{1,80}):(\d{1,2})$/.exec(a.dataset.pickColor || ''); pickedColor = m ? { id: m[1], color: +m[2] } : null;

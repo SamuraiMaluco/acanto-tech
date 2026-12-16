@@ -78,3 +78,33 @@ test('atendimento e benefícios: mensagem obrigatória, ícones só da bibliotec
   assert.ok(!ok({ type: 'benefits', items: [{ title: 'x', icon: '<svg onload=alert(1)>' }] }).success);
   assert.ok(!ok({ type: 'heading', title: 'x', accent: 'y', size: 'giant' }).success);
 });
+
+test('título editorial: linhas tipadas, fontes da biblioteca, contorno exige espessura, sem CSS livre', () => {
+  const ln = (role: string, text: string, style: object = {}) => ({ id: 'l' + Math.random().toString(36).slice(2, 8), role, text, style });
+  const h = { type: 'headline', lines: [ln('eyebrow', 'Imersão'), ln('title', 'Experiência', { font: 'unbounded', size: '3xl', weight: '800' }), ln('title2', 'em movimento', { font: 'unbounded', fill: 'none', stroke: 2, strokeColor: '#f5f5f7' })] };
+  assert.ok(ok(h).success, JSON.stringify(ok(h).error?.issues?.[0]));
+  assert.ok(!ok({ ...h, lines: [ln('subtitle', 'x')] }).success, 'precisa de uma linha de título');
+  assert.ok(!ok({ ...h, lines: [ln('title', 'x', { fill: 'none', stroke: 0 })] }).success, 'sem preenchimento e sem contorno some');
+  assert.ok(!ok({ ...h, lines: [ln('title', 'x', { font: 'Comic Sans' })] }).success, 'só fontes da biblioteca');
+  assert.ok(!ok({ ...h, lines: [ln('title', 'x', { color: 'red' })] }).success);
+  assert.ok(!ok({ ...h, lines: [ln('title', 'x', { css: 'color:red' })] }).success, 'campo extra recusado');
+  assert.ok(!ok({ ...h, lines: Array.from({ length: 7 }, () => ln('title', 'x')) }).success, 'até 6 linhas');
+});
+
+test('vitrine em camadas, mosaico e exposição de acabamentos: opções novas tipadas e retrocompatíveis', () => {
+  const cin = { type: 'cinema', title: 'AirPods', media: 'color', bgStyle: 'gradient', c1: '#101010', c2: '#000000', badges: ['Lacrado'], layer: { pos: 'free', x: 70, y: 55, size: 90, opacity: 90, shadow: 'glow', z: 'behind', radius: 8, float: true, rotate: -6 } };
+  assert.ok(ok(cin).success, JSON.stringify(ok(cin).error?.issues?.[0]));
+  assert.ok(!ok({ ...cin, layer: { ...cin.layer, x: 150 } }).success);
+  assert.ok(!ok({ ...cin, badges: ['A', 'A'] }).success, 'selo repetido');
+  assert.equal((componentSchema.parse({ ...base, type: 'cinema', title: 'x', media: 'upload', video: u(1) }) as any).layer, null, 'vitrine antiga sem camada própria');
+  const t = (x: object) => ({ id: 't' + Math.random().toString(36).slice(2, 8), ...x });
+  const b = { type: 'bento', template: 'main-sides', invert: true, productId: 'apple-watch', tiles: [t({ kind: 'product' }), t({ kind: 'specs', specs: 5 }), t({ kind: 'list', items: ['Nota fiscal', 'Garantia'], mobileOrder: 1 })] };
+  assert.ok(ok(b).success, JSON.stringify(ok(b).error?.issues?.[0]));
+  assert.ok(!ok({ ...b, productId: '' }).success, 'bloco de produto sem produto nem produto da composição');
+  assert.ok(!ok({ ...b, template: 'grid-html' }).success);
+  assert.equal((componentSchema.parse({ ...base, type: 'bento', tiles: [t({ kind: 'text', title: 'x' })] }) as any).template, 'auto');
+  const f = { type: 'finishes', items: [{ productId: 'x' }], display: 'center', bg: { style: 'light' }, cardBg: { style: 'color', c1: '#ffffff' } };
+  assert.ok(ok(f).success);
+  assert.ok(!ok({ ...f, display: 'wheel' }).success);
+  assert.equal((componentSchema.parse({ ...base, type: 'finishes', items: [{ productId: 'x' }] }) as any).display, 'fan');
+});
