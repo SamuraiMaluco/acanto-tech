@@ -455,7 +455,7 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
   .bc-banner.tone-light::before { background: linear-gradient(0deg, rgba(245, 245, 247, .95) 25%, rgba(245, 245, 247, .4) 85%); }
   .bc-banner.tone-brand::before { background: linear-gradient(0deg, var(--accent) 40%, color-mix(in srgb, var(--accent) 15%, transparent) 90%); }
 }
-@media (max-width: 560px) { .bc.span-third { grid-column: 1 / -1; } .benefits.n2, .benefits.n3, .benefits.n4 { --n: 1; } }
+@media (max-width: 560px) { .bgrid { column-gap: 0; } .bc.span-third { grid-column: 1 / -1; } .benefits.n2, .benefits.n3, .benefits.n4 { --n: 1; } }
 
 @media (max-width: 1240px) { .track-btn { display: none; } }
 @media (hover: none) { .track-btn { display: none; } }
@@ -502,7 +502,7 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
   .logo-mark img { height: 32px; }
   .account-link { font-size: 12px; padding: 0 10px; }
   .slide h2 { font-size: 32px; }
-  .custom-grid { grid-template-columns: 1fr 1fr; gap: 24px 14px; }
+  .custom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
 }
 @media (max-width: 370px) { .card { flex-basis: 156px; } .account-link { padding: 0 9px; } }
 @media (prefers-reduced-motion: reduce) {
@@ -550,7 +550,7 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
 .quicknav { display: block; margin-top: 26px; min-height: 0; text-align: left; }
 .quicknav:empty { min-height: 60px; } /* espaço reservado até o catálogo chegar: sem empurrar os destaques */
 .qn-wrap { margin: 0 -4px; }
-.qn-track { gap: 8px; padding: 4px 4px 8px; scroll-snap-type: x proximity; }
+.qn-track { gap: 8px; padding: 4px 4px 8px; margin-inline: 0; scroll-snap-type: x proximity; }
 .qn-item { flex: none; scroll-snap-align: start; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 16px 6px 6px; border-radius: var(--r-pill); background: var(--panel); color: var(--text-2);
   font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; transition: background-color var(--dur-fast), color var(--dur-fast); }
 .qn-item:hover { background: var(--panel-2); color: var(--text); }

@@ -230,6 +230,8 @@
   // Mesmas regras do servidor (public/js/pricing.js ↔ lib/pricing.ts). O servidor recalcula ao gerar o WhatsApp.
   // OFFERS = desconto do produto + desconto de prateleira + promoções, já resolvidos pelo servidor; nunca se somam.
   var PROMOS = [], SECTIONS = [], OFFERS = [], SERVER_OFFERS = [], SET = {}, SERVER_OFFSET = 0;
+  // Identidade tipográfica global (fontes, tamanho base, pesos): public/js/look.js.
+  function applyIdentity() { if (window.AcantoLook) window.AcantoLook.identity(SET.typography || null); }
   function payments() { return (SET.payments || []); }
   function payLabel(id) { var p = payments().filter(function (x) { return x.id === id; })[0]; return p ? p.label : ''; }
   function centsOf(p) {
@@ -1349,7 +1351,7 @@
     previewOffers();
     window.CATEGORIES = CATS; window.PRODUCTS = PRODUCTS;
     window.AcantoContent = d.blocks; window.AcantoServerTime = d.serverTime;
-    applyMotion(); renderHero(); renderInstitutional();
+    applyMotion(); applyIdentity(); renderHero(); renderInstitutional();
     renderLinks(); renderCarousel(); renderCats(); renderCatalog(); renderFooter(); paintFavs();
     var custom = $('#custom-content'); custom.replaceChildren(); $('#announce').replaceChildren();
     window.AcantoBlocks.render(custom, PRODUCTS, card, { show: SHOW, announce: $('#announce'), init: initTracks, art: art, byId: byId });
@@ -1413,7 +1415,7 @@
     var d = e.detail || {};
     if (Array.isArray(d.sections)) SECTIONS = d.sections;
     if (Array.isArray(d.promotions)) PROMOS = d.promotions;
-    if (d.settings) { SET = Object.assign({}, SET, d.settings); applyMotion(); renderHero(); renderCats(); renderInstitutional(); renderCarousel(); renderFooter(); }
+    if (d.settings) { SET = Object.assign({}, SET, d.settings); applyMotion(); applyIdentity(); renderHero(); renderCats(); renderInstitutional(); renderCarousel(); renderFooter(); }
     if (d.product && /^[a-z0-9-]{1,80}$/.test(d.product.id || '')) { PRODUCTS = PRODUCTS.filter(function (x) { return x.id !== d.product.id; }).concat([d.product]); window.PRODUCTS = PRODUCTS; state.id = null; if (location.hash !== '#p-' + d.product.id) history.replaceState(null, '', '#p-' + d.product.id); }
     if (Array.isArray(d.offers)) SERVER_OFFERS = SERVER_OFFERS.filter(function (o) { return !d.offers.some(function (x) { return x.id === o.id; }); }).concat(d.offers);
     if (Array.isArray(d.sections) || Array.isArray(d.offers)) previewOffers();
@@ -1449,7 +1451,7 @@
     var kind = ref.charAt(0), key = ref.slice(2), found = null;
     (SECTIONS || []).forEach(function (sec) { (sec.components || []).forEach(function (c) {
       if (found) return;
-      if (kind === 'c' && c.id === key && (c.type === 'products' || c.type === 'featured' || c.type === 'catalog')) found = { stage: c.photoBg || null, photo: c.photo || null };
+      if (kind === 'c' && c.id === key && (c.type === 'products' || c.type === 'featured' || c.type === 'catalog' || c.type === 'bento')) found = { stage: c.photoBg || null, photo: c.photo || null };
       if (kind === 'l' && c.type === 'catalog') { var l = (c.looks || []).filter(function (x) { return x.cat === key; })[0]; if (l) found = { stage: l.photoBg || null, photo: l.photo || null }; }
     }); });
     return found;

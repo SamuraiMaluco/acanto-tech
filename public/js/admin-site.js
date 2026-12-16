@@ -139,14 +139,15 @@
     original: 'A foto aparece inteira, sem corte, com o fundo que ela tem. Bom para fotos de estúdio que você não quer recortar.'
   };
   /** Painel "Fotos nesta prateleira". holder.photo: null = como sempre. ids(): produtos que aparecem aqui. */
+  function t2(v, k) { return { v: v[k] }; }
   function photoForm(holder, ids, ch, opt) {
     opt = opt || {};
     var box = h('div', { class: 'stack ph-form' }), openId = '';
-    function cfg() { var v = holder.photo || {}; return { source: v.source || 'default', blend: v.blend || 'auto', picks: (v.picks || []).slice() }; }
+    function cfg() { var v = holder.photo || {}; return { source: v.source || 'default', blend: v.blend || 'auto', picks: (v.picks || []).slice(), scale: +v.scale || 100, pos: v.pos || 'center' }; }
     function set(fn) {
       var v = cfg(); fn(v);
       var keep = ids(); v.picks = v.picks.filter(function (x) { return keep.indexOf(x.id) > -1 && MEDIA_SRC.test(x.src); });
-      holder.photo = v.source === 'default' && v.blend === 'auto' && !v.picks.length ? null : v;
+      holder.photo = v.source === 'default' && v.blend === 'auto' && !v.picks.length && v.scale === 100 && v.pos === 'center' ? null : v;
       ch(); draw();
     }
     function draw() {
@@ -155,7 +156,10 @@
         fSegment(t, 'source', 'Foto usada', [['default', 'Foto principal'], ['cutout', 'Sem fundo, quando houver']], function () { set(function (o) { o.source = t.source; }); }),
         h('p', { class: 'hint', text: v.source === 'cutout' ? 'Usa a versão sem fundo da foto principal de cada produto. Quem não tem continua com a foto principal.' : 'A mesma foto que aparece no resto do site.' }),
         fSegment(t, 'blend', 'Como a foto assenta no fundo', [['auto', 'Padrão'], ['integrate', 'Integrar ao fundo'], ['original', 'Manter fundo original']], function () { set(function (o) { o.blend = t.blend; }); }),
-        h('p', { class: 'hint', text: BLEND_HINT[v.blend] }));
+        h('p', { class: 'hint', text: BLEND_HINT[v.blend] }),
+        h('div', { class: 'grid2' }, [fRange(t2(v, 'scale'), 'v', 'Escala das fotos', 60, 130, 5, '%', function (x) { }), fSelect(t2(v, 'pos'), 'v', 'Posição das fotos', [['center', 'Centro'], ['top', 'Encostada em cima'], ['bottom', 'Encostada embaixo']], function () { })]));
+      // Escala e posição: gravadas ao soltar (fRange/fSelect avisam por ch; aqui o set redesenha).
+      box.querySelectorAll('.grid2 input[type=range], .grid2 select').forEach(function (inp) { inp.addEventListener('change', function () { var val = inp.tagName === 'SELECT' ? inp.value : +inp.value; set(function (o) { if (inp.tagName === 'SELECT') o.pos = val; else o.scale = val; }); }); });
       var list = ids().map(function (id) { return data.products.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
       if (!list.length) { box.append(h('p', { class: 'hint', text: opt.empty || 'Adicione produtos para escolher as fotos de cada um.' })); return; }
       var rows = h('div', { class: 'ph-list', role: 'list', 'aria-label': 'Foto de cada produto aqui' });
@@ -271,6 +275,10 @@
       case 'concierge': if (!need(c.title)) m = 'escreva o título'; else if (!need(c.message)) m = 'escreva a mensagem do WhatsApp'; else if (c.topics.some(function (t) { return !need(t.label) || !need(t.message); })) m = 'complete os assuntos (nome e mensagem)'; break;
     }
     if (!m && c.startsAt && c.endsAt && c.startsAt >= c.endsAt) m = 'o término precisa ser depois do início';
+    // Aparência universal: o mesmo que o servidor confere (fundo com mídia escolhida, contorno quando sem preenchimento).
+    if (!m && c.look && c.look.bg && c.look.bg.kind === 'image' && !c.look.bg.image) m = 'escolha a foto do fundo (Aparência)';
+    if (!m && c.look && c.look.bg && c.look.bg.kind === 'video' && !c.look.bg.video) m = 'envie o vídeo do fundo (Aparência)';
+    if (!m && c.look && c.look.typo && ['title', 'text'].some(function (k) { var p = c.look.typo[k]; return p && p.fill === 'none' && !p.stroke; })) m = 'texto só com contorno precisa de espessura (Tipografia)';
     return m;
   }
 
@@ -339,19 +347,23 @@
     if (kind === 'page') return [['catalogo', 'Catálogo'], ['sobre', 'Sobre a loja'], ['comprar', 'Como comprar'], ['duvidas', 'Dúvidas'], ['privacidade', 'Política de privacidade'], ['trocas', 'Trocas e garantia']];
     return [];
   }
-  function fLink(o, k, label, ch, optional) {
+  function fLink(o, k, label, ch, optional, allowUrl) {
     var box = h('div', { class: 'link-edit' });
     function draw() {
       box.replaceChildren();
-      var kinds = [['product', 'Produto'], ['category', 'Categoria'], ['section', 'Outro espaço'], ['promotion', 'Promoção'], ['whatsapp', 'WhatsApp'], ['page', 'Página da loja']];
+      var kinds = [['product', 'Produto'], ['category', 'Categoria'], ['section', 'Prateleira ou espaço'], ['promotion', 'Promoção'], ['whatsapp', 'WhatsApp'], ['page', 'Página da loja']].concat(allowUrl ? [['url', 'Endereço externo (https://)']] : []);
       var sel = h('select', { 'aria-label': label + ': tipo de destino' }, (optional ? [h('option', { value: '', text: 'Sem link' })] : []).concat(kinds.map(function (x) { return h('option', { value: x[0], text: x[1] }); })));
       sel.value = o[k] ? o[k].kind : '';
       sel.addEventListener('change', function () {
-        var v = sel.value; o[k] = !v ? null : v === 'whatsapp' ? { kind: 'whatsapp', text: '' } : v === 'page' ? { kind: 'page', page: 'catalogo' } : { kind: v, id: (linkTargets(v)[0] || [''])[0] };
+        var v = sel.value; o[k] = !v ? null : v === 'whatsapp' ? { kind: 'whatsapp', text: '' } : v === 'page' ? { kind: 'page', page: 'catalogo' } : v === 'url' ? { kind: 'url', url: 'https://' } : { kind: v, id: (linkTargets(v)[0] || [''])[0] };
         ch(); draw();
       });
       box.append(sel);
-      if (o[k] && o[k].kind === 'whatsapp') { var t = h('input', { maxlength: '300', placeholder: 'Mensagem que chega pronta no WhatsApp', value: o[k].text, 'aria-label': 'Mensagem do WhatsApp' }); t.addEventListener('input', function () { o[k].text = t.value; ch(); }); box.append(t); }
+      if (o[k] && o[k].kind === 'url') {
+        var u = h('input', { type: 'url', maxlength: '300', placeholder: 'https://', value: o[k].url, 'aria-label': label + ': endereço', inputmode: 'url' });
+        u.addEventListener('input', function () { o[k].url = u.value.trim(); ch(); });
+        box.append(u, h('small', { class: 'hint', text: 'Só endereços seguros (https://). Abre em outra aba.' }));
+      } else if (o[k] && o[k].kind === 'whatsapp') { var t = h('input', { maxlength: '300', placeholder: 'Mensagem que chega pronta no WhatsApp', value: o[k].text, 'aria-label': 'Mensagem do WhatsApp' }); t.addEventListener('input', function () { o[k].text = t.value; ch(); }); box.append(t); }
       else if (o[k]) {
         var opts = linkTargets(o[k].kind), s2 = h('select', { 'aria-label': label + ': destino' }, opts.map(function (x) { return h('option', { value: x[0], text: x[1] }); }));
         var key = o[k].kind === 'page' ? 'page' : 'id'; s2.value = o[k][key];
@@ -658,9 +670,10 @@
     draw(); return box;
   }
   /* ---------- tipografia: biblioteca de fontes, editor por linha e modelos prontos ---------- */
-  var FONT_LIB = [['system', 'Padrão da loja', 'Comercial'], ['outfit', 'Outfit', 'Comercial'], ['inter', 'Inter', 'Minimalista'], ['manrope', 'Manrope', 'Minimalista'],
-    ['unbounded', 'Unbounded', 'Futurista'], ['syncopate', 'Syncopate', 'Futurista'], ['space-grotesk', 'Space Grotesk', 'Tecnológica'], ['sora', 'Sora', 'Tecnológica'],
-    ['archivo-black', 'Archivo Black', 'Industrial'], ['montserrat', 'Montserrat', 'Editorial'], ['bebas-neue', 'Bebas Neue', 'Monumental']];
+  var FONT_LIB = [['system', 'Padrão da loja', 'Comercial'], ['outfit', 'Outfit', 'Comercial'], ['poppins', 'Poppins', 'Comercial'], ['roboto', 'Roboto', 'Comercial'],
+    ['inter', 'Inter', 'Minimalista'], ['manrope', 'Manrope', 'Minimalista'], ['dm-sans', 'DM Sans', 'Minimalista'],
+    ['unbounded', 'Unbounded', 'Futurista'], ['syncopate', 'Syncopate', 'Futurista'], ['syne', 'Syne', 'Futurista'], ['space-grotesk', 'Space Grotesk', 'Tecnológica'], ['sora', 'Sora', 'Tecnológica'],
+    ['archivo-black', 'Archivo Black', 'Industrial'], ['oswald', 'Oswald', 'Industrial'], ['montserrat', 'Montserrat', 'Editorial'], ['playfair-display', 'Playfair Display', 'Editorial'], ['bebas-neue', 'Bebas Neue', 'Monumental']];
   var FONT_GROUPS = ['Comercial', 'Minimalista', 'Futurista', 'Tecnológica', 'Industrial', 'Editorial', 'Monumental'];
   function ts(o) { return Object.assign({ font: 'system', size: 'xl', weight: '700', color: '', opacity: 100, tracking: 0, leading: 100, case: 'none', fill: 'solid', c1: '#f7d046', c2: '#f5f5f7', stroke: 0, strokeColor: '#f5f5f7', shadow: 'none', anim: 'none', width: 'auto' }, o || {}); }
   function hlLine(role, text, st) { return { id: uid(), role: role, text: text || '', style: ts(st) }; }
@@ -712,6 +725,124 @@
           h('div', { class: 'grid2' }, [fSelect(st, 'shadow', 'Sombra', [['none', 'Sem'], ['soft', 'Suave'], ['deep', 'Profunda'], ['glow', 'Brilho dourado']], ch), opt.noAnim ? h('span') : fSelect(st, 'anim', 'Animação', [['none', 'Sem'], ['fade', 'Surgir'], ['rise', 'Subir'], ['slide', 'Deslizar'], ['reveal', 'Revelar']], ch)])]));
     }
     draw(); return box;
+  }
+  /* ---------- motor universal de aparência (public/js/look.js): editores compartilhados ----------
+     Os mesmos editores servem a todo componente, à seção e a cada célula do Bento. "Herdar" = a propriedade não é
+     gravada e vale o nível de cima (identidade global → componente → elemento). "Restaurar padrão" apaga só a
+     aparência; o conteúdo cadastrado nunca é tocado. */
+  var SIZE_OPTS = [['xs', 'Mínimo'], ['sm', 'Pequeno'], ['md', 'Médio'], ['lg', 'Grande'], ['xl', 'Muito grande'], ['2xl', 'Destaque'], ['3xl', 'Monumental'], ['mega', 'Gigante']];
+  var WEIGHT_OPTS = [['300', 'Leve'], ['400', 'Regular'], ['500', 'Médio'], ['600', 'Seminegrito'], ['700', 'Negrito'], ['800', 'Extra negrito'], ['900', 'Black']];
+  function inheritSel(o, k, label, options, ch, inheritLabel) {
+    var s = h('select', {}, [h('option', { value: '', text: inheritLabel || 'Herdar' })].concat(options.map(function (x) { return h('option', { value: x[0], text: x[1] }); })));
+    s.value = o[k] === undefined || o[k] === null ? '' : String(o[k]);
+    s.addEventListener('change', function () { if (s.value === '') delete o[k]; else o[k] = s.value; ch(); });
+    return fld(label, s);
+  }
+  function inheritRange(o, k, label, min, max, step, unit, def, ch) {
+    var on = o[k] !== undefined, out = h('output', { text: (on ? o[k] : def) + unit });
+    var inp = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(on ? o[k] : def), 'aria-label': label, disabled: !on });
+    var t = A.toggle('Personalizar', on);
+    t.input.addEventListener('change', function () { if (t.input.checked) { o[k] = +inp.value; inp.disabled = false; } else { delete o[k]; inp.disabled = true; } ch(); });
+    inp.addEventListener('input', function () { o[k] = +inp.value; out.textContent = inp.value + unit; ch(); });
+    return fld(label, h('div', { class: 'range-row inh' }, [inp, out, t.el]));
+  }
+  /** Ajuste tipográfico parcial (holder[key]): herdar, personalizar, restaurar. */
+  function patchEditor(holder, key, ch, label, open) {
+    var box = h('div', { class: 'stack patch-ed' });
+    function set() { ch(); }
+    function draw() {
+      var p = holder[key];
+      var mode = { v: p ? 'custom' : 'inherit' };
+      box.replaceChildren(h('div', { class: 'patch-head' }, [h('b', { text: label }),
+        fSegment(mode, 'v', label + ': origem', [['inherit', 'Herdar aparência'], ['custom', 'Personalizar']], function () { holder[key] = mode.v === 'custom' ? (holder[key] || {}) : null; set(); draw(); })]));
+      if (!p) { box.append(h('p', { class: 'hint', text: 'Segue a identidade do site (Meu site → Identidade visual) e a aparência do nível de cima.' })); return; }
+      var fontSt = { font: p.font || '' };
+      var fp = fontPicker(fontSt, function () { if (fontSt.font) p.font = fontSt.font; else delete p.font; set(); });
+      var fillO = { v: p.fill || '' };
+      box.append(
+        h('div', { class: 'grid2' }, [inheritSel(p, 'font', 'Fonte', FONT_LIB.map(function (f) { return [f[0], f[1]]; }), function () { set(); draw(); }, 'Herdar fonte')]),
+        h('details', { class: 'opt-more' }, [h('summary', { text: 'Ver as fontes' }), fp]),
+        h('div', { class: 'grid2' }, [inheritSel(p, 'size', 'Tamanho', SIZE_OPTS, set), inheritSel(p, 'weight', 'Peso', WEIGHT_OPTS, set)]),
+        h('div', { class: 'grid2' }, [inheritSel(p, 'align', 'Alinhamento', [['start', 'Esquerda'], ['center', 'Centro'], ['end', 'Direita']], set), inheritSel(p, 'case', 'Letras', [['none', 'Como escrito'], ['upper', 'MAIÚSCULAS'], ['lower', 'minúsculas'], ['capitalize', 'Iniciais Maiúsculas']], set)]),
+        h('div', { class: 'grid2' }, [inheritSel(p, 'italic', 'Itálico', [['true', 'Itálico'], ['false', 'Normal']], function () { if (p.italic !== undefined) p.italic = p.italic === 'true' || p.italic === true; set(); }),
+          inheritSel(p, 'underline', 'Sublinhado', [['true', 'Sublinhar']], function () { if (p.underline !== undefined) p.underline = true; set(); })]),
+        fSegment(fillO, 'v', 'Preenchimento', [['', 'Herdar'], ['solid', 'Cor'], ['gradient', 'Degradê'], ['none', 'Só contorno']], function () {
+          if (!fillO.v) delete p.fill; else p.fill = fillO.v;
+          if (p.fill === 'gradient') { p.c1 = p.c1 || '#f7d046'; p.c2 = p.c2 || '#f5f5f7'; } else { delete p.c1; delete p.c2; }
+          if (p.fill === 'none' && !p.stroke) { p.stroke = 2; p.strokeColor = p.strokeColor || '#f5f5f7'; }
+          set(); draw(); }),
+        !p.fill || p.fill === 'solid' ? fColorInherit(p, 'color', 'Cor do texto', set) : '',
+        p.fill === 'gradient' ? h('div', { class: 'grid2' }, [fColor(p, 'c1', 'Degradê: início', set), fColor(p, 'c2', 'Degradê: fim', set)]) : '',
+        h('div', { class: 'grid2' }, [fRange(Object.assign(p, { stroke: p.stroke || 0 }), 'stroke', 'Contorno', p.fill === 'none' ? 1 : 0, 6, 1, ' px', function () { if (!p.stroke && p.fill !== 'none') { delete p.stroke; delete p.strokeColor; } else p.strokeColor = p.strokeColor || '#f5f5f7'; set(); }),
+          p.stroke ? fColor(p, 'strokeColor', 'Cor do contorno', set) : h('span')]),
+        inheritRange(p, 'tracking', 'Espaço entre letras', -10, 40, 1, '', 0, set),
+        inheritRange(p, 'leading', 'Altura da linha', 80, 200, 5, '%', 120, set),
+        h('button', { type: 'button', class: 'link-btn', text: 'Restaurar padrão (herdar tudo)', onclick: function () { holder[key] = null; set(); draw(); } }));
+      if (!p.stroke && p.fill !== 'none') { delete p.stroke; delete p.strokeColor; }
+    }
+    draw(); return box;
+  }
+  function fColorInherit(o, k, label, ch) {
+    var on = !!o[k], inp = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(o[k] || '') ? o[k] : '#f5f5f7', 'aria-label': label, disabled: !on });
+    var t = A.toggle('Herdar cor', !on);
+    inp.addEventListener('input', function () { o[k] = inp.value; ch(); });
+    t.input.addEventListener('change', function () { if (t.input.checked) delete o[k]; else o[k] = inp.value; inp.disabled = t.input.checked; ch(); });
+    return fld(label, h('div', { class: 'color-row' }, [inp, t.el]));
+  }
+  var BG_DEFAULT = { kind: 'inherit', c1: '#1c1c21', c2: '#060608', angle: 160, image: '', imageMobile: '', video: '', poster: '', fit: 'cover', pos: { x: 50, y: 50 }, posMobile: null, zoom: 100, blur: 0, opacity: 100, overlay: 0, overlayColor: '#000000' };
+  /** Fundo universal (holder[key]): herdado, transparente, cor, degradê, foto ou vídeo, com foco, zoom, véu e celular. */
+  function bgEditor(holder, key, ch, label, hint) {
+    var box = h('div', { class: 'stack bg-ed' });
+    function draw() {
+      var b = holder[key] ? Object.assign(clone(BG_DEFAULT), holder[key]) : clone(BG_DEFAULT);
+      var save = function () { holder[key] = b.kind === 'inherit' ? null : b; ch(); };
+      var re = function () { save(); draw(); };
+      box.replaceChildren(fSelect(b, 'kind', label || 'Fundo', [['inherit', 'Herdado (como está hoje)'], ['transparent', 'Transparente'], ['color', 'Cor sólida'], ['gradient', 'Degradê'], ['image', 'Foto'], ['video', 'Vídeo de fundo']], re, hint));
+      if (b.kind === 'color') box.append(fColor(b, 'c1', 'Cor', save));
+      if (b.kind === 'gradient') box.append(h('div', { class: 'grid2' }, [fColor(b, 'c1', 'Cor inicial', save), fColor(b, 'c2', 'Cor final', save)]), fRange(b, 'angle', 'Direção', 0, 360, 15, '°', save));
+      if (b.kind === 'image') box.append(fMedia(b, 'image', 'Foto', 'image', re), b.image ? fMedia(b, 'imageMobile', 'Foto para celular (opcional)', 'image', re, 'Sem ela, a mesma foto se adapta pelo ponto focal.') : '');
+      if (b.kind === 'video') box.append(fMedia(b, 'video', 'Vídeo (mudo, em repetição, só enquanto está na tela)', 'video', re), fMedia(b, 'poster', 'Imagem de reserva (aparece antes de carregar e para quem prefere menos movimento)', 'image', re));
+      if (b.kind === 'image' || b.kind === 'video') {
+        var pm = { on: !!b.posMobile };
+        box.append(fSegment(b, 'fit', 'Enquadramento', [['cover', 'Preencher'], ['contain', 'Mídia inteira (sem cortes)']], save),
+          h('div', { class: 'grid2' }, [fRange(b.pos, 'x', 'Ponto focal: horizontal', 0, 100, 5, '%', save), fRange(b.pos, 'y', 'Ponto focal: vertical', 0, 100, 5, '%', save)]),
+          fToggle(pm, 'on', 'Ponto focal diferente no celular', function () { b.posMobile = pm.on ? { x: b.pos.x, y: b.pos.y } : null; re(); }),
+          b.posMobile ? h('div', { class: 'grid2' }, [fRange(b.posMobile, 'x', 'Celular: horizontal', 0, 100, 5, '%', save), fRange(b.posMobile, 'y', 'Celular: vertical', 0, 100, 5, '%', save)]) : '',
+          h('details', { class: 'opt-more' }, [h('summary', { text: 'Zoom, desfoque e opacidade' }), fRange(b, 'zoom', 'Zoom', 100, 200, 5, '%', save), fRange(b, 'blur', 'Desfoque', 0, 20, 1, ' px', save), fRange(b, 'opacity', 'Opacidade', 10, 100, 5, '%', save)]));
+      }
+      if (b.kind !== 'inherit' && b.kind !== 'transparent') box.append(h('div', { class: 'grid2' }, [fRange(b, 'overlay', 'Véu para leitura (escurecimento)', 0, 90, 5, '%', save), b.overlay ? fColor(b, 'overlayColor', 'Cor do véu', save) : h('span')]));
+      if (b.kind !== 'inherit') box.append(h('button', { type: 'button', class: 'link-btn', text: 'Restaurar fundo padrão', onclick: function () { holder[key] = null; ch(); draw(); } }));
+    }
+    draw(); return box;
+  }
+  function lookOf(c) { if (!c.look) c.look = { typo: null, bg: null, pad: 'inherit', radius: 'inherit', border: 'inherit', shadow: 'inherit', textColor: '', mobile: null }; return c.look; }
+  /** Remove a aparência que ficou toda em "herdar" (o componente volta a ser idêntico ao antigo). */
+  function tidyLook(c) {
+    var l = c.look; if (!l) return;
+    if (l.typo && !l.typo.title && !l.typo.text) l.typo = null;
+    if (l.mobile && l.mobile.align === 'inherit' && l.mobile.pad === 'inherit' && (l.mobile.scale || 100) === 100) l.mobile = null;
+    if (!l.typo && !l.bg && l.pad === 'inherit' && l.radius === 'inherit' && l.border === 'inherit' && l.shadow === 'inherit' && !l.textColor && !l.mobile) c.look = null;
+  }
+  /** Grupos universais de aparência para QUALQUER componente: Aparência, Tipografia, Celular. */
+  function lookGroups(c, ch) {
+    var L = lookOf(c), cc = function () { tidyLook(c); ch(); };
+    if (!L.typo) L.typo = { title: null, text: null };
+    var m = L.mobile || { align: 'inherit', pad: 'inherit', scale: 100 };
+    var mc = function () { L.mobile = m; cc(); };
+    var mark = function (on) { return on ? ' · personalizado' : ''; };
+    var res = [
+      ['Aparência' + mark(!!(L.bg || L.pad !== 'inherit' || L.radius !== 'inherit' || L.border !== 'inherit' || L.shadow !== 'inherit' || L.textColor)), [
+        bgEditor(L, 'bg', cc, 'Fundo do contêiner', 'Separado do fundo do espaço (seção) e do fundo da área das fotos dos produtos.'),
+        h('div', { class: 'grid2' }, [fSelect(L, 'pad', 'Espaçamento interno', [['inherit', 'Padrão'], ['none', 'Nenhum'], ['sm', 'Pequeno'], ['md', 'Médio'], ['lg', 'Amplo']], cc),
+          fSelect(L, 'radius', 'Cantos', [['inherit', 'Padrão'], ['none', 'Retos'], ['sm', 'Suaves'], ['md', 'Arredondados'], ['lg', 'Bem arredondados'], ['xl', 'Máximo']], cc)]),
+        h('div', { class: 'grid2' }, [fSelect(L, 'border', 'Borda', [['inherit', 'Padrão'], ['none', 'Sem borda'], ['line', 'Linha discreta'], ['accent', 'Cor da marca']], cc),
+          fSelect(L, 'shadow', 'Sombra', [['inherit', 'Padrão'], ['none', 'Sem sombra'], ['soft', 'Suave'], ['deep', 'Profunda']], cc)]),
+        fColor(L, 'textColor', 'Cor dos textos', cc, 'Cor padrão')]],
+      ['Tipografia' + mark(!!(L.typo && (L.typo.title || L.typo.text))), [patchEditor(L.typo, 'title', cc, 'Títulos'), patchEditor(L.typo, 'text', cc, 'Textos')]],
+      ['Celular' + mark(!!L.mobile), [h('div', { class: 'grid2' }, [fSelect(m, 'align', 'Alinhamento no celular', [['inherit', 'Igual ao computador'], ['start', 'Esquerda'], ['center', 'Centro']], mc),
+        fSelect(m, 'pad', 'Espaçamento no celular', [['inherit', 'Igual ao computador'], ['none', 'Nenhum'], ['sm', 'Pequeno'], ['md', 'Médio']], mc)]),
+        fRange(m, 'scale', 'Tamanho dos títulos no celular', 60, 100, 5, '%', mc, 'Só reduz; nunca fica ilegível.')]]];
+    return res;
   }
   function headlineForm(c, ch) {
     var box = h('div', { class: 'stack' }), open = {};
@@ -905,9 +1036,12 @@
     }
     draw(); return [box];
   }
-  var TILE_KINDS = [['category', 'Categoria'], ['product', 'Produto'], ['specs', 'Ficha técnica do produto'], ['list', 'Lista de benefícios'], ['brand', 'Marca'], ['shelf', 'Prateleira'], ['promotion', 'Promoção'], ['image', 'Foto'], ['video', 'Vídeo'], ['text', 'Texto'], ['benefit', 'Benefício'], ['contact', 'Atendimento (WhatsApp)'], ['countdown', 'Temporizador']];
-  var MOSAIC = [['auto', 'Encaixe livre', '<rect x="4" y="4" width="20" height="20" rx="3"/><rect x="28" y="4" width="20" height="20" rx="3"/><rect x="52" y="4" width="20" height="20" rx="3"/><rect x="4" y="28" width="44" height="16" rx="3"/><rect x="52" y="28" width="20" height="16" rx="3"/>'],
+  var TILE_KINDS = [['category', 'Categoria'], ['product', 'Produto'], ['specs', 'Ficha técnica do produto'], ['list', 'Lista de benefícios'], ['brand', 'Marca'], ['shelf', 'Prateleira'], ['promotion', 'Promoção'], ['image', 'Foto'], ['video', 'Vídeo'], ['text', 'Texto editorial'], ['highlight', 'Destaque comercial'], ['benefit', 'Benefício'], ['contact', 'Atendimento (WhatsApp)'], ['countdown', 'Temporizador']];
+  var MOSAIC = [['auto', 'Personalizada (encaixe livre)', '<rect x="4" y="4" width="20" height="20" rx="3"/><rect x="28" y="4" width="20" height="20" rx="3"/><rect x="52" y="4" width="20" height="20" rx="3"/><rect x="4" y="28" width="44" height="16" rx="3"/><rect x="52" y="28" width="20" height="16" rx="3"/>'],
     ['main-sides', 'Principal + 2 laterais', '<rect x="4" y="4" width="44" height="40" rx="3" class="ac"/><rect x="52" y="4" width="20" height="18" rx="3"/><rect x="52" y="26" width="20" height="18" rx="3"/>'],
+    ['main-three', 'Principal + 3', '<rect x="4" y="4" width="68" height="22" rx="3" class="ac"/><rect x="4" y="30" width="20" height="14" rx="3"/><rect x="28" y="30" width="20" height="14" rx="3"/><rect x="52" y="30" width="20" height="14" rx="3"/>'],
+    ['grid-2x2', 'Grade 2x2', '<rect x="4" y="4" width="32" height="18" rx="3" class="ac"/><rect x="40" y="4" width="32" height="18" rx="3"/><rect x="4" y="26" width="32" height="18" rx="3"/><rect x="40" y="26" width="32" height="18" rx="3"/>'],
+    ['grid-3x2', 'Grade 3x2', '<rect x="4" y="4" width="20" height="18" rx="3" class="ac"/><rect x="28" y="4" width="20" height="18" rx="3"/><rect x="52" y="4" width="20" height="18" rx="3"/><rect x="4" y="26" width="20" height="18" rx="3"/><rect x="28" y="26" width="20" height="18" rx="3"/><rect x="52" y="26" width="20" height="18" rx="3"/>'],
     ['two-h', 'Dois blocos', '<rect x="4" y="4" width="32" height="40" rx="3" class="ac"/><rect x="40" y="4" width="32" height="40" rx="3"/>'],
     ['main-top', 'Principal em cima + 2', '<rect x="4" y="4" width="68" height="22" rx="3" class="ac"/><rect x="4" y="30" width="32" height="14" rx="3"/><rect x="40" y="30" width="32" height="14" rx="3"/>'],
     ['three-v', 'Três verticais', '<rect x="4" y="4" width="20" height="40" rx="3" class="ac"/><rect x="28" y="4" width="20" height="40" rx="3"/><rect x="52" y="4" width="20" height="40" rx="3"/>'],
@@ -922,7 +1056,7 @@
     });
     return h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Composição' }), g]);
   }
-  function bentoTile(kind, size) { return { id: uid(), kind: kind || 'text', productId: '', ref: '', size: size || 'square', items: [], specs: 4, mobileOrder: 0, eyebrow: '', title: '', text: '', image: '', imageMobile: '', alt: '', fit: 'cover', video: '', poster: '', icon: kind === 'contact' ? 'chat' : null, until: null, button: null, link: null, tone: kind === 'contact' ? 'brand' : 'panel', valign: 'end', align: 'start' }; }
+  function bentoTile(kind, size) { return { id: uid(), kind: kind || 'text', productId: '', ref: '', size: size || 'square', items: [], specs: 4, mobileOrder: 0, eyebrow: '', title: '', text: '', image: '', imageMobile: '', alt: '', fit: 'cover', video: '', poster: '', icon: kind === 'contact' ? 'chat' : null, until: null, button: null, link: null, tone: kind === 'contact' ? 'brand' : kind === 'highlight' ? 'brand' : 'panel', valign: 'end', align: 'start', subtitle: '', badge: '', showPrice: false, showDiscount: false, bg: null, overlay: 0, textColor: '', imgPos: 'center', imgScale: 100, anim: 'none', typo: null, hideMobile: false }; }
   function tileProblem(t, comp) {
     if ((t.kind === 'product' || t.kind === 'specs') && !t.productId && !(comp && comp.productId)) return 'escolha o produto';
     if (t.kind === 'list' && !(t.items || []).length) return 'escreva os itens';
@@ -930,7 +1064,10 @@
     if (t.kind === 'image' && !t.image) return 'escolha a foto';
     if (t.kind === 'video' && !t.video) return 'envie o vídeo';
     if (t.kind === 'countdown' && !t.until) return 'escolha quando termina';
-    if ((t.kind === 'text' || t.kind === 'benefit') && !(t.title || '').trim()) return 'escreva o título';
+    if ((t.kind === 'text' || t.kind === 'benefit' || t.kind === 'highlight') && !(t.title || '').trim()) return 'escreva o título';
+    if (t.link && t.link.kind === 'url' && !/^https:\/\/[^\s/$.?#].[^\s]*$/i.test(t.link.url || '')) return 'use um endereço que comece com https://';
+    if (t.bg && t.bg.kind === 'image' && !t.bg.image) return 'escolha a foto do fundo';
+    if (t.bg && t.bg.kind === 'video' && !t.bg.video) return 'envie o vídeo do fundo';
     if ((t.image || t.imageMobile) && !(t.alt || '').trim() && !(t.title || '').trim()) return 'descreva a foto';
     if (t.button && t.link) return 'use botão ou bloco clicável, não os dois';
     if (t.button && !(t.button.label || '').trim()) return 'escreva o texto do botão';
@@ -945,11 +1082,19 @@
   }
   function bentoForm(c, ch) {
     var box = h('div', { class: 'stack' }), open = {};
-    ['template', 'invert', 'productId'].forEach(function (k) { if (c[k] === undefined) c[k] = { template: 'auto', invert: false, productId: '' }[k]; });
+    ['template', 'invert', 'productId', 'main', 'mobile', 'photo', 'photoBg'].forEach(function (k) { if (c[k] === undefined) c[k] = { template: 'auto', invert: false, productId: '', main: '', mobile: 'auto', photo: null, photoBg: null }[k]; });
+    var tileName = function (t, i) { return (i + 1) + '. ' + (t.title || (TILE_KINDS.filter(function (k) { return k[0] === t.kind; })[0] || [0, 'Célula'])[1]); };
+    var productIdsOf = function () { return c.tiles.filter(function (t) { return t.kind === 'product'; }).map(function (t) { return t.productId || c.productId; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }); };
     function draw() {
       box.replaceChildren(fText(c, 'eyebrow', 'Etiqueta (opcional)', { max: 60, placeholder: 'Ex.: Navegue por linha' }, ch), fText(c, 'title', 'Título (opcional)', { max: 160 }, ch), fText(c, 'accent', 'Continuação contornada (opcional)', { max: 120 }, ch),
         h('div', { class: 'grid2' }, [fSelect(c, 'height', 'Altura dos blocos', [['sm', 'Baixa'], ['md', 'Média'], ['lg', 'Alta']], ch), fSelect(c, 'gap', 'Espaçamento', [['tight', 'Justo'], ['normal', 'Normal'], ['airy', 'Amplo']], ch)]),
         mosaicPicker(c, ch, draw),
+        h('div', { class: 'grid2' }, [fSelect(c, 'main', 'Destaque principal', [['', 'A primeira célula da lista']].concat(c.tiles.map(function (t, i) { return [t.id, tileName(t, i)]; })), function () { ch(); draw(); }),
+          fSelect(c, 'mobile', 'No celular', [['auto', 'Automático (segue o modelo)'], ['stack', 'Uma célula por linha'], ['two', 'Duas por linha'], ['carousel', 'Carrossel horizontal']], ch)]),
+        h('details', { class: 'opt-more' }, [h('summary', { text: 'Fotos dos produtos das células' + (c.photo || c.photoBg ? ' · personalizado' : '') }),
+          h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fundo da área das fotos' }), stagePicker(c.photoBg || null, function (v) { c.photoBg = v ? { style: v.style, c1: v.c1, c2: v.c2 } : null; ch(); }, { inherit: true, label: 'Fundo da área das fotos' })]),
+          photoForm(c, productIdsOf, ch, { empty: 'Adicione células de produto para escolher a foto de cada um.' }),
+          h('p', { class: 'hint', text: 'Quem abrir um produto por este Bento vê a página com o mesmo fundo e tratamento das fotos.' })]),
         c.template !== 'auto' ? fToggle(c, 'invert', 'Inverter (principal do outro lado)', ch) : '',
         fSelect(c, 'productId', 'Produto da composição (opcional)', [['', 'Nenhum']].concat(data.products.filter(function (p) { return !p.archivedAt || p.id === c.productId; }).map(function (p) { return [p.id, p.name]; })), function () { ch(); draw(); }, 'Blocos de produto e de ficha técnica sem produto próprio usam este: cadastre as informações uma vez só.'),
         h('p', { class: 'hint', text: c.template === 'auto' ? 'Os blocos se encaixam sozinhos em 4 colunas no computador e em 2 no celular, na ordem da lista.' : 'Os primeiros blocos ocupam o modelo; os demais seguem em grade. No celular ficam um abaixo do outro, com o principal primeiro.' }));
@@ -971,12 +1116,23 @@
         if (t.kind === 'video') det.append(fMedia(t, 'video', 'Vídeo (toca mudo, só na tela)', 'video', function () { ch(); draw(); }), fMedia(t, 'poster', 'Capa', 'image', ch));
         else det.append(fMedia(t, 'image', auto ? 'Foto (vazio: a do catálogo)' : 'Foto' + (t.kind === 'image' ? '' : ' (opcional)'), 'image', function () { ch(); draw(); }), t.image ? fMedia(t, 'imageMobile', 'Foto para celular (opcional)', 'image', ch) : '', t.image ? fText(t, 'alt', 'Descrição da foto', { max: 160 }, ch) : '', t.image ? fSegment(t, 'fit', 'Enquadramento', [['cover', 'Preencher'], ['contain', 'Foto inteira']], ch) : '');
         if (t.kind === 'countdown') det.append(fDate(t, 'until', 'Termina em', ch, 'O bloco some quando a contagem acaba.', true));
+        ['subtitle', 'badge', 'showPrice', 'showDiscount', 'bg', 'overlay', 'textColor', 'imgPos', 'imgScale', 'anim', 'typo', 'hideMobile'].forEach(function (k) { if (t[k] === undefined) t[k] = { subtitle: '', badge: '', showPrice: false, showDiscount: false, bg: null, overlay: 0, textColor: '', imgPos: 'center', imgScale: 100, anim: 'none', typo: null, hideMobile: false }[k]; });
+        var tTypo = t.typo || { title: null, text: null }, tyc = function () { t.typo = tTypo.title || tTypo.text ? tTypo : null; ch(); };
+        det.append(h('details', { class: 'opt-more' }, [h('summary', { text: 'Personalizar esta célula' + (t.bg || t.typo || t.textColor || t.overlay || t.badge || t.showPrice ? ' · personalizada' : '') }),
+          h('div', { class: 'grid2' }, [fText(t, 'subtitle', 'Subtítulo (opcional)', { max: 160 }, ch), fText(t, 'badge', 'Selo (opcional)', { max: 30, placeholder: 'Ex.: Lançamento' }, ch)]),
+          t.kind === 'product' ? h('div', { class: 'grid2' }, [fToggle(t, 'showPrice', 'Mostrar preço', function () { ch(); draw(); }, 'Só quando o preço é público na loja.'), t.showPrice ? fToggle(t, 'showDiscount', 'Mostrar desconto (preço anterior riscado)', ch) : h('span')]) : '',
+          bgEditor(t, 'bg', ch, 'Fundo da célula', 'Cor, degradê, foto ou vídeo de fundo atrás do conteúdo da célula.'),
+          h('div', { class: 'grid2' }, [fRange(t, 'overlay', 'Véu sobre a foto/vídeo', 0, 90, 5, '%', ch), fColor(t, 'textColor', 'Cor dos textos', ch, 'Cor padrão')]),
+          h('div', { class: 'grid2' }, [fSelect(t, 'imgPos', 'Posição da imagem', [['center', 'Centro'], ['top', 'Em cima'], ['bottom', 'Embaixo'], ['left', 'Esquerda'], ['right', 'Direita']], ch), fRange(t, 'imgScale', 'Escala da imagem', 60, 140, 5, '%', ch)]),
+          h('div', { class: 'grid2' }, [fSelect(t, 'anim', 'Animação da célula', [['none', 'Sem'], ['fade', 'Surgir'], ['rise', 'Subir'], ['zoom', 'Zoom suave']], ch), fToggle(t, 'hideMobile', 'Esconder no celular', ch)]),
+          patchEditor(tTypo, 'title', tyc, 'Título da célula'), patchEditor(tTypo, 'text', tyc, 'Texto da célula'),
+          h('button', { type: 'button', class: 'link-btn', text: 'Restaurar a aparência desta célula', onclick: function () { Object.assign(t, { bg: null, overlay: 0, textColor: '', imgPos: 'center', imgScale: 100, anim: 'none', typo: null, hideMobile: false, badge: '', showPrice: false, showDiscount: false }); ch(); draw(); } })]));
         det.append(h('details', { class: 'opt-more' }, [h('summary', { text: 'Aparência e destino' }),
           h('div', { class: 'grid2' }, [fSelect(t, 'tone', 'Fundo', [['panel', 'Grafite'], ['deep', 'Preto'], ['glow', 'Iluminado'], ['brand', 'Dourado escuro'], ['accent', 'Amarelo da marca'], ['light', 'Claro']], ch), fSelect(t, 'valign', 'Texto', [['end', 'Embaixo'], ['center', 'No meio'], ['start', 'Em cima']], ch)]),
           fSegment(t, 'align', 'Alinhamento', [['start', 'À esquerda'], ['center', 'Centralizado']], ch), iconPicker(t, 'icon', ch, true),
           fSelect(t, 'mobileOrder', 'Posição no celular', [['0', 'Mesma ordem do computador']].concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) { return [String(n), n + 'º']; })), function () { t.mobileOrder = +t.mobileOrder || 0; ch(); }),
           fButton(t, 'button', 'Botão (opcional)', function () { if (t.button) t.link = null; ch(); }, true),
-          auto || t.kind === 'contact' ? h('p', { class: 'hint', text: 'Sem botão, o bloco inteiro leva ao ' + (t.kind === 'contact' ? 'WhatsApp' : 'conteúdo escolhido') + '.' }) : fLink(t, 'link', 'Bloco inteiro clicável (opcional)', function () { if (t.link) t.button = null; ch(); }, true)]));
+          auto || t.kind === 'contact' ? h('p', { class: 'hint', text: 'Sem botão, o bloco inteiro leva ao ' + (t.kind === 'contact' ? 'WhatsApp' : 'conteúdo escolhido') + '.' }) : fLink(t, 'link', 'Célula inteira clicável (opcional)', function () { if (t.link) t.button = null; ch(); }, true, true)]));
         det.append(h('div', { class: 'item-ctl' }, [i ? iconBtn('up', 'Subir bloco', function () { c.tiles.splice(i - 1, 0, c.tiles.splice(i, 1)[0]); ch(); draw(); }) : null, i < c.tiles.length - 1 ? iconBtn('down', 'Descer bloco', function () { c.tiles.splice(i + 1, 0, c.tiles.splice(i, 1)[0]); ch(); draw(); }) : null,
           c.tiles.length < 12 ? iconBtn('copy', 'Duplicar bloco', function () { var cp = clone(t); cp.id = uid(); c.tiles.splice(i + 1, 0, cp); ch(); draw(); }) : null,
           c.tiles.length > 1 ? iconBtn('close', 'Remover bloco', function () { c.tiles.splice(i, 1); ch(); draw(); }) : null]));
@@ -1064,10 +1220,12 @@
   // Ajustes de cada componente, agrupados e fechados: o essencial (conteúdo) vem antes; o resto, quando precisar.
   function commonForm(c, ch, isPage) {
     var groups = [];
+    if (!isPage) lookGroups(c, ch).forEach(function (g) { groups.push(g); });
     if (!isPage) groups.push(['Organização', [fSelect(c, 'span', 'Largura', [['full', 'Linha inteira'], ['two-thirds', '2/3 da linha'], ['half', 'Metade (lado a lado)'], ['third', '1/3 da linha']], ch, 'No celular, tudo ocupa a linha inteira.'), fSegment(c, 'align', 'Alinhamento', [['start', 'Esquerda'], ['center', 'Centro']], ch)]]);
     if (!isPage) groups.push(['Animação', [motionForm(c, ch)]]);
     groups.push(['Agendamento', [h('div', { class: 'grid2' }, [fDate(c, 'startsAt', 'Aparece a partir de', ch, 'Vazio: assim que publicar.'), fDate(c, 'endsAt', 'Some em', ch, 'Vazio: não some sozinho.')])]]);
-    groups.push(['Avançado', [fSelect(c, 'visibility', 'Mostrar em', [['all', 'Computador e celular'], ['desktop', 'Só no computador'], ['mobile', 'Só no celular']], ch)]]);
+    groups.push(['Avançado', [fSelect(c, 'visibility', 'Mostrar em', [['all', 'Computador e celular'], ['desktop', 'Só no computador'], ['mobile', 'Só no celular']], ch),
+      isPage ? '' : h('button', { type: 'button', class: 'btn ghost small', text: 'Restaurar a aparência padrão deste item', onclick: function (e) { c.look = null; ch(); var d = e.currentTarget.closest('.comp-body'); if (d) toast('Aparência restaurada. O conteúdo continua o mesmo. Reabra o item para ver os campos.'); } })]]);
     return groups.map(function (g) { return h('details', { class: 'opt-more' }, [h('summary', { text: g[0] })].concat(g[1])); });
   }
 
@@ -1077,15 +1235,16 @@
     var stage = h('div', { class: 'pv-stage' }, [frame]), last = null, ready = false, timer = 0, editCb = null, pendingFocus = null;
     var bD = h('button', { type: 'button', 'aria-pressed': String(device === 'desktop'), onclick: function () { setDevice('desktop'); } }, [svg('desktop'), 'Computador']);
     var bM = h('button', { type: 'button', 'aria-pressed': String(device === 'mobile'), onclick: function () { setDevice('mobile'); } }, [svg('mobile'), 'Celular']);
-    var devices = h('div', { class: 'pv-devices', role: 'group', 'aria-label': 'Tamanho da tela' }, [bD, bM]);
+    var bT = h('button', { type: 'button', 'aria-pressed': String(device === 'tablet'), onclick: function () { setDevice('tablet'); } }, [svg('mobile'), 'Tablet']);
+    var devices = h('div', { class: 'pv-devices', role: 'group', 'aria-label': 'Tamanho da tela' }, [bD, bT, bM]);
     var el = h('div', { class: 'pv-pane' + (edit ? ' pv-edit' : '') }, [edit ? null : h('div', { class: 'pv-bar' }, [h('span', { class: 'pv-label', text: 'Pré-visualização' }), devices]), stage]);
     function fit() {
-      var w = stage.clientWidth, H = stage.clientHeight, logical = device === 'desktop' ? 1280 : 390, scale = Math.min(1, w / logical);
+      var w = stage.clientWidth, H = stage.clientHeight, logical = device === 'desktop' ? 1280 : device === 'tablet' ? 820 : 390, scale = Math.min(1, w / logical);
       frame.style.width = logical + 'px'; frame.style.height = Math.round(H / scale) + 'px'; frame.style.transform = 'scale(' + scale + ')';
       frame.style.left = Math.max(0, Math.round((w - logical * scale) / 2)) + 'px';
       stage.classList.toggle('is-mobile', device === 'mobile');
     }
-    function setDevice(d) { device = d; bD.setAttribute('aria-pressed', String(d === 'desktop')); bM.setAttribute('aria-pressed', String(d === 'mobile')); fit(); if (last) post(last); }
+    function setDevice(d) { device = d; bD.setAttribute('aria-pressed', String(d === 'desktop')); bT.setAttribute('aria-pressed', String(d === 'tablet')); bM.setAttribute('aria-pressed', String(d === 'mobile')); fit(); if (last) post(last); }
     function send(msg) { if (ready && frame.contentWindow) frame.contentWindow.postMessage(msg, location.origin); }
     function post(msg) { last = msg; send(Object.assign({ type: 'acanto-preview' }, msg)); }
     function onMsg(e) {
@@ -1274,7 +1433,7 @@
     // Precisa ser IGUAL a PAGE_SETTINGS em lib/site-routes.ts (o servidor aceita e publica exatamente estas chaves).
     // Sem 'hero' aqui, depois de publicar (o rascunho é apagado) o editor abria o carrossel vazio, embora a loja
     // mostrasse os slides publicados, e editar recomeçava do zero. Teste: tests/static.test.cjs.
-    var PAGE_KEYS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero', 'photoStage', 'productPage', 'footer'];
+    var PAGE_KEYS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero', 'photoStage', 'productPage', 'footer', 'typography'];
     function pick(src) { var o = {}; PAGE_KEYS.forEach(function (k) { if (src && src[k] !== undefined) o[k] = clone(src[k]); }); return o; }
     var liveSettings = pick(data.settings || {});
     function pageSettings() { return Object.assign({}, liveSettings, w.settings || {}); }
@@ -1439,6 +1598,7 @@
       if (panelMode === 'hero') return drawHero();
       if (panelMode === 'carousel') return drawCarousel();
       if (panelMode === 'photos') return drawPhotos();
+      if (panelMode === 'identity') return drawIdentity();
       if (panelMode === 'catrow' && catRow) return drawCatRow();
       if (panelMode === 'footer') return drawFooter();
       if (panelMode === 'inst' || (panelMode === 'section' && isInst(w.sections[sel]))) { if (panelMode === 'section') instOpen = instTypeOf(w.sections[sel]); return drawInst(); }
@@ -1494,6 +1654,7 @@
       FIXED.forEach(function (label, i) {
         if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'hero' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'hero'; drawPanel(); refreshPreview(); pv.focus('inicio'); } }, [svg('pencil'), h('span', { text: label })]));
         if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'carousel' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'carousel'; tab = 'conteudo'; drawPanel(); refreshPreview(); pv.focus('carousel'); } }, [svg('pencil'), h('span', { text: 'Carrossel do topo' })]));
+        if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'identity' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'identity'; drawPanel(); refreshPreview(); } }, [svg('pencil'), h('span', { text: 'Identidade visual (fontes do site)' })]));
         if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'photos' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'photos'; drawPanel(); refreshPreview(); pv.focus('catalogo'); } }, [svg('pencil'), h('span', { text: 'Fotos dos produtos' })]));
         else if (i === 2) { if (catIndex() < 0) list.append(catalogRow(-1)); }
         else if (i === 3) { if (instIndex('howto') < 0) list.append(instRow('howto', -1)); if (instIndex('about') < 0) list.append(instRow('about', -1)); }
@@ -1874,6 +2035,29 @@
         h('p', { class: 'muted', text: 'Gerada pelo catálogo completo com os produtos publicados desta categoria. Aqui muda só a aparência dela; as outras categorias continuam como estão.' })]), body);
     }
     /* ----- Fotos dos produtos: fundo dos cards, prateleiras, galeria e (opcional) carrossel do topo ----- */
+    /* Central de identidade visual: tipografia do site inteiro (nível global da herança). Componentes e elementos
+       com tipografia própria continuam com ela; o resto acompanha. Vale ao publicar, como o restante da página. */
+    var TY_DEFAULT = { body: 'system', heading: 'inherit', subheading: 'inherit', price: 'inherit', button: 'inherit', baseSize: 16, bodyWeight: '400', headWeight: 'inherit', tracking: 0, leading: 150 };
+    function drawIdentity() {
+      var cur = pageSettings().typography, t = Object.assign(clone(TY_DEFAULT), cur || {});
+      var save = function () { var same = JSON.stringify(t) === JSON.stringify(TY_DEFAULT); setPage('typography', same ? null : clone(t)); refreshPreview(); };
+      var redraw = function () { save(); drawPanel(); };
+      var fontOpts = FONT_LIB.map(function (f) { return [f[0], f[1]]; });
+      function role(k, label, hint) {
+        var sample = h('p', { class: 'ty-sample' + (t[k] !== 'inherit' && t[k] !== 'system' ? ' ff-' + t[k] : t[k] === 'inherit' && t.body !== 'system' ? ' ff-' + t.body : ''), text: k === 'price' ? 'R$ 7.499,00 · Ação à vista' : 'Ação, câmera e coração: É você.' });
+        return h('div', { class: 'ty-role' }, [fSelect(t, k, label, (k === 'body' ? [] : [['inherit', 'Igual à fonte principal']]).concat(fontOpts), redraw, hint), sample]);
+      }
+      panel.append(h('div', { class: 've-head' }, [h('button', { type: 'button', class: 'back-link', onclick: function () { panelMode = 'page'; drawPanel(); } }, [svg('left'), 'Página']), h('h2', { text: 'Identidade visual' }),
+          h('p', { class: 'muted', text: 'Fontes e medidas do site inteiro: cabeçalho, vitrines, página do produto, rodapé. O que você personalizou em um item continua valendo nele.' })]),
+        h('div', { class: 've-body' }, [
+          role('body', 'Fonte principal (textos)', 'Todos os textos do site.'), role('heading', 'Fonte dos títulos'), role('subheading', 'Fonte dos subtítulos'), role('price', 'Fonte dos preços'), role('button', 'Fonte dos botões'),
+          h('details', { class: 'opt-more', open: true }, [h('summary', { text: 'Medidas' }),
+            fRange(t, 'baseSize', 'Tamanho base do texto', 14, 19, 1, ' px', save),
+            h('div', { class: 'grid2' }, [fSelect(t, 'bodyWeight', 'Peso do texto', [['300', 'Leve'], ['400', 'Regular'], ['500', 'Médio']], save), fSelect(t, 'headWeight', 'Peso dos títulos', [['inherit', 'O de cada componente'], ['500', 'Médio'], ['600', 'Seminegrito'], ['700', 'Negrito'], ['800', 'Extra negrito'], ['900', 'Black']], save)]),
+            fRange(t, 'tracking', 'Espaço entre letras dos títulos', -6, 12, 1, '', save), fRange(t, 'leading', 'Altura das linhas do texto', 130, 190, 5, '%', save)]),
+          h('p', { class: 'hint', text: 'Fontes hospedadas no próprio site (nada de serviço externo), com todos os acentos do português. Só as fontes em uso são baixadas pelo visitante.' }),
+          h('button', { type: 'button', class: 'btn ghost small', text: 'Restaurar a tipografia padrão do site', onclick: function () { t = clone(TY_DEFAULT); setPage('typography', null); refreshPreview(); drawPanel(); } })]));
+    }
     function drawPhotos() {
       var st = pageSettings(), cfg = Object.assign({ style: 'graphite', c1: '#2a2a30', c2: '#0d0d10', hero: false }, st.photoStage || {});
       var save = function () { setPage('photoStage', { style: cfg.style, c1: cfg.c1, c2: cfg.c2, hero: !!cfg.hero }); refreshPreview(); };
@@ -2183,8 +2367,18 @@
         h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Arrumar os itens' }), h('div', { class: 'layout-presets' }, [['stack', 'Um embaixo do outro'], ['split', 'Dois lado a lado'], ['split-wide', 'Texto e mídia'], ['thirds', 'Três lado a lado']].map(function (x) {
           return h('button', { type: 'button', class: 'lp lp-' + x[0] + (s.layout === x[0] ? ' on' : ''), onclick: function () { applyLayout(s, x[0]); } }, [h('i'), h('span', { text: x[1] })]);
         }))]),
+        sectionLook(s),
         h('details', { class: 'opt-more' }, [h('summary', { text: 'Espaçamento e largura' }), fSegment(s, 'spacing', 'Espaçamento', [['compact', 'Compacto'], ['normal', 'Normal'], ['airy', 'Amplo']], ch), fSegment(s, 'width', 'Largura', [['contained', 'Padrão'], ['wide', 'Larga']], ch)]),
         h('details', { class: 'opt-more' }, [h('summary', { text: 'Avançado' }), fSelect(s, 'visibility', 'Mostrar em', [['all', 'Computador e celular'], ['desktop', 'Só no computador'], ['mobile', 'Só no celular']], ch)])];
+    }
+    /** Fundo externo e tipografia do espaço inteiro (motor universal). Vazio = como sempre. */
+    function sectionLook(s) {
+      var L = s.look || { bg: null, typo: null }, cc = function () { if (!L.typo || (!L.typo.title && !L.typo.text)) L.typo = null; s.look = L.bg || L.typo ? L : null; changed(); };
+      var T = L.typo || { title: null, text: null };
+      var tc = function () { L.typo = T; cc(); };
+      return h('details', { class: 'opt-more', open: !!s.look }, [h('summary', { text: 'Fundo personalizado e tipografia do espaço' + (s.look ? ' · personalizado' : '') }),
+        bgEditor(L, 'bg', cc, 'Fundo externo do espaço', 'Cor, degradê, foto ou vídeo atrás de tudo. Substitui o fundo pronto escolhido acima.'),
+        patchEditor(T, 'title', tc, 'Títulos do espaço'), patchEditor(T, 'text', tc, 'Textos do espaço')]);
     }
     function applyLayout(s, kind) {
       var spans = { stack: ['full'], split: ['half', 'half'], 'split-wide': ['two-thirds', 'third'], thirds: ['third', 'third', 'third'] }[kind], i = 0;

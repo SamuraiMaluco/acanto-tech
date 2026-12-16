@@ -149,8 +149,13 @@ window.AcantoSections = (function () {
   }
   /** Como as fotos assentam no fundo (escolha da prateleira): classe ph-integrate / ph-original; padrão = nenhuma. */
   function photoClass(node, photo) {
-    node.classList.remove('ph-integrate', 'ph-original');
+    node.classList.remove('ph-integrate', 'ph-original', 'ph-scaled', 'ph-pos-top', 'ph-pos-bottom');
+    node.style.removeProperty('--ph-scale');
     if (photo && (photo.blend === 'integrate' || photo.blend === 'original')) node.classList.add('ph-' + photo.blend);
+    // Enquadramento (escala e posição) da foto dentro da área, igual em toda prateleira e na página do produto.
+    var sc = photo ? Number(photo.scale) : 100;
+    if (isFinite(sc) && sc !== 100 && sc >= 60 && sc <= 130) { node.style.setProperty('--ph-scale', String(sc / 100)); node.classList.add('ph-scaled'); }
+    if (photo && (photo.pos === 'top' || photo.pos === 'bottom')) node.classList.add('ph-pos-' + photo.pos);
   }
   function productsHTML(ids, ctx) { return ids.map(ctx.byId).filter(Boolean); }
   function cardsInto(container, list, ctx, mode, photo) { container.innerHTML = list.map(function (p) { return ctx.card(p, mode, photo || null); }).join(''); } // card() escapa todo o conteúdo
@@ -494,6 +499,7 @@ window.AcantoSections = (function () {
       if (!node) return;
       var cell = el('div', ['bc', 'bt-' + c.type, 'span-' + c.span, 'align-' + c.align, 'vis-' + c.visibility].join(' '));
       cell.dataset.component = c.id; cell.append(node); grid.append(cell);
+      if (c.look && window.AcantoLook) window.AcantoLook.apply(cell, c.look, function (io) { observers.push(io); });
       if (!firstHeading) firstHeading = cell.querySelector('h2, h3');
       animate(cell, c.animation, c.motion);
     });
@@ -550,6 +556,15 @@ window.AcantoSections = (function () {
     return d;
   }
 
+  /* Aparência universal da seção (fundo externo e tipografia), e dos componentes obrigatórios (catálogo,
+     institucionais), que são desenhados inteiros pela seção. Ver public/js/look.js. */
+  function lookSection(node, s) {
+    var L = window.AcantoLook; if (!L) return;
+    var obs = function (io) { observers.push(io); };
+    if (s.look) { L.background(node, s.look.bg, obs); L.typo(node, s.look.typo); }
+    var sys = (s.components || []).filter(function (c) { return c.type === 'catalog' || c.type === 'howto' || c.type === 'about'; })[0];
+    if (sys && sys.look) L.apply(node, sys.look, obs);
+  }
   function render(o) {
     timers.forEach(function (t) { if (t && t.clear) t.clear(); else clearInterval(t); }); timers = []; observers.forEach(function (x) { x.disconnect(); }); observers = [];
     var ctx = Object.assign({ now: Date.now() + (o.offset || 0), extras: [] }, o);
@@ -563,7 +578,7 @@ window.AcantoSections = (function () {
     (o.sections || []).forEach(function (s) {
       if (s.__hidden && !o.edit) return;
       var slot = o.slots[s.slot] || o.slots.topo; if (!slot) return;
-      var node = renderSection(s, ctx); if (node) slot.append(node);
+      var node = renderSection(s, ctx); if (node) { lookSection(node, s); slot.append(node); }
     });
     // barras de anúncio e pop-ups
     var popupShown = false;

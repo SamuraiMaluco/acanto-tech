@@ -1,31 +1,42 @@
-/* Biblioteca de fontes da loja: arquivos WOFF2 hospedados no próprio site (latin, com acentos do português),
-   licenças SIL OFL 1.1 (Syncopate: Apache 2.0) em /fonts/*-LICENSE.txt. O navegador só baixa uma fonte quando
-   algum texto publicado usa a família; font-display: swap mantém o texto visível enquanto carrega. */
+/* Biblioteca de fontes da loja: arquivos WOFF2 hospedados no próprio site (subconjunto latino, com todos os acentos
+   do português), licenças SIL OFL 1.1 (Syncopate: Apache 2.0) em /fonts/*-LICENSE.txt. Famílias variáveis num arquivo
+   só (todos os pesos). O navegador só baixa uma fonte quando algum texto publicado usa a família; font-display: swap
+   mantém o texto visível enquanto carrega. Nenhuma fonte vem de serviço externo. */
+:root { --font-sys: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; }
 @font-face { font-family: "AT Unbounded"; src: url(/fonts/unbounded-400.woff2) format("woff2"); font-weight: 100 450; font-style: normal; font-display: swap; }
 @font-face { font-family: "AT Unbounded"; src: url(/fonts/unbounded-800.woff2) format("woff2"); font-weight: 451 900; font-style: normal; font-display: swap; }
 @font-face { font-family: "AT Syncopate"; src: url(/fonts/syncopate-400.woff2) format("woff2"); font-weight: 100 450; font-style: normal; font-display: swap; }
 @font-face { font-family: "AT Syncopate"; src: url(/fonts/syncopate-700.woff2) format("woff2"); font-weight: 451 900; font-style: normal; font-display: swap; }
-@font-face { font-family: "AT Space Grotesk"; src: url(/fonts/space-grotesk-400.woff2) format("woff2"); font-weight: 100 450; font-style: normal; font-display: swap; }
-@font-face { font-family: "AT Space Grotesk"; src: url(/fonts/space-grotesk-700.woff2) format("woff2"); font-weight: 451 900; font-style: normal; font-display: swap; }
-@font-face { font-family: "AT Montserrat"; src: url(/fonts/montserrat-400.woff2) format("woff2"); font-weight: 100 450; font-style: normal; font-display: swap; }
-@font-face { font-family: "AT Montserrat"; src: url(/fonts/montserrat-800.woff2) format("woff2"); font-weight: 451 900; font-style: normal; font-display: swap; }
-@font-face { font-family: "AT Inter"; src: url(/fonts/inter-400.woff2) format("woff2"); font-weight: 100 450; font-style: normal; font-display: swap; }
-@font-face { font-family: "AT Inter"; src: url(/fonts/inter-800.woff2) format("woff2"); font-weight: 451 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT Space Grotesk"; src: url(/fonts/space-grotesk-var.woff2) format("woff2"); font-weight: 300 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT Montserrat"; src: url(/fonts/montserrat-var.woff2) format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT Inter"; src: url(/fonts/inter-var.woff2) format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 @font-face { font-family: "AT Bebas Neue"; src: url(/fonts/bebas-neue-400.woff2) format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
-@font-face { font-family: "AT Sora"; src: url(/fonts/sora-300.woff2) format("woff2"); font-weight: 100 350; font-style: normal; font-display: swap; }
-@font-face { font-family: "AT Sora"; src: url(/fonts/sora-700.woff2) format("woff2"); font-weight: 351 900; font-style: normal; font-display: swap; }
-@font-face { font-family: "AT Manrope"; src: url(/fonts/manrope-400.woff2) format("woff2"); font-weight: 100 450; font-style: normal; font-display: swap; }
-@font-face { font-family: "AT Manrope"; src: url(/fonts/manrope-800.woff2) format("woff2"); font-weight: 451 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT Sora"; src: url(/fonts/sora-var.woff2) format("woff2"); font-weight: 100 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT Manrope"; src: url(/fonts/manrope-var.woff2) format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }
 @font-face { font-family: "AT Archivo Black"; src: url(/fonts/archivo-black-400.woff2) format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
-@font-face { font-family: "AT Outfit"; src: url(/fonts/outfit-300.woff2) format("woff2"); font-weight: 100 350; font-style: normal; font-display: swap; }
-@font-face { font-family: "AT Outfit"; src: url(/fonts/outfit-800.woff2) format("woff2"); font-weight: 351 900; font-style: normal; font-display: swap; }
-.ff-unbounded { font-family: "AT Unbounded", var(--font); }
-.ff-syncopate { font-family: "AT Syncopate", var(--font); }
-.ff-space-grotesk { font-family: "AT Space Grotesk", var(--font); }
-.ff-montserrat { font-family: "AT Montserrat", var(--font); }
-.ff-inter { font-family: "AT Inter", var(--font); }
-.ff-bebas-neue { font-family: "AT Bebas Neue", Impact, "Arial Narrow", sans-serif; }
-.ff-sora { font-family: "AT Sora", var(--font); }
-.ff-manrope { font-family: "AT Manrope", var(--font); }
-.ff-archivo-black { font-family: "AT Archivo Black", "Arial Black", sans-serif; }
-.ff-outfit { font-family: "AT Outfit", var(--font); }
+@font-face { font-family: "AT Outfit"; src: url(/fonts/outfit-var.woff2) format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT DM Sans"; src: url(/fonts/dm-sans-var.woff2) format("woff2"); font-weight: 100 1000; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT Poppins"; src: url(/fonts/poppins-400.woff2) format("woff2"); font-weight: 100 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT Poppins"; src: url(/fonts/poppins-600.woff2) format("woff2"); font-weight: 501 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT Poppins"; src: url(/fonts/poppins-800.woff2) format("woff2"); font-weight: 701 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT Roboto"; src: url(/fonts/roboto-var.woff2) format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT Oswald"; src: url(/fonts/oswald-var.woff2) format("woff2"); font-weight: 200 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT Playfair Display"; src: url(/fonts/playfair-display-var.woff2) format("woff2"); font-weight: 400 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "AT Syne"; src: url(/fonts/syne-var.woff2) format("woff2"); font-weight: 400 800; font-style: normal; font-display: swap; }
+.ff-unbounded[class] { font-family: "AT Unbounded", var(--font-sys); }
+.ff-syncopate[class] { font-family: "AT Syncopate", var(--font-sys); }
+.ff-space-grotesk[class] { font-family: "AT Space Grotesk", var(--font-sys); }
+.ff-montserrat[class] { font-family: "AT Montserrat", var(--font-sys); }
+.ff-inter[class] { font-family: "AT Inter", var(--font-sys); }
+.ff-bebas-neue[class] { font-family: "AT Bebas Neue", Impact, "Arial Narrow", sans-serif; }
+.ff-sora[class] { font-family: "AT Sora", var(--font-sys); }
+.ff-manrope[class] { font-family: "AT Manrope", var(--font-sys); }
+.ff-archivo-black[class] { font-family: "AT Archivo Black", "Arial Black", sans-serif; }
+.ff-outfit[class] { font-family: "AT Outfit", var(--font-sys); }
+.ff-dm-sans[class] { font-family: "AT DM Sans", var(--font-sys); }
+.ff-poppins[class] { font-family: "AT Poppins", var(--font-sys); }
+.ff-roboto[class] { font-family: "AT Roboto", var(--font-sys); }
+.ff-oswald[class] { font-family: "AT Oswald", "Arial Narrow", sans-serif; }
+.ff-playfair-display[class] { font-family: "AT Playfair Display", Georgia, serif; }
+.ff-syne[class] { font-family: "AT Syne", var(--font-sys); }
+.ff-system[class] { font-family: var(--font-sys); }

@@ -39,6 +39,15 @@ export async function checkReferences(payload: Section | Promotion): Promise<str
   const markVideo = (v: string) => { if (v) videoIds.add(v.split('/').pop()!); };
   if ('components' in payload) for (const c of payload.components as any[]) { if (c.type === 'video' && c.source === 'upload') markVideo(c.src); if (c.type === 'popup' && c.videoSource === 'upload') markVideo(c.src); if (c.type === 'cinema' && c.media === 'upload') markVideo(c.video); if (c.type === 'bento') for (const t of c.tiles) if (t.kind === 'video') markVideo(t.video); if (c.type === 'gallery') for (const it of c.images) if (it.kind === 'video' && it.source === 'upload') markVideo(it.src); }
   else if ((payload as Promotion).videoSource === 'upload') markVideo((payload as Promotion).video);
+  // Fundos universais (seção, componente, célula do Bento): o campo 'video' de um fundo é sempre vídeo.
+  const bgWalk = (v: unknown): void => {
+    if (Array.isArray(v)) { v.forEach(bgWalk); return; }
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, any>;
+    if ('zoom' in o && 'overlay' in o && typeof o.video === 'string') markVideo(o.video);
+    for (const x of Object.values(o)) bgWalk(x);
+  };
+  bgWalk(payload);
   if (refs.media.length) {
     const found = await db.media.findMany({ where: { id: { in: refs.media } } });
     if (found.length !== refs.media.length) return 'Uma imagem ou vídeo escolhido não existe mais na biblioteca.';

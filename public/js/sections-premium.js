@@ -33,6 +33,8 @@
   /* Vídeos de ambiente simultâneos: no celular só um toca por vez; no computador, até três. */
   var playingVideos = [];
   function claimPlay(v) {
+    // Uma fila só para a página toda (vídeos de fundo do motor universal entram na mesma conta).
+    if (window.AcantoLook && window.AcantoLook.claim) return window.AcantoLook.claim(v);
     var max = window.matchMedia('(max-width: 700px)').matches ? 1 : 3;
     playingVideos = playingVideos.filter(function (x) { return x !== v && !x.paused && x.isConnected; });
     while (playingVideos.length >= max) playingVideos.shift().pause();
@@ -203,9 +205,10 @@
   }
 
   /* ---------------- Bento Grid ---------------- */
-  function tileData(t, ctx, srcId) {
+  function tileData(t, ctx, srcId, ph) {
     var d = { title: t.title, text: t.text, eyebrow: t.eyebrow, img: media(t.image), mob: media(t.imageMobile), alt: t.alt, href: null, artP: null };
-    var P = ctx.products || [], photo = function (p) { return p && ctx.colorPhoto ? ctx.colorPhoto(p, 0) : ''; };
+    // Foto dos produtos: as mesmas regras das prateleiras (escolhida à mão → sem fundo → principal).
+    var P = ctx.products || [], photo = function (p) { return !p ? '' : ph && ctx.photoSrc ? ctx.photoSrc(p, ph) : ctx.colorPhoto ? ctx.colorPhoto(p, 0) : ''; };
     switch (t.kind) {
       case 'specs':
         var ps = ctx.byId(t.productId || srcId); if (!ps) return null;
@@ -215,7 +218,8 @@
       case 'product':
         var p = ctx.byId(t.productId || srcId); if (!p) return null;
         d.title = d.title || p.name; d.eyebrow = d.eyebrow || [p.brand, p.cond].filter(Boolean).join(' · ');
-        if (!d.text && ctx.priceInfo) { var pi = ctx.priceInfo(p); if (!pi.hidden && pi.label) d.text = pi.label; }
+        d.subtitle = t.subtitle;
+        if (ctx.priceInfo) { var pi = ctx.priceInfo(p); if (!pi.hidden && pi.label) { if (t.showPrice) { d.price = pi.label; if (t.showDiscount && pi.regular > pi.total) { d.was = pi.regular.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); d.off = pi.off || ''; } } else if (!d.text) d.text = pi.label; } }
         if (!d.img) { d.img = photo(p); d.contain = true; if (!d.img) d.artP = p; }
         d.alt = d.alt || p.name; d.href = window.AcantoProductHref ? window.AcantoProductHref(p.id) : '#p-' + p.id; break;
       case 'category':
@@ -246,25 +250,39 @@
     }
     return d;
   }
-  function bentoTile(t, ctx, srcId) {
-    var d = tileData(t, ctx, srcId); if (!d) return null;
+  var TILE_POS = ['center', 'top', 'bottom', 'left', 'right'], TILE_ANIM = ['fade', 'rise', 'zoom'];
+  function bentoTile(t, ctx, srcId, ph) {
+    var d = tileData(t, ctx, srcId, ph); if (!d) return null;
     if (t.kind === 'countdown' && t.until && Date.parse(t.until) - Date.now() - (ctx.offset || 0) <= 0 && !ctx.edit) return null;
     var link = t.link ? K.linkHref(t.link, ctx) : (!t.button && d.href ? { href: d.href, external: d.external } : null);
     // Bloco com vídeo tem botão de pausa: o link vai no título (estendido ao bloco), nunca um botão dentro de <a>.
     var vid = t.kind === 'video' && media(t.video), whole = link && !vid;
-    var tile = el(whole ? 'a' : 'div', ['bt', 'bt-' + t.size, 'tone-' + t.tone, 'k-' + t.kind, 'v-' + t.valign, 'a-' + t.align, link && vid ? 'bt-stretch' : ''].join(' ').trim());
+    var tile = el(whole ? 'a' : 'div', ['bt', 'bt-' + t.size, 'tone-' + t.tone, 'k-' + (t.kind === 'highlight' ? 'text k-highlight' : t.kind), 'v-' + t.valign, 'a-' + t.align, link && vid ? 'bt-stretch' : '',
+      TILE_POS.indexOf(t.imgPos) > 0 ? 'ip-' + t.imgPos : '', TILE_ANIM.indexOf(t.anim) > -1 ? 'ta-' + t.anim : '', t.hideMobile ? 'bt-hide-m' : ''].join(' ').replace(/\s+/g, ' ').trim());
+    tile.dataset.tile = t.id;
     if (whole) { tile.href = link.href; if (link.external) { tile.target = '_blank'; tile.rel = 'noopener'; } }
     var mediaBox = null;
     if (t.kind === 'video' && media(t.video)) { mediaBox = el('div', 'bt-media'); mediaBox.append(ambientVideo(t.video, t.poster, { loop: true, autoplay: true, inView: true })); tile.classList.add('has-media'); }
     else if (d.img || d.mob) { mediaBox = el('div', 'bt-media fit-' + (t.image ? t.fit : 'contain')); mediaBox.append(picture(d.img, d.mob, d.alt || '', '', false)); tile.classList.add('has-media'); }
     else if (d.artP) { mediaBox = el('div', 'bt-media fit-contain'); mediaBox.innerHTML = ctx.art(d.artP, 0); tile.classList.add('has-media'); } // ilustração do próprio código
     if (mediaBox) tile.append(mediaBox);
+    // Foto inteira (produto, categoria, marca): área própria acima do texto, então texto e foto nunca se sobrepõem.
+    if (mediaBox && mediaBox.classList.contains('fit-contain')) tile.classList.add('bt-split');
+    var sc = num(t.imgScale, 60, 140, 100); if (sc !== 100 && mediaBox) tile.style.setProperty('--bt-scale', String(sc / 100));
+    // Véu de leitura, cor dos textos, fundo e tipografia próprios da célula (motor universal: look.js).
+    var ov = num(t.overlay, 0, 90, 0); if (ov) { tile.classList.add('bt-veil'); tile.style.setProperty('--bt-veil', String(ov / 100)); }
+    if (/^#[0-9a-fA-F]{6}$/.test(t.textColor || '')) { tile.classList.add('bt-color'); tile.style.setProperty('--bt-ink', t.textColor); }
+    if (window.AcantoLook) { window.AcantoLook.background(tile, t.bg, K.observe); window.AcantoLook.typo(tile, t.typo); }
     var body = el('div', 'bt-body');
+    if (t.badge) body.append(el('span', 'bt-badge', t.badge));
     if (t.icon && window.AcantoInstitutional) { var ic = el('span', 'bt-ico'); ic.innerHTML = window.AcantoInstitutional.icon(t.icon); body.append(ic); }
     if (d.eyebrow) body.append(el('p', 'bt-eyebrow', d.eyebrow));
     if (d.title && link && vid) { var ht = el('h3', 'bt-title'), ha = el('a', 'bt-link', d.title); ha.href = link.href; if (link.external) { ha.target = '_blank'; ha.rel = 'noopener'; } ht.append(ha); body.append(ht); }
     else if (d.title) body.append(el('h3', 'bt-title', d.title));
+    if (t.subtitle && t.kind !== 'product') d.subtitle = t.subtitle;
+    if (d.subtitle) body.append(el('p', 'bt-sub', d.subtitle));
     if (d.text) body.append(el('p', 'bt-text', d.text));
+    if (d.price) { var pr = el('p', 'bt-price'); if (d.was) { var was = el('s', 'bt-was', d.was); pr.append(was, document.createTextNode(' ')); } pr.append(el('b', '', d.price)); if (d.off) pr.append(document.createTextNode(' '), el('span', 'bt-off', d.off)); body.append(pr); }
     if (d.specs) { var dl = el('dl', 'bt-specs'); d.specs.forEach(function (s) { var r = el('div'); r.append(el('dt', '', s[0]), el('dd', '', s[1])); dl.append(r); }); body.append(dl); }
     if (d.list && d.list.length) { var ul = el('ul', 'bt-list'); d.list.forEach(function (x) { var li = el('li'); li.append(K.icon('check'), el('span', '', x)); ul.append(li); }); body.append(ul); }
     if (t.kind === 'countdown' && t.until) body.append(K.countdown(t.until, ctx.offset || 0, function (w) { var x = w.closest('.bt'); if (x && !ctx.edit) x.remove(); }));
@@ -275,12 +293,22 @@
     var tg = mediaBox && mediaBox.querySelector('.amb-toggle'); if (tg) tile.append(tg);
     return tile;
   }
+  var BENTO_TPL = ['main-sides', 'main-three', 'grid-2x2', 'grid-3x2', 'two-h', 'main-top', 'three-v', 'asym', 'editorial'];
   function bento(c, ctx) {
-    var tiles = c.tiles.map(function (t) { return bentoTile(t, ctx, c.productId); }).filter(Boolean);
+    // Destaque principal: a célula escolhida ocupa o primeiro lugar do modelo; as demais seguem na ordem da lista.
+    var list = c.tiles.slice();
+    if (c.main) { var mi = list.map(function (t) { return t.id; }).indexOf(c.main); if (mi > 0) list.unshift(list.splice(mi, 1)[0]); }
+    var ph = c.photo || null;
+    var tiles = list.map(function (t) { var n = bentoTile(t, ctx, c.productId, ph); if (n && t.id === (c.main || list[0].id)) n.classList.add('bt-main'); return n; }).filter(Boolean);
     if (!tiles.length) return null;
-    var tpl = ['main-sides', 'two-h', 'main-top', 'three-v', 'asym', 'editorial'].indexOf(c.template) > -1 ? c.template : 'auto';
+    var tpl = BENTO_TPL.indexOf(c.template) > -1 ? c.template : 'auto';
+    var mob = ['stack', 'two', 'carousel'].indexOf(c.mobile) > -1 ? c.mobile : 'auto';
     var root = el('div', 'bento h-' + c.height + ' gap-' + c.gap), hd = head(c); if (hd) root.append(hd);
-    var grid = el('div', 'bento-grid tpl-' + tpl + (c.invert ? ' inv' : '')); tiles.forEach(function (t) { grid.append(t); }); root.append(grid);
+    var grid = el('div', 'bento-grid tpl-' + tpl + (c.invert ? ' inv' : '') + ' m-' + mob); tiles.forEach(function (t) { grid.append(t); }); root.append(grid);
+    if (mob === 'carousel') { grid.setAttribute('role', 'list'); tiles.forEach(function (t) { t.setAttribute('role', 'listitem'); }); grid.tabIndex = 0; grid.setAttribute('aria-label', (c.title || 'Destaques') + ' (deslize para o lado)'); }
+    // Fundo e tratamento das fotos de produto (os mesmos das prateleiras); a página do produto herda daqui.
+    if (c.photoBg || ph) { if (S.applyStage) S.applyStage(grid, c.photoBg || null); if (S.photoClass) S.photoClass(grid, ph); grid.classList.add('bento-stage'); }
+    grid.dataset.origin = 'c:' + c.id;
     // Ordem no celular: blocos sem posição própria ficam na posição que têm no computador (empate = ordem original).
     if (tiles.some(function (t) { return t.style.getPropertyValue('--mo'); })) { grid.classList.add('has-mo'); tiles.forEach(function (t, i) { if (!t.style.getPropertyValue('--mo')) t.style.setProperty('--mo', String(i + 1)); }); }
     return root;

@@ -40,7 +40,7 @@ before(() => {
 });
 
 test('schema: padrão neutro, escolha por produto única e só mídia da biblioteca', () => {
-  assert.deepEqual(shelfPhotoSchema.parse({}), { source: 'default', blend: 'auto', picks: [] });
+  assert.deepEqual(shelfPhotoSchema.parse({}), { source: 'default', blend: 'auto', picks: [], scale: 100, pos: 'center' }, 'enquadramento neutro por padrão');
   assert.equal((componentSchema.parse(shelf(undefined)) as any).photo, null, 'prateleira antiga continua igual');
   assert.equal(catalogLookSchema.parse({ cat: 'iphone' }).photo, null);
   assert.ok(componentSchema.safeParse(shelf({ source: 'cutout', blend: 'integrate', picks: [{ id: 'iphone-18', src: M(2) }] })).success);
@@ -68,7 +68,7 @@ test('catálogo público: prateleiras levam a escolha de fotos; produto leva só
   assert.deepEqual(p17.cutouts, {});
   assert.deepEqual(p18.colors[0][2], M(1), 'foto principal do produto não muda');
   const [shelfC, featC] = d.sections[0].components;
-  assert.deepEqual(shelfC.photo, { source: 'cutout', blend: 'integrate', picks: [{ id: 'iphone-17', src: M(5) }] });
+  assert.deepEqual(shelfC.photo, { source: 'cutout', blend: 'integrate', picks: [{ id: 'iphone-17', src: M(5) }], scale: 100, pos: 'center' });
   assert.equal(featC.photo.blend, 'original');
   assert.equal(store.media.length, 9, 'nenhuma mídia criada ou copiada');
 });

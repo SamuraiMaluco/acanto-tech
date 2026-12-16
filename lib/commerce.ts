@@ -4,7 +4,7 @@
 import { z } from 'zod';
 import { db } from './db';
 import { decode, publicProduct, CATEGORY_TYPES } from './catalog';
-import { inWindow, navItemSchema, heroSchema, HERO_DEFAULT, photoStageSchema, PHOTO_STAGE_DEFAULT, productPageSchema, footerSchema, type Section } from './site-schema';
+import { inWindow, navItemSchema, heroSchema, HERO_DEFAULT, photoStageSchema, PHOTO_STAGE_DEFAULT, productPageSchema, footerSchema, typographySchema, type Section } from './site-schema';
 import type { ActivePromo, PromoItem } from './pricing';
 import { finalPrice } from './pricing';
 
@@ -35,6 +35,7 @@ export const settingsSchema = z.object({
   hero: heroSchema.default(HERO_DEFAULT),
   photoStage: photoStageSchema.default(PHOTO_STAGE_DEFAULT),
   productPage: productPageSchema.nullable().default(null),
+  typography: typographySchema.nullable().default(null),   // null = tipografia de sempre
   // Rodapé personalizado pelo dono; null = o rodapé de sempre (montado com os dados da loja).
   footer: footerSchema.nullable().default(null)
 }).strict().superRefine((s, ctx) => {
@@ -74,7 +75,7 @@ export function liveHeroSlides(hero: Settings['hero'], refs: PublicRefs | null, 
 }
 export function publicSettings(s: Settings, show: boolean, refs: PublicRefs | null = null, now = Date.now()) {
   const hero = heroSchema.safeParse(s.hero).success ? s.hero : HERO_DEFAULT as Settings['hero'];
-  return { headline: s.headline, description: s.description, intro: s.intro, motion: s.motion, photoStage: s.photoStage, productPage: s.productPage, priceLabel: s.priceLabel, payments: s.payments, installments: show ? s.installments : { count: 0, factor: 1 }, terms: s.terms, quickNav: { enabled: s.quickNav.enabled, items: s.quickNav.items.filter(i => inWindow(i)) },
+  return { headline: s.headline, description: s.description, intro: s.intro, motion: s.motion, photoStage: s.photoStage, productPage: s.productPage, typography: s.typography, priceLabel: s.priceLabel, payments: s.payments, installments: show ? s.installments : { count: 0, factor: 1 }, terms: s.terms, quickNav: { enabled: s.quickNav.enabled, items: s.quickNav.items.filter(i => inWindow(i)) },
     hero: { ...hero, slides: liveHeroSlides(hero, refs, now) }, footer: s.footer && footerSchema.safeParse(s.footer).success ? s.footer : null };
 }
 

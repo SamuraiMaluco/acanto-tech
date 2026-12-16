@@ -1174,3 +1174,13 @@ button.mi-body { background: none; border: 0; padding: 0; color: inherit; font: 
   .mb-grid .mb-acts { flex-wrap: wrap; }
   .mb-bar2 > * { flex: 1 1 auto; }
 }
+
+/* ---------- editores do motor universal de aparência ---------- */
+.patch-ed, .bg-ed { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); }
+.patch-head { display: grid; gap: 8px; }
+.patch-head > b { font-size: 14px; }
+.range-row.inh { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; }
+.range-row.inh .switch { grid-column: 1 / -1; margin: 0; }
+.range-row.inh input:disabled { opacity: .4; }
+.ty-role { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.ty-sample { margin: 0; font-size: 20px; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }

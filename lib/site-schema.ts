@@ -41,7 +41,10 @@ const visibility = z.enum(['all', 'desktop', 'mobile']).default('all');
 export const shelfPhotoSchema = z.object({
   source: z.enum(['default', 'cutout']).default('default'),
   blend: z.enum(['auto', 'integrate', 'original']).default('auto'),
-  picks: z.array(z.object({ id: slug, src: mediaRef }).strict()).max(200).default([])
+  picks: z.array(z.object({ id: slug, src: mediaRef }).strict()).max(200).default([]),
+  // Enquadramento da foto dentro da área (escala e posição); a foto continua inteira, nunca cortada.
+  scale: z.number().int().min(60).max(130).default(100),
+  pos: z.enum(['center', 'top', 'bottom']).default('center')
 }).strict().superRefine((v, ctx) => { if (new Set(v.picks.map(x => x.id)).size !== v.picks.length) ctx.addIssue({ code: 'custom', message: 'Foto escolhida duas vezes para o mesmo produto' }); });
 export type ShelfPhoto = z.infer<typeof shelfPhotoSchema>;
 
@@ -69,7 +72,83 @@ export const motionSchema = z.object({
   delay: z.number().int().min(0).max(1200).default(0),
   repeat: z.boolean().default(false)   // anima de novo quando volta à tela
 }).strict();
+/* ---------- motor universal de aparência ----------
+   Um único vocabulário de aparência para todos os componentes (e para cada célula do Bento): tipografia por
+   papel (título / texto), fundo do contêiner, bordas, espaçamento e ajustes de celular. Tudo opcional: o que não
+   for definido HERDA (global → componente → elemento). Conteúdo antigo não tem 'look' e continua igual.
+   Só valores fechados, números com limite, cores #rrggbb e mídias da própria biblioteca: nada de CSS livre. */
+export const FONT_IDS = ['system', 'unbounded', 'syncopate', 'space-grotesk', 'montserrat', 'inter', 'bebas-neue', 'sora', 'manrope', 'archivo-black', 'outfit',
+  'dm-sans', 'poppins', 'roboto', 'oswald', 'playfair-display', 'syne'] as const;
+export const TYPE_SIZES = ['xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl', 'mega'] as const;
+export const TYPE_WEIGHTS = ['300', '400', '500', '600', '700', '800', '900'] as const;
+/** Ajuste tipográfico parcial: cada propriedade ausente herda do nível de cima. */
+export const typePatchSchema = z.object({
+  font: z.enum(FONT_IDS).optional(),
+  size: z.enum(TYPE_SIZES).optional(),
+  weight: z.enum(TYPE_WEIGHTS).optional(),
+  color: hexColor.optional(),
+  italic: z.boolean().optional(),
+  underline: z.boolean().optional(),
+  align: z.enum(['start', 'center', 'end']).optional(),
+  case: z.enum(['none', 'upper', 'lower', 'capitalize']).optional(),
+  tracking: z.number().int().min(-10).max(40).optional(),      // centésimos de em
+  leading: z.number().int().min(80).max(200).optional(),       // % do tamanho
+  fill: z.enum(['solid', 'none', 'gradient']).optional(),
+  c1: hexColor.optional(), c2: hexColor.optional(),
+  stroke: z.number().int().min(0).max(6).optional(),
+  strokeColor: hexColor.optional()
+}).strict().superRefine((v, ctx) => { if (v.fill === 'none' && !v.stroke) ctx.addIssue({ code: 'custom', message: 'Texto só com contorno precisa de espessura do contorno' }); });
+export type TypePatch = z.infer<typeof typePatchSchema>;
+const focal = z.object({ x: z.number().int().min(0).max(100).default(50), y: z.number().int().min(0).max(100).default(50) }).strict();
+/** Fundo universal (seção, contêiner, célula). 'inherit' = não muda nada. Separado do fundo da área da foto (photoBg). */
+export const bgSchema = z.object({
+  kind: z.enum(['inherit', 'transparent', 'color', 'gradient', 'image', 'video']).default('inherit'),
+  c1: hexColor.default('#1c1c21'), c2: hexColor.default('#060608'),
+  angle: z.number().int().min(0).max(360).default(160),
+  image: optMedia, imageMobile: optMedia,
+  video: optMedia, poster: optMedia,
+  fit: z.enum(['cover', 'contain']).default('cover'),
+  pos: focal.default({ x: 50, y: 50 }), posMobile: focal.nullable().default(null),
+  zoom: z.number().int().min(100).max(200).default(100),
+  blur: z.number().int().min(0).max(20).default(0),
+  opacity: z.number().int().min(10).max(100).default(100),
+  overlay: z.number().int().min(0).max(90).default(0),         // véu escuro para leitura (%)
+  overlayColor: hexColor.default('#000000')
+}).strict().superRefine((b, ctx) => {
+  if (b.kind === 'image' && !b.image) ctx.addIssue({ code: 'custom', message: 'Escolha a foto do fundo' });
+  if (b.kind === 'video' && !b.video) ctx.addIssue({ code: 'custom', message: 'Envie o vídeo do fundo' });
+});
+export type Bg = z.infer<typeof bgSchema>;
+export const lookSchema = z.object({
+  typo: z.object({ title: typePatchSchema.nullable().default(null), text: typePatchSchema.nullable().default(null) }).strict().nullable().default(null),
+  bg: bgSchema.nullable().default(null),
+  pad: z.enum(['inherit', 'none', 'sm', 'md', 'lg']).default('inherit'),
+  radius: z.enum(['inherit', 'none', 'sm', 'md', 'lg', 'xl']).default('inherit'),
+  border: z.enum(['inherit', 'none', 'line', 'accent']).default('inherit'),
+  shadow: z.enum(['inherit', 'none', 'soft', 'deep']).default('inherit'),
+  textColor: hexColor.or(z.literal('')).default(''),
+  mobile: z.object({ align: z.enum(['inherit', 'start', 'center']).default('inherit'), pad: z.enum(['inherit', 'none', 'sm', 'md']).default('inherit'), scale: z.number().int().min(60).max(100).default(100) }).strict().nullable().default(null)
+}).strict();
+export type Look = z.infer<typeof lookSchema>;
+/** Identidade tipográfica do site inteiro (nível global da herança). 'inherit' = segue a fonte principal. */
+const fontOrInherit = z.enum(FONT_IDS).or(z.literal('inherit'));
+export const typographySchema = z.object({
+  body: z.enum(FONT_IDS).default('system'),
+  heading: fontOrInherit.default('inherit'),
+  subheading: fontOrInherit.default('inherit'),
+  price: fontOrInherit.default('inherit'),
+  button: fontOrInherit.default('inherit'),
+  baseSize: z.number().int().min(14).max(19).default(16),
+  bodyWeight: z.enum(['300', '400', '500']).default('400'),
+  headWeight: z.enum(['inherit', '500', '600', '700', '800', '900']).default('inherit'),
+  tracking: z.number().int().min(-6).max(12).default(0),       // títulos, centésimos de em
+  leading: z.number().int().min(130).max(190).default(150)     // texto, %
+}).strict();
+export type Typography = z.infer<typeof typographySchema>;
+export const TYPOGRAPHY_DEFAULT: Typography = { body: 'system', heading: 'inherit', subheading: 'inherit', price: 'inherit', button: 'inherit', baseSize: 16, bodyWeight: '400', headWeight: 'inherit', tracking: 0, leading: 150 };
+
 const base = {
+  look: lookSchema.nullable().default(null),
   id: uid,
   span: z.enum(['full', 'two-thirds', 'half', 'third']).default('full'),
   align: z.enum(['start', 'center']).default('start'),
@@ -249,7 +328,6 @@ export const catalogLookSchema = z.object({
 /* ---------- tipografia ----------
    Fontes da biblioteca da loja (public/fonts, licenças OFL/Apache) e estilo de cada linha de um título. Só valores
    fechados ou cores #rrggbb: nada de CSS livre. 'system' = a fonte da loja. */
-export const FONT_IDS = ['system', 'unbounded', 'syncopate', 'space-grotesk', 'montserrat', 'inter', 'bebas-neue', 'sora', 'manrope', 'archivo-black', 'outfit'] as const;
 export const typeStyleSchema = z.object({
   font: z.enum(FONT_IDS).default('system'),
   size: z.enum(['xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl', 'mega']).default('xl'),
@@ -268,7 +346,8 @@ export const typeStyleSchema = z.object({
   width: z.enum(['auto', 'narrow', 'medium', 'wide']).default('auto')
 }).strict().superRefine((v, ctx) => { if (v.fill === 'none' && !v.stroke) ctx.addIssue({ code: 'custom', message: 'Texto sem preenchimento precisa de contorno' }); });
 export const HEADLINE_ROLES = ['eyebrow', 'title', 'title2', 'subtitle', 'text'] as const;
-export const BENTO_KINDS = ['product', 'category', 'brand', 'shelf', 'promotion', 'image', 'video', 'text', 'benefit', 'contact', 'countdown', 'specs', 'list'] as const;
+export const BENTO_KINDS = ['product', 'category', 'brand', 'shelf', 'promotion', 'image', 'video', 'text', 'benefit', 'contact', 'countdown', 'specs', 'list', 'highlight'] as const;
+export const BENTO_TEMPLATES = ['auto', 'main-sides', 'main-three', 'grid-2x2', 'grid-3x2', 'two-h', 'main-top', 'three-v', 'asym', 'editorial'] as const;
 export const bentoTileSchema = z.object({
   id: uid,
   kind: z.enum(BENTO_KINDS).default('text'),
@@ -281,13 +360,26 @@ export const bentoTileSchema = z.object({
   icon: z.enum(INST_ICONS).nullable().default(null),
   until: iso,                                          // temporizador do bloco
   button: button.nullable().default(null),
-  link: linkSchema.nullable().default(null),           // bloco inteiro clicável (sem botão)
+  link: linkSchema.or(z.object({ kind: z.literal('url'), url: z.string().trim().max(300).url().refine(u => /^https:\/\/[^\s/$.?#].[^\s]*$/i.test(u), 'Use um endereço que comece com https://') }).strict()).nullable().default(null), // bloco inteiro clicável (sem botão); 'url' só https://
   tone: z.enum(['panel', 'deep', 'brand', 'accent', 'light', 'glow']).default('panel'),
   valign: z.enum(['start', 'center', 'end']).default('end'),
   align: z.enum(['start', 'center']).default('start'),
   items: z.array(req(120)).max(8).default([]),          // kind 'list': lista de benefícios
   specs: z.number().int().min(1).max(8).default(4),     // kind 'specs': quantas linhas da ficha
-  mobileOrder: z.number().int().min(0).max(12).default(0) // 0 = a mesma ordem do computador
+  mobileOrder: z.number().int().min(0).max(12).default(0), // 0 = a mesma ordem do computador
+  // Bento 2.0: personalização individual da célula (tudo opcional; ausente = como antes).
+  subtitle: text(160).default(''),
+  badge: text(30).default(''),
+  showPrice: z.boolean().default(false),       // produto: preço público (respeita a política de preço)
+  showDiscount: z.boolean().default(false),    // produto: preço anterior riscado, quando houver oferta
+  bg: bgSchema.nullable().default(null),       // fundo próprio da célula (cor, degradê, foto, vídeo de fundo)
+  overlay: z.number().int().min(0).max(90).default(0),
+  textColor: hexColor.or(z.literal('')).default(''),
+  imgPos: z.enum(['center', 'top', 'bottom', 'left', 'right']).default('center'),
+  imgScale: z.number().int().min(60).max(140).default(100),
+  anim: z.enum(['none', 'fade', 'rise', 'zoom']).default('none'),
+  typo: z.object({ title: typePatchSchema.nullable().default(null), text: typePatchSchema.nullable().default(null) }).strict().nullable().default(null),
+  hideMobile: z.boolean().default(false)
 }).strict().superRefine((t, ctx) => {
   const need = (m: string) => ctx.addIssue({ code: 'custom', message: m });
   if (t.kind === 'list' && !t.items.length) need('Escreva os itens da lista');
@@ -295,7 +387,7 @@ export const bentoTileSchema = z.object({
   if (t.kind === 'image' && !t.image) need('Escolha a foto do bloco');
   if (t.kind === 'video' && !t.video) need('Envie o vídeo do bloco');
   if (t.kind === 'countdown' && !t.until) need('Escolha quando a contagem termina');
-  if (['text', 'benefit'].includes(t.kind) && !t.title) need('Escreva o título do bloco');
+  if (['text', 'benefit', 'highlight'].includes(t.kind) && !t.title) need('Escreva o título do bloco');
   if ((t.image || t.imageMobile) && !t.alt && !t.title) need('Descreva a foto do bloco');
   if (t.button && t.link) need('Use botão ou bloco clicável, não os dois');
 });
@@ -363,8 +455,13 @@ export const componentSchema = z.discriminatedUnion('type', [
     eyebrow: text(60).default(''), title: text(160).default(''), accent: text(120).default(''),
     tiles: z.array(bentoTileSchema).min(1).max(12),
     // Mosaico: modelo de composição dos primeiros blocos (os demais seguem em grade); 'auto' = encaixe livre.
-    template: z.enum(['auto', 'main-sides', 'two-h', 'main-top', 'three-v', 'asym', 'editorial']).default('auto'),
+    template: z.enum(BENTO_TEMPLATES).default('auto'),
     invert: z.boolean().default(false),
+    main: z.string().regex(/^[a-zA-Z0-9_-]{0,40}$/).default(''),   // célula de destaque principal ('' = a primeira)
+    mobile: z.enum(['auto', 'stack', 'two', 'carousel']).default('auto'),
+    // Fotos dos produtos das células: as mesmas opções das prateleiras (sem fundo, integração, escolha, escala).
+    photo: shelfPhotoSchema.nullable().default(null),
+    photoBg: photoBgSchema.nullable().default(null),
     productId: slug.or(z.literal('')).default(''),       // produto-fonte dos blocos de produto/ficha sem produto próprio
     height: z.enum(['sm', 'md', 'lg']).default('md'),
     gap: z.enum(['tight', 'normal', 'airy']).default('normal')
@@ -467,6 +564,7 @@ export const componentSchema = z.discriminatedUnion('type', [
     for (const it of v.items) if (new Set(it.images.map((x: any) => x.color)).size !== it.images.length) ctx.addIssue({ code: 'custom', message: 'Duas fotos para a mesma cor' });
   }
   if (v.type === 'bento' && new Set(v.tiles.map((x: any) => x.id)).size !== v.tiles.length) ctx.addIssue({ code: 'custom', message: 'Bloco repetido' });
+  if (v.type === 'bento' && v.main && !v.tiles.some((x: any) => x.id === v.main)) ctx.addIssue({ code: 'custom', message: 'O destaque principal precisa ser uma célula do Bento' });
   if (v.type === 'bento') for (const t of v.tiles) if ((t.kind === 'product' || t.kind === 'specs') && !t.productId && !v.productId) ctx.addIssue({ code: 'custom', message: 'Escolha o produto do bloco (ou o produto da composição)' });
   if (v.type === 'headline') {
     if (new Set(v.lines.map((x: any) => x.id)).size !== v.lines.length) ctx.addIssue({ code: 'custom', message: 'Linha repetida' });
@@ -486,6 +584,8 @@ export const sectionSchema = z.object({
   visibility,
   startsAt: iso,
   endsAt: iso,
+  // Fundo externo da seção (cor, degradê, foto ou vídeo), além dos fundos prontos de 'background'.
+  look: z.object({ bg: bgSchema.nullable().default(null), typo: z.object({ title: typePatchSchema.nullable().default(null), text: typePatchSchema.nullable().default(null) }).strict().nullable().default(null) }).strict().nullable().default(null),
   components: z.array(componentSchema).max(40)
 }).strict().refine(s => !s.startsAt || !s.endsAt || s.startsAt < s.endsAt, { message: 'Período inválido' })
   .refine(s => !hasCatalog(s) || (s.components.length === 1 && s.visibility === 'all' && !s.startsAt && !s.endsAt),

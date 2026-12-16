@@ -1,0 +1,79 @@
+/* Motor universal de aparência (public/js/look.js). Carregado depois dos demais estilos da loja.
+   Especificidade em degraus para a herança: global (html.ty-*) → componente (.lk-*) → elemento (.ff-*[class],
+   estilos do próprio texto). Cada regra só existe quando a opção foi escolhida (classe presente). */
+
+/* ---------- 1. identidade global ---------- */
+html.ty-head :is(h1, h2, h3, h4) { font-family: var(--ty-head); }
+html.ty-sub :is(.bc-sub, .shelf-sub, .hero-sub, .sec-sub, .cin-text, .hl-subtitle) { font-family: var(--ty-sub); }
+html.ty-price :is(.price, .spot-price, .fin-price, .pdp-price, .bt-price) { font-family: var(--ty-price); }
+html.ty-btn :is(.btn, .chip) { font-family: var(--ty-btn); }
+html.ty-hw :is(h1, h2, h3, h4) { font-weight: var(--ty-hw); }
+html.ty-tr :is(h1, h2, h3, h4) { letter-spacing: var(--ty-tr); }
+html.ty-bw body { font-weight: var(--ty-bw); }
+html.ty-lh body { line-height: var(--ty-lh); }
+
+/* ---------- 2. aparência do componente / seção / célula ---------- */
+/* Títulos (t) e textos (b) dentro do contêiner. Preço, botões e selos ficam com a regra deles. */
+.lk-t-ff :is(h1, h2, h3, h4, .bt-title) { font-family: var(--lk-t-ff); }
+.lk-t-fs :is(h1, h2, h3, h4, .bt-title) { font-size: var(--lk-t-fs); }
+.lk-t-fw :is(h1, h2, h3, h4, .bt-title) { font-weight: var(--lk-t-fw); }
+.lk-t-col :is(h1, h2, h3, h4, .bt-title) { color: var(--lk-t-col); }
+.lk-t-it :is(h1, h2, h3, h4, .bt-title) { font-style: italic; }
+.lk-t-noit :is(h1, h2, h3, h4, .bt-title) { font-style: normal; }
+.lk-t-ul :is(h1, h2, h3, h4, .bt-title) { text-decoration: underline; text-decoration-thickness: .06em; text-underline-offset: .14em; }
+.lk-t-al :is(h1, h2, h3, h4, .bt-title) { text-align: var(--lk-t-al); }
+.lk-t-tt :is(h1, h2, h3, h4, .bt-title) { text-transform: var(--lk-t-tt); }
+.lk-t-ls :is(h1, h2, h3, h4, .bt-title) { letter-spacing: var(--lk-t-ls); }
+.lk-t-lh :is(h1, h2, h3, h4, .bt-title) { line-height: var(--lk-t-lh); }
+.lk-t-grad :is(h1, h2, h3, h4, .bt-title) { background: linear-gradient(100deg, var(--lk-t-g1), var(--lk-t-g2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lk-t-hollow :is(h1, h2, h3, h4, .bt-title) { color: transparent; }
+.lk-t-stroke :is(h1, h2, h3, h4, .bt-title) { -webkit-text-stroke: var(--lk-t-sw) var(--lk-t-sc); paint-order: stroke fill; }
+
+.lk-b-ff :is(p, li, dd, dt, blockquote, .bt-text, .rich):not(.price, .spot-price, .fin-price, .bt-price, .badge, .btn) { font-family: var(--lk-b-ff); }
+.lk-b-fs :is(p, li, dd, blockquote, .bt-text):not(.price, .spot-price, .fin-price, .bt-price, .badge, .btn) { font-size: var(--lk-b-fs); }
+.lk-b-fw :is(p, li, dd, blockquote, .bt-text):not(.price, .spot-price, .fin-price, .bt-price, .badge, .btn) { font-weight: var(--lk-b-fw); }
+.lk-b-col :is(p, li, dd, dt, blockquote, .bt-text):not(.price, .spot-price, .fin-price, .bt-price, .badge, .btn) { color: var(--lk-b-col); }
+.lk-b-it :is(p, li, dd, blockquote, .bt-text):not(.price, .badge, .btn) { font-style: italic; }
+.lk-b-ul :is(p, li, dd, blockquote, .bt-text):not(.price, .badge, .btn) { text-decoration: underline; text-underline-offset: .16em; }
+.lk-b-al :is(p, li, dd, blockquote, .bt-text) { text-align: var(--lk-b-al); }
+.lk-b-tt :is(p, li, dd, blockquote, .bt-text):not(.price, .badge, .btn) { text-transform: var(--lk-b-tt); }
+.lk-b-ls :is(p, li, dd, blockquote, .bt-text):not(.price, .badge, .btn) { letter-spacing: var(--lk-b-ls); }
+.lk-b-lh :is(p, li, dd, blockquote, .bt-text) { line-height: var(--lk-b-lh); }
+.lk-b-grad :is(p, .bt-text):not(.price, .badge, .btn) { background: linear-gradient(100deg, var(--lk-b-g1), var(--lk-b-g2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lk-b-hollow :is(p, .bt-text):not(.price, .badge, .btn) { color: transparent; }
+.lk-b-stroke :is(p, .bt-text):not(.price, .badge, .btn) { -webkit-text-stroke: var(--lk-b-sw) var(--lk-b-sc); paint-order: stroke fill; }
+
+.lk-text { color: var(--lk-text); }
+.lk-text :is(h1, h2, h3, h4, p, li, .muted, .bc-sub, .shelf-sub, .bt-text) { color: inherit; }
+
+/* Contêiner: espaçamento interno, cantos, borda, sombra. */
+.lk-pad-none { padding: 0 !important; }
+.lk-pad-sm { padding: 16px; } .lk-pad-md { padding: clamp(20px, 3vw, 32px); } .lk-pad-lg { padding: clamp(28px, 5vw, 56px); }
+.lk-radius-none { border-radius: 0; } .lk-radius-sm { border-radius: 10px; } .lk-radius-md { border-radius: 18px; } .lk-radius-lg { border-radius: 26px; } .lk-radius-xl { border-radius: 36px; }
+.lk-border-none { border: 0 !important; } .lk-border-line { border: 1px solid var(--line-2); } .lk-border-accent { border: 1px solid var(--accent); }
+.lk-shadow-none { box-shadow: none !important; } .lk-shadow-soft { box-shadow: 0 12px 34px rgba(0, 0, 0, .28); } .lk-shadow-deep { box-shadow: 0 26px 70px rgba(0, 0, 0, .5); }
+:is(.lk-radius-sm, .lk-radius-md, .lk-radius-lg, .lk-radius-xl) { overflow: clip; }
+
+@media (max-width: 700px) {
+  .lk-m-al-start, .lk-m-al-start :is(h1, h2, h3, h4, p, .bt-title, .bt-text) { text-align: start; }
+  .lk-m-al-center, .lk-m-al-center :is(h1, h2, h3, h4, p, .bt-title, .bt-text) { text-align: center; }
+  .lk-m-pad-none { padding: 0 !important; } .lk-m-pad-sm { padding: 12px !important; } .lk-m-pad-md { padding: 20px !important; }
+  .lk-m-scale :is(h1, h2, h3, .bt-title) { zoom: var(--lk-m-scale); }
+  /* Palavra longa em fonte larga nunca empurra a página para o lado. */
+  .lk :is(h1, h2, h3, h4, .bt-title) { overflow-wrap: break-word; max-width: 100%; }
+}
+
+/* ---------- fundo universal ---------- */
+.ubg { position: relative; isolation: isolate; }
+.ubg-clear { background: transparent !important; }
+.ubg-layer { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; opacity: var(--ubg-op, 1); pointer-events: none; }
+.ubg-layer :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--ubg-x, 50%) var(--ubg-y, 50%);
+  transform: scale(var(--ubg-zoom, 1)); transform-origin: var(--ubg-x, 50%) var(--ubg-y, 50%); filter: blur(var(--ubg-blur, 0)); }
+.ubg-layer picture { position: absolute; inset: 0; }
+.ubg-layer.fit-contain :is(img, video) { object-fit: contain; }
+.ubg-veil { position: absolute; inset: 0; }
+@media (max-width: 700px) {
+  .ubg-layer :is(img, video) { object-position: var(--ubg-xm, var(--ubg-x, 50%)) var(--ubg-ym, var(--ubg-y, 50%)); transform-origin: var(--ubg-xm, var(--ubg-x, 50%)) var(--ubg-ym, var(--ubg-y, 50%)); }
+}
+/* Seção com fundo próprio: o fundo pronto ('bg-*') sai para não competir. */
+.bsec.ubg { background: none; }
