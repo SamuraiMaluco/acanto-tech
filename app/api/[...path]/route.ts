@@ -8,6 +8,11 @@ import {commerceAdmin} from '../../../lib/commerce-admin';
 import {upload,uploadVideo,readMedia,storeImage,mediaEtag,imageCache,VIDEO_MAX} from '../../../lib/storage';
 import {cleanName} from '../../../lib/media-meta';
 import {versionMediaUrls} from '../../../lib/media-urls';
+import {themesSchema,activeThemeIdentity} from '../../../lib/site-schema';
+import {THEMES_KEY} from '../../../lib/site-routes';
+// Campanha de tema ativa agora troca a identidade publicada só enquanto durar (sem gravar nada: no fim, volta sozinha).
+async function loadThemes(){try{const r=await db.siteSetting.findUnique({where:{key:THEMES_KEY}});return r?themesSchema.parse(JSON.parse(r.value)):null}catch{return null}}
+function withCampaignTheme(t:any,settings:any){const id=activeThemeIdentity(t);return id?{...settings,identity:id,identityCampaign:true}:settings}
 import {publicPromotions} from '../../../lib/site';
 import {siteRoute} from '../../../lib/site-routes';
 import {activeBlocks,blockSchema,offerPrice} from '../../../lib/content';
@@ -43,7 +48,7 @@ async function handle(req:NextRequest,context:{params:Promise<{path:string[]}>})
    // Prateleiras chegam com a lista final de produtos; a configuração do desconto não sai (as ofertas já trazem o resultado).
    const sections=(c.sections as any[]).map(s=>({...s,components:s.components.map((k:any)=>k.type!=='products'?k:{id:k.id,type:k.type,span:k.span,align:k.align,animation:k.animation,visibility:k.visibility,startsAt:k.startsAt,endsAt:k.endsAt,title:k.title,subtitle:k.subtitle,layout:k.layout,priceDisplay:k.priceDisplay,photoBg:k.photoBg??null,photo:k.photo??null,productIds:resolveShelf(k,pubList,c.cats).filter(id=>!k.hidden.includes(id)),offerId:k.discount?.enabled?'prateleira-'+s.id+'-'+k.id:''})}));
    const promotions=publicPromotions(c.promos as any,show).map((pr:any)=>({...pr,items:pr.items.map((i:any)=>priced.has(i.productId)||i.mode==='percent'?i:{...i,value:0})}));
-   return json(await versionMediaUrls({categories:c.cats,serverTime:Date.now(),blocks:blocks.map(b=>({...b,discounts:{}})),sections,promotions,offers:publicOffers(c.offers,priced),products,showPrices:show,settings:publicSettings(c.settings,show,{products:new Set(products.map((x:any)=>x.id)),sections:new Set(sections.map((x:any)=>x.id)),promotions:new Set(promotions.map((x:any)=>x.id)),cats:new Set(c.cats.map((x:any)=>x.id)),brands:new Set(products.map((x:any)=>String(x.brand||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')).filter(Boolean))})}));
+   return json(await versionMediaUrls({categories:c.cats,serverTime:Date.now(),blocks:blocks.map(b=>({...b,discounts:{}})),sections,promotions,offers:publicOffers(c.offers,priced),products,showPrices:show,settings:withCampaignTheme(await loadThemes(),publicSettings(c.settings,show,{products:new Set(products.map((x:any)=>x.id)),sections:new Set(sections.map((x:any)=>x.id)),promotions:new Set(promotions.map((x:any)=>x.id)),cats:new Set(c.cats.map((x:any)=>x.id)),brands:new Set(products.map((x:any)=>String(x.brand||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')).filter(Boolean))}))}));
   }
   if(p.startsWith('media/')&&method==='GET'){
    const id=p.split('/')[1];if(!uuid.test(id))return fail(404,'Mídia não encontrada');

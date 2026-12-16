@@ -670,11 +670,9 @@
     draw(); return box;
   }
   /* ---------- tipografia: biblioteca de fontes, editor por linha e modelos prontos ---------- */
-  var FONT_LIB = [['system', 'Padrão da loja', 'Comercial'], ['outfit', 'Outfit', 'Comercial'], ['poppins', 'Poppins', 'Comercial'], ['roboto', 'Roboto', 'Comercial'],
-    ['inter', 'Inter', 'Minimalista'], ['manrope', 'Manrope', 'Minimalista'], ['dm-sans', 'DM Sans', 'Minimalista'],
-    ['unbounded', 'Unbounded', 'Futurista'], ['syncopate', 'Syncopate', 'Futurista'], ['syne', 'Syne', 'Futurista'], ['space-grotesk', 'Space Grotesk', 'Tecnológica'], ['sora', 'Sora', 'Tecnológica'],
-    ['archivo-black', 'Archivo Black', 'Industrial'], ['oswald', 'Oswald', 'Industrial'], ['montserrat', 'Montserrat', 'Editorial'], ['playfair-display', 'Playfair Display', 'Editorial'], ['bebas-neue', 'Bebas Neue', 'Monumental']];
-  var FONT_GROUPS = ['Comercial', 'Minimalista', 'Futurista', 'Tecnológica', 'Industrial', 'Editorial', 'Monumental'];
+  // Biblioteca de fontes: lista única em public/js/fonts.js (a mesma da loja e do servidor).
+  var FONT_LIB = window.AcantoFonts.list.map(function (f) { return [f[0], f[1], f[2]]; });
+  var FONT_GROUPS = window.AcantoFonts.groups;
   function ts(o) { return Object.assign({ font: 'system', size: 'xl', weight: '700', color: '', opacity: 100, tracking: 0, leading: 100, case: 'none', fill: 'solid', c1: '#f7d046', c2: '#f5f5f7', stroke: 0, strokeColor: '#f5f5f7', shadow: 'none', anim: 'none', width: 'auto' }, o || {}); }
   function hlLine(role, text, st) { return { id: uid(), role: role, text: text || '', style: ts(st) }; }
   var ROLE_NAMES = { eyebrow: 'Antetítulo', title: 'Título principal', title2: 'Título secundário', subtitle: 'Subtítulo', text: 'Descrição' };
@@ -1433,7 +1431,7 @@
     // Precisa ser IGUAL a PAGE_SETTINGS em lib/site-routes.ts (o servidor aceita e publica exatamente estas chaves).
     // Sem 'hero' aqui, depois de publicar (o rascunho é apagado) o editor abria o carrossel vazio, embora a loja
     // mostrasse os slides publicados, e editar recomeçava do zero. Teste: tests/static.test.cjs.
-    var PAGE_KEYS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero', 'photoStage', 'productPage', 'footer', 'typography'];
+    var PAGE_KEYS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero', 'photoStage', 'productPage', 'footer', 'identity'];
     function pick(src) { var o = {}; PAGE_KEYS.forEach(function (k) { if (src && src[k] !== undefined) o[k] = clone(src[k]); }); return o; }
     var liveSettings = pick(data.settings || {});
     function pageSettings() { return Object.assign({}, liveSettings, w.settings || {}); }
@@ -1482,7 +1480,8 @@
     function previewList() { return w.sections.map(function (x) { return Object.assign({ id: x.id, __hidden: x.hidden }, x.payload); }); }
     // Componentes incompletos aparecem marcados na prévia: a loja só recebe o que passa na publicação.
     function issues() { var o = {}; w.sections.forEach(function (x) { x.payload.components.forEach(function (c) { var m = checkComponent(c); if (m) o[x.id + ':' + c.id] = m; }); }); return o; }
-    function refreshPreview() { pv.update({ sections: previewList(), promotions: livePromos('', null), settings: pageSettings(), edit: { issues: issues(), footer: panelMode === 'footer', catRow: panelMode === 'catrow' ? catRow : null, selected: panelMode === 'catrow' || panelMode === 'footer' ? null : panelMode === 'inst' ? (instIndex(instOpen) > -1 ? w.sections[instIndex(instOpen)].id : '__' + instOpen) : sel >= 0 && w.sections[sel] ? w.sections[sel].id : panelMode === 'catalog' ? '__catalog' : null, component: sel >= 0 && w.sections[sel] && openComp >= 0 && w.sections[sel].payload.components[openComp] ? w.sections[sel].payload.components[openComp].id : null } }); }
+    var identityView = null; // prévia de identidade alternativa (publicada ou tema), sem mexer no rascunho
+    function refreshPreview() { pv.update({ sections: previewList(), promotions: livePromos('', null), settings: identityView ? Object.assign({}, pageSettings(), { identity: identityView.value }) : pageSettings(), edit: { issues: issues(), footer: panelMode === 'footer', catRow: panelMode === 'catrow' ? catRow : null, selected: panelMode === 'catrow' || panelMode === 'footer' ? null : panelMode === 'inst' ? (instIndex(instOpen) > -1 ? w.sections[instIndex(instOpen)].id : '__' + instOpen) : sel >= 0 && w.sections[sel] ? w.sections[sel].id : panelMode === 'catalog' ? '__catalog' : null, component: sel >= 0 && w.sections[sel] && openComp >= 0 && w.sections[sel].payload.components[openComp] ? w.sections[sel].payload.components[openComp].id : null } }); }
 
     /* ----- ações vindas da página (clique na prévia) ----- */
     pv.onEdit(function (m) {
@@ -1654,7 +1653,7 @@
       FIXED.forEach(function (label, i) {
         if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'hero' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'hero'; drawPanel(); refreshPreview(); pv.focus('inicio'); } }, [svg('pencil'), h('span', { text: label })]));
         if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'carousel' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'carousel'; tab = 'conteudo'; drawPanel(); refreshPreview(); pv.focus('carousel'); } }, [svg('pencil'), h('span', { text: 'Carrossel do topo' })]));
-        if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'identity' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'identity'; drawPanel(); refreshPreview(); } }, [svg('pencil'), h('span', { text: 'Identidade visual (fontes do site)' })]));
+        if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'identity' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'identity'; drawPanel(); refreshPreview(); } }, [svg('pencil'), h('span', { text: 'Identidade visual' })]));
         if (i === 0) list.append(h('button', { type: 'button', class: 've-fixed ve-fixed-edit' + (panelMode === 'photos' ? ' on' : ''), onclick: function () { sel = -1; panelMode = 'photos'; drawPanel(); refreshPreview(); pv.focus('catalogo'); } }, [svg('pencil'), h('span', { text: 'Fotos dos produtos' })]));
         else if (i === 2) { if (catIndex() < 0) list.append(catalogRow(-1)); }
         else if (i === 3) { if (instIndex('howto') < 0) list.append(instRow('howto', -1)); if (instIndex('about') < 0) list.append(instRow('about', -1)); }
@@ -2035,28 +2034,171 @@
         h('p', { class: 'muted', text: 'Gerada pelo catálogo completo com os produtos publicados desta categoria. Aqui muda só a aparência dela; as outras categorias continuam como estão.' })]), body);
     }
     /* ----- Fotos dos produtos: fundo dos cards, prateleiras, galeria e (opcional) carrossel do topo ----- */
-    /* Central de identidade visual: tipografia do site inteiro (nível global da herança). Componentes e elementos
-       com tipografia própria continuam com ela; o resto acompanha. Vale ao publicar, como o restante da página. */
-    var TY_DEFAULT = { body: 'system', heading: 'inherit', subheading: 'inherit', price: 'inherit', button: 'inherit', baseSize: 16, bodyWeight: '400', headWeight: 'inherit', tracking: 0, leading: 150 };
+    /* ===== Central de identidade visual (nível global da herança) =====
+       Original do Acanto Tech → identidade global → componente → elemento. Cada valor aqui é opcional: vazio =
+       original. Fica no rascunho da página (prévia ao vivo, publicar, descartar) como o resto do editor. Temas e
+       campanhas são uma biblioteca à parte (/api/admin/themes), gravada na hora; aplicar um tema só muda o rascunho. */
+    var ORIGINAL_COLORS = { primary: '#f7d046', primaryInk: '#1a1500', secondary: '#3d3d43', accent: '#f7d046', bg: '#0b0b0d', bg2: '#0e0e10', card: '#161618', text: '#f5f5f7', text2: '#c7c7cc',
+      heading: '#f5f5f7', link: '#f5f5f7', price: '#f5f5f7', discount: '#f7d046', badge: '#f7d046', badgeInk: '#1a1500', border: '#2a2a2e', divider: '#2a2a2e', icon: '#f5f5f7',
+      btn: '#f7d046', btnInk: '#1a1500', btn2: '#3d3d43', btn2Ink: '#f5f5f7', hover: '#f7d046', focus: '#f7d046', success: '#25d366', error: '#ff6b5e', warning: '#f7d046', info: '#64a8ff',
+      headerBg: '#0b0b0d', headerText: '#f5f5f7', footerBg: '#0e0e10', footerText: '#8e8e93' };
+    var COLOR_GROUPS = [
+      ['Marca', [['primary', 'Cor primária (marca)'], ['primaryInk', 'Texto sobre a primária'], ['secondary', 'Cor secundária (chips, contornos)'], ['accent', 'Cor de destaque (etiquetas)']]],
+      ['Fundos', [['bg', 'Fundo principal do site'], ['bg2', 'Fundo secundário'], ['card', 'Fundo dos cards e painéis']]],
+      ['Textos', [['text', 'Texto principal'], ['text2', 'Texto secundário'], ['heading', 'Títulos'], ['link', 'Links']]],
+      ['Comércio', [['price', 'Preços'], ['discount', 'Descontos'], ['badge', 'Selos promocionais'], ['badgeInk', 'Texto dos selos']]],
+      ['Linhas e ícones', [['border', 'Bordas'], ['divider', 'Divisores'], ['icon', 'Ícones']]],
+      ['Estados', [['hover', 'Passar o mouse'], ['focus', 'Foco do teclado'], ['success', 'Sucesso'], ['error', 'Erro'], ['warning', 'Alerta'], ['info', 'Informação']]]];
+    var TYPE_DEFAULT = { body: 'system', heading: 'inherit', subheading: 'inherit', price: 'inherit', button: 'inherit', menu: 'inherit', description: 'inherit', baseSize: 16, bodyWeight: '400', headWeight: 'inherit', tracking: 0, leading: 150, headCase: 'inherit' };
+    var SHAPE_ORIGINAL = { radiusCard: 20, radiusButton: 40, border: 1, shadow: 'none', cardPad: 22, sectionGap: 72, maxWidth: 1180, productGap: 18, buttonHeight: 44, buttonStyle: 'solid', iconSize: 100, transition: 100, headerBlur: true };
+    // Pontos de partida prontos (não ficam gravados até você salvar ou aplicar).
+    var PRESET_THEMES = [
+      ['Tema claro', { colors: { bg: '#f5f5f7', bg2: '#ececf0', card: '#ffffff', text: '#111114', text2: '#4a4a52', border: '#d9d9de', headerBg: '#f5f5f7', headerText: '#111114', footerBg: '#ececf0', footerText: '#4a4a52', primary: '#111114', primaryInk: '#ffffff', btn: '#111114', btnInk: '#ffffff', btn2Ink: '#111114', btn2: '#c4c4cc', link: '#111114', price: '#111114' } }],
+      ['Tema escuro', { colors: { bg: '#050506', bg2: '#0a0a0c', card: '#121214', border: '#232327' } }],
+      ['Black Friday', { colors: { bg: '#000000', bg2: '#070707', card: '#111111', primary: '#ff3b30', primaryInk: '#ffffff', btn: '#ff3b30', btnInk: '#ffffff', badge: '#ff3b30', badgeInk: '#ffffff', discount: '#ff453a', price: '#ffffff', accent: '#ff3b30' }, type: { heading: 'bebas-neue', headCase: 'upper' } }],
+      ['Natal', { colors: { primary: '#d4af37', primaryInk: '#1a1200', bg: '#0b1410', bg2: '#0e1913', card: '#14211a', accent: '#e05a4f', badge: '#c62f2f', badgeInk: '#ffffff', discount: '#e05a4f' }, type: { heading: 'playfair-display' } }],
+      ['Queima de estoque', { colors: { primary: '#ff9500', primaryInk: '#1a0d00', btn: '#ff9500', btnInk: '#1a0d00', badge: '#ff9500', badgeInk: '#1a0d00', discount: '#ff9f0a', accent: '#ff9500' }, type: { heading: 'oswald', headCase: 'upper' } }]];
+    function emptyIdentity() { return { colors: {}, type: clone(TYPE_DEFAULT), shape: {} }; }
+    function normIdentity(x) { var o = emptyIdentity(); if (x) { Object.assign(o.colors, x.colors || {}); Object.assign(o.type, x.type || {}); Object.assign(o.shape, x.shape || {}); } return o; }
+    function isOriginal(x) { var n = normIdentity(x); return !Object.keys(n.colors).length && !Object.keys(n.shape).length && JSON.stringify(n.type) === JSON.stringify(TYPE_DEFAULT); }
+    function lum(hex) { var n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+    function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+    var themesCache = null, idTab = 'cores';
+    async function loadThemes() { try { themesCache = await api('/api/admin/themes'); } catch (e) { themesCache = { themes: [], schedules: [], prev: null, published: null }; } return themesCache; }
+    async function saveThemes(next, msg) { try { themesCache = Object.assign({}, themesCache, await api('/api/admin/themes', { themes: next.themes, schedules: next.schedules })); if (msg) toast(msg); drawPanel(); } catch (e) { /* toast já exibido */ } }
     function drawIdentity() {
-      var cur = pageSettings().typography, t = Object.assign(clone(TY_DEFAULT), cur || {});
-      var save = function () { var same = JSON.stringify(t) === JSON.stringify(TY_DEFAULT); setPage('typography', same ? null : clone(t)); refreshPreview(); };
+      var I = normIdentity(pageSettings().identity), published = liveSettings.identity || null;
+      var save = function () { setPage('identity', isOriginal(I) ? null : clone(I)); refreshPreview(); };
       var redraw = function () { save(); drawPanel(); };
-      var fontOpts = FONT_LIB.map(function (f) { return [f[0], f[1]]; });
-      function role(k, label, hint) {
-        var sample = h('p', { class: 'ty-sample' + (t[k] !== 'inherit' && t[k] !== 'system' ? ' ff-' + t[k] : t[k] === 'inherit' && t.body !== 'system' ? ' ff-' + t.body : ''), text: k === 'price' ? 'R$ 7.499,00 · Ação à vista' : 'Ação, câmera e coração: É você.' });
-        return h('div', { class: 'ty-role' }, [fSelect(t, k, label, (k === 'body' ? [] : [['inherit', 'Igual à fonte principal']]).concat(fontOpts), redraw, hint), sample]);
+      var mark = function (on) { return on ? h('span', { class: 'pill id-custom', text: 'Personalizado' }) : h('span', { class: 'pill id-inh', text: 'Original' }); };
+      function colorRow(k, label) {
+        var cur = I.colors[k], val = cur || ORIGINAL_COLORS[k];
+        var pick = h('input', { type: 'color', value: val, 'aria-label': label });
+        var hex = h('input', { type: 'text', value: cur || '', placeholder: ORIGINAL_COLORS[k], maxlength: '7', class: 'hex-in', 'aria-label': label + ' (código HEX)', spellcheck: 'false' });
+        var set = function (v) { if (/^#[0-9a-fA-F]{6}$/.test(v)) { I.colors[k] = v.toLowerCase(); save(); row.querySelector('.pill').replaceWith(mark(true)); } };
+        pick.addEventListener('input', function () { hex.value = pick.value; set(pick.value); });
+        hex.addEventListener('change', function () { var v = hex.value.trim(); if (v && v[0] !== '#') v = '#' + v; if (/^#[0-9a-fA-F]{6}$/.test(v)) { pick.value = v; set(v); } else { toast('Use o formato #RRGGBB (ex.: #F7D046).', 'warn'); hex.value = I.colors[k] || ''; } });
+        var row = h('div', { class: 'id-color' }, [h('span', { class: 'id-label', text: label }), pick, hex, mark(!!cur),
+          cur ? h('button', { type: 'button', class: 'link-btn', text: 'Restaurar', 'aria-label': 'Restaurar ' + label, onclick: function () { delete I.colors[k]; redraw(); } }) : h('span')]);
+        return row;
       }
-      panel.append(h('div', { class: 've-head' }, [h('button', { type: 'button', class: 'back-link', onclick: function () { panelMode = 'page'; drawPanel(); } }, [svg('left'), 'Página']), h('h2', { text: 'Identidade visual' }),
-          h('p', { class: 'muted', text: 'Fontes e medidas do site inteiro: cabeçalho, vitrines, página do produto, rodapé. O que você personalizou em um item continua valendo nele.' })]),
-        h('div', { class: 've-body' }, [
-          role('body', 'Fonte principal (textos)', 'Todos os textos do site.'), role('heading', 'Fonte dos títulos'), role('subheading', 'Fonte dos subtítulos'), role('price', 'Fonte dos preços'), role('button', 'Fonte dos botões'),
-          h('details', { class: 'opt-more', open: true }, [h('summary', { text: 'Medidas' }),
-            fRange(t, 'baseSize', 'Tamanho base do texto', 14, 19, 1, ' px', save),
-            h('div', { class: 'grid2' }, [fSelect(t, 'bodyWeight', 'Peso do texto', [['300', 'Leve'], ['400', 'Regular'], ['500', 'Médio']], save), fSelect(t, 'headWeight', 'Peso dos títulos', [['inherit', 'O de cada componente'], ['500', 'Médio'], ['600', 'Seminegrito'], ['700', 'Negrito'], ['800', 'Extra negrito'], ['900', 'Black']], save)]),
-            fRange(t, 'tracking', 'Espaço entre letras dos títulos', -6, 12, 1, '', save), fRange(t, 'leading', 'Altura das linhas do texto', 130, 190, 5, '%', save)]),
-          h('p', { class: 'hint', text: 'Fontes hospedadas no próprio site (nada de serviço externo), com todos os acentos do português. Só as fontes em uso são baixadas pelo visitante.' }),
-          h('button', { type: 'button', class: 'btn ghost small', text: 'Restaurar a tipografia padrão do site', onclick: function () { t = clone(TY_DEFAULT); setPage('typography', null); refreshPreview(); drawPanel(); } })]));
+      function warnings() {
+        var c = function (k) { return I.colors[k] || ORIGINAL_COLORS[k]; }, out = [];
+        [['text', 'bg', 'Texto principal sobre o fundo'], ['text2', 'bg', 'Texto secundário sobre o fundo'], ['text', 'card', 'Texto sobre os cards'], ['btnInk', 'btn', 'Texto dos botões'], ['primaryInk', 'primary', 'Texto sobre a cor primária'], ['badgeInk', 'badge', 'Texto dos selos'], ['headerText', 'headerBg', 'Cabeçalho'], ['footerText', 'footerBg', 'Rodapé']]
+          .forEach(function (p) { var r = contrast(c(p[0]), c(p[1])); if (r < 4.5) out.push(p[2] + ': contraste ' + r.toFixed(1) + ':1 (mínimo recomendado 4,5:1)'); });
+        return out.length ? h('div', { class: 've-notice warn', role: 'status' }, [h('b', { text: 'Atenção à leitura' }), h('ul', {}, out.map(function (x) { return h('li', { text: x }); }))]) : h('p', { class: 'hint ok-contrast', text: 'Contraste dos textos dentro do recomendado (4,5:1 ou mais).' });
+      }
+      function fontRole(k, label) {
+        var opts = (k === 'body' ? [] : [['inherit', 'Igual à fonte principal']]).concat(FONT_LIB.map(function (f) { return [f[0], f[1]]; }));
+        var eff = I.type[k] === 'inherit' ? I.type.body : I.type[k];
+        return h('div', { class: 'ty-role' }, [h('div', { class: 'id-head-row' }, [fSelect(I.type, k, label, opts, redraw), mark(I.type[k] !== TYPE_DEFAULT[k])]),
+          h('p', { class: 'ty-sample' + (eff && eff !== 'system' ? ' ff-' + eff : ''), text: k === 'price' ? 'R$ 7.499,00 · 12x sem juros' : k === 'button' ? 'Negociar no WhatsApp' : 'Ação, câmera e coração: É você.' })]);
+      }
+      function shapeRange(k, label, min, max, step, unit, hint) {
+        var on = I.shape[k] !== undefined, o = { v: on ? I.shape[k] : SHAPE_ORIGINAL[k] };
+        var out = h('output', { text: o.v + unit }), inp = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(o.v), 'aria-label': label });
+        inp.addEventListener('input', function () { I.shape[k] = +inp.value; out.textContent = inp.value + unit; save(); });
+        inp.addEventListener('change', function () { drawPanel(); });
+        return fld(label, h('div', { class: 'range-row inh' }, [inp, out, h('span', { class: 'id-head-row' }, [mark(on), on ? h('button', { type: 'button', class: 'link-btn', text: 'Restaurar', onclick: function () { delete I.shape[k]; redraw(); } }) : ''])]), hint);
+      }
+      function shapeSelect(k, label, opts) {
+        var o = { v: I.shape[k] !== undefined ? String(I.shape[k]) : '' };
+        return h('div', { class: 'id-head-row' }, [fSelect(o, 'v', label, [['', 'Original']].concat(opts), function () { if (o.v === '') delete I.shape[k]; else I.shape[k] = o.v === 'true' ? true : o.v === 'false' ? false : o.v; redraw(); }), mark(I.shape[k] !== undefined)]);
+      }
+      var TABS = [['cores', 'Paleta de cores'], ['tipo', 'Tipografia'], ['botoes', 'Botões'], ['cards', 'Cards e prateleiras'], ['imagens', 'Imagens'], ['bordas', 'Bordas e sombras'], ['espacos', 'Espaçamentos'], ['cabecalho', 'Cabeçalho'], ['rodape', 'Rodapé'], ['anim', 'Animações'], ['temas', 'Temas salvos']];
+      var nav = h('div', { class: 'id-tabs', role: 'tablist', 'aria-label': 'Categorias da identidade visual' }, TABS.map(function (t) {
+        return h('button', { type: 'button', role: 'tab', 'aria-selected': String(idTab === t[0]), class: idTab === t[0] ? 'on' : '', text: t[1], onclick: function () { idTab = t[0]; drawPanel(); } });
+      }));
+      var cmp = h('button', { type: 'button', class: 'btn ghost small', 'aria-pressed': String(!!(identityView && identityView.kind === 'published')), text: identityView && identityView.kind === 'published' ? 'Voltar ao rascunho' : 'Comparar com a publicada',
+        onclick: function () { identityView = identityView && identityView.kind === 'published' ? null : { kind: 'published', value: published }; refreshPreview(); drawPanel(); } });
+      var viewNote = identityView ? h('div', { class: 've-notice', role: 'status' }, [h('b', { text: identityView.kind === 'published' ? 'A prévia mostra a aparência PUBLICADA.' : 'A prévia mostra o tema “' + identityView.name + '”.' }),
+        h('p', { class: 'muted small', text: 'Nada foi alterado. O rascunho continua como estava.' }), h('button', { type: 'button', class: 'btn ghost small', text: 'Voltar ao rascunho', onclick: function () { identityView = null; refreshPreview(); drawPanel(); } })]) : null;
+      var body = h('div', { class: 've-body' });
+      panel.append(h('div', { class: 've-head' }, [h('button', { type: 'button', class: 'back-link', onclick: function () { identityView = null; refreshPreview(); panelMode = 'page'; drawPanel(); } }, [svg('left'), 'Página']), h('h2', { text: 'Identidade visual' }),
+          h('p', { class: 'muted', text: 'A aparência da loja inteira. O que você personalizou em um item continua valendo nele. As mudanças ficam no rascunho até você publicar.' }),
+          h('div', { class: 'row-actions' }, [cmp, isOriginal(I) ? '' : h('button', { type: 'button', class: 'link-btn', text: 'Restaurar a identidade original', onclick: async function () { if (await A.confirmDialog('Voltar à identidade original do Acanto Tech?', 'Cores, fontes e medidas voltam ao original no rascunho. Personalizações dos itens continuam. Nada muda na loja até publicar.', 'Restaurar')) { I = emptyIdentity(); redraw(); } } })])]),
+        nav, viewNote || '', body);
+      if (idTab === 'cores') {
+        COLOR_GROUPS.forEach(function (g, gi) { body.append(h('details', { class: 'opt-more', open: gi < 2 }, [h('summary', { text: g[0] + (g[1].some(function (x) { return I.colors[x[0]]; }) ? ' · personalizado' : '') })].concat(g[1].map(function (x) { return colorRow(x[0], x[1]); })))); });
+        body.append(warnings());
+      } else if (idTab === 'tipo') {
+        body.append(fontRole('body', 'Fonte principal (textos)'), fontRole('heading', 'Títulos'), fontRole('subheading', 'Subtítulos'), fontRole('description', 'Descrições'), fontRole('price', 'Preços'), fontRole('button', 'Botões'), fontRole('menu', 'Menus'),
+          h('details', { class: 'opt-more', open: true }, [h('summary', { text: 'Medidas' }), fRange(I.type, 'baseSize', 'Tamanho base do texto', 14, 19, 1, ' px', save),
+            h('div', { class: 'grid2' }, [fSelect(I.type, 'bodyWeight', 'Peso do texto', [['300', 'Leve'], ['400', 'Regular'], ['500', 'Médio']], save), fSelect(I.type, 'headWeight', 'Peso dos títulos', [['inherit', 'O de cada componente'], ['500', 'Médio'], ['600', 'Seminegrito'], ['700', 'Negrito'], ['800', 'Extra negrito'], ['900', 'Black']], save)]),
+            fSelect(I.type, 'headCase', 'Letras dos títulos', [['inherit', 'O de cada componente'], ['none', 'Como escrito'], ['upper', 'MAIÚSCULAS'], ['capitalize', 'Iniciais Maiúsculas']], save),
+            fRange(I.type, 'tracking', 'Espaço entre letras dos títulos', -6, 12, 1, '', save), fRange(I.type, 'leading', 'Altura das linhas do texto', 130, 190, 5, '%', save)]),
+          h('p', { class: 'hint', text: 'Fontes do próprio site (nenhum serviço externo), com todos os acentos do português. O visitante só baixa as fontes em uso.' }),
+          h('button', { type: 'button', class: 'link-btn', text: 'Restaurar a tipografia original', onclick: function () { I.type = clone(TYPE_DEFAULT); redraw(); } }));
+      } else if (idTab === 'botoes') {
+        body.append(colorRow('btn', 'Botão principal: fundo'), colorRow('btnInk', 'Botão principal: texto'), colorRow('btn2', 'Botão secundário: contorno'), colorRow('btn2Ink', 'Botão secundário: texto'),
+          shapeSelect('buttonStyle', 'Estilo dos botões', [['solid', 'Preenchido'], ['outline', 'Contornado'], ['soft', 'Suave']]),
+          shapeRange('radiusButton', 'Arredondamento dos botões', 0, 40, 2, ' px', '40 = pílula (original).'), shapeRange('buttonHeight', 'Altura dos botões', 36, 60, 2, ' px'));
+      } else if (idTab === 'cards') {
+        body.append(colorRow('card', 'Fundo dos cards e painéis'), shapeRange('radiusCard', 'Arredondamento dos cards e fotos', 0, 32, 2, ' px'), shapeRange('cardPad', 'Espaçamento interno dos blocos', 0, 32, 2, ' px'),
+          shapeRange('productGap', 'Distância entre produtos', 8, 40, 2, ' px'), colorRow('price', 'Preços'), colorRow('badge', 'Selos'));
+      } else if (idTab === 'imagens') {
+        var ps = Object.assign({ style: 'graphite', c1: '#2a2a30', c2: '#0d0d10', hero: false }, pageSettings().photoStage || {});
+        body.append(h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: 'Fundo padrão das fotos dos produtos' }), stagePicker(ps, function (v) { if (v) { ps.style = v.style; ps.c1 = v.c1; ps.c2 = v.c2; } setPage('photoStage', { style: ps.style, c1: ps.c1, c2: ps.c2, hero: !!ps.hero }); refreshPreview(); }, { label: 'Fundo padrão das fotos' })]),
+          h('p', { class: 'hint', text: 'É o mesmo fundo de “Fotos dos produtos”. Cada prateleira e o Bento podem ter o seu.' }), shapeRange('radiusCard', 'Arredondamento das fotos e cards', 0, 32, 2, ' px'), shapeRange('iconSize', 'Tamanho dos ícones', 80, 140, 5, '%'), colorRow('icon', 'Cor dos ícones'));
+      } else if (idTab === 'bordas') {
+        body.append(shapeRange('border', 'Espessura das bordas', 0, 3, 1, ' px'), shapeSelect('shadow', 'Intensidade das sombras', [['none', 'Sem sombra'], ['soft', 'Suave'], ['medium', 'Média'], ['strong', 'Forte']]), colorRow('border', 'Cor das bordas'), colorRow('divider', 'Divisores'));
+      } else if (idTab === 'espacos') {
+        body.append(shapeRange('sectionGap', 'Espaço entre seções', 24, 160, 4, ' px', 'No celular fica 30% menor.'), shapeRange('maxWidth', 'Largura máxima do conteúdo', 960, 1600, 20, ' px'), shapeRange('productGap', 'Distância entre produtos', 8, 40, 2, ' px'), shapeRange('cardPad', 'Espaçamento interno dos blocos', 0, 32, 2, ' px'));
+      } else if (idTab === 'cabecalho') {
+        body.append(colorRow('headerBg', 'Fundo do cabeçalho'), colorRow('headerText', 'Texto e ícones do cabeçalho'), shapeSelect('headerBlur', 'Desfoque atrás do cabeçalho', [['true', 'Com desfoque'], ['false', 'Sem desfoque']]), fontRole('menu', 'Fonte dos menus'));
+      } else if (idTab === 'rodape') {
+        body.append(colorRow('footerBg', 'Fundo do rodapé'), colorRow('footerText', 'Texto do rodapé'), h('p', { class: 'hint', text: 'Conteúdo do rodapé (links, dados da loja) continua em “Rodapé”, na página.' }));
+      } else if (idTab === 'anim') {
+        var mo = { v: pageSettings().motion || 'fluid' };
+        body.append(fSelect(mo, 'v', 'Intensidade das animações da loja', [['off', 'Sem animação'], ['subtle', 'Sutil'], ['fluid', 'Fluida (original)'], ['cinematic', 'Cinematográfica']], function () { setPage('motion', mo.v); refreshPreview(); }),
+          shapeRange('transition', 'Duração das transições', 0, 200, 10, '%', '100% = original; 0 = instantâneo. Quem pede menos movimento no sistema vê tudo parado.'));
+      } else if (idTab === 'temas') drawThemes(body, I, redraw);
+    }
+    function drawThemes(body, I, redraw) {
+      if (!themesCache) { body.append(h('p', { class: 'muted', text: 'Carregando temas…' })); loadThemes().then(function () { if (panelMode === 'identity') drawPanel(); }); return; }
+      var T = { themes: clone(themesCache.themes), schedules: clone(themesCache.schedules) }, published = liveSettings.identity || null;
+      var now = Date.now(), uidT = function () { return 'th' + Math.random().toString(36).slice(2, 10); };
+      var inUse = function (id) { return T.schedules.some(function (x) { return x.themeId === id && Date.parse(x.endsAt) > now; }); };
+      var isActive = function (th) { return JSON.stringify(normIdentity(th.identity)) === JSON.stringify(normIdentity(published)); };
+      var name = { v: '' };
+      body.append(h('p', { class: 'muted', text: 'Temas guardam só a aparência (cores, fontes, medidas). Produtos, seções e campanhas não são copiados. Aplicar leva o tema para o rascunho; publicar põe na loja.' }),
+        h('div', { class: 'id-head-row' }, [fText(name, 'v', 'Salvar a identidade do rascunho como tema', { max: 60, placeholder: 'Ex.: Identidade 2027' }, function () {}),
+          h('button', { type: 'button', class: 'btn small', text: 'Salvar tema', onclick: function () { var n = (name.v || '').trim(); if (!n) return toast('Dê um nome ao tema.', 'warn'); T.themes.push({ id: uidT(), name: n, identity: normIdentity(I), createdAt: new Date().toISOString() }); saveThemes(T, 'Tema “' + n + '” salvo.'); } })]));
+      var list = h('div', { class: 'id-themes' });
+      if (!T.themes.length) list.append(h('p', { class: 'hint', text: 'Nenhum tema salvo ainda. Comece por um modelo abaixo ou salve a identidade atual.' }));
+      T.themes.forEach(function (th, i) {
+        var nm = { v: th.name }, active = isActive(th), busy = inUse(th.id);
+        list.append(h('div', { class: 'id-theme' + (active ? ' on' : '') }, [h('div', { class: 'id-swatches', 'aria-hidden': 'true' }, ['bg', 'card', 'primary', 'text'].map(function (k) { return h('i', { style: 'background:' + ((th.identity.colors || {})[k] || ORIGINAL_COLORS[k]) }); })),
+          h('div', { class: 'id-theme-main' }, [h('b', { text: th.name }), h('small', { class: 'muted', text: (active ? 'Publicado agora · ' : '') + (busy ? 'Em campanha · ' : '') + 'criado em ' + A.when(th.createdAt) })]),
+          h('div', { class: 'row-actions' }, [
+            h('button', { type: 'button', class: 'btn ghost small', text: 'Pré-visualizar', onclick: function () { identityView = { kind: 'theme', name: th.name, value: normIdentity(th.identity) }; refreshPreview(); drawPanel(); } }),
+            h('button', { type: 'button', class: 'btn ghost small', text: 'Aplicar', onclick: function () { var n = normIdentity(th.identity); Object.keys(n).forEach(function (k) { I[k] = n[k]; }); identityView = null; redraw(); toast('Tema “' + th.name + '” no rascunho. Publique para valer na loja.'); } }),
+            h('button', { type: 'button', class: 'btn ghost small', text: 'Atualizar com o rascunho', title: 'Grava a identidade do rascunho neste tema', onclick: function () { T.themes[i].identity = normIdentity(I); saveThemes(T, 'Tema atualizado.'); } }),
+            h('button', { type: 'button', class: 'btn ghost small', text: 'Duplicar', onclick: function () { var c = clone(th); c.id = uidT(); c.name = (th.name + ' (cópia)').slice(0, 60); c.createdAt = new Date().toISOString(); T.themes.splice(i + 1, 0, c); saveThemes(T, 'Tema duplicado.'); } }),
+            h('details', { class: 'id-rename' }, [h('summary', { text: 'Renomear' }), fText(nm, 'v', 'Novo nome', { max: 60 }, function () {}), h('button', { type: 'button', class: 'btn small', text: 'Salvar nome', onclick: function () { var n = (nm.v || '').trim(); if (!n) return; T.themes[i].name = n; saveThemes(T, 'Nome salvo.'); } })]),
+            h('button', { type: 'button', class: 'btn ghost small danger-text', text: 'Excluir', disabled: active || busy, title: active ? 'Tema publicado agora não pode ser excluído' : busy ? 'Tema usado por uma campanha' : '', onclick: async function () { if (await A.confirmDialog('Excluir o tema “' + th.name + '”?', 'A loja não muda. Não dá para desfazer.', 'Excluir', true)) { T.themes.splice(i, 1); saveThemes(T, 'Tema excluído.'); } } })])]));
+      });
+      body.append(list, h('details', { class: 'opt-more' }, [h('summary', { text: 'Começar de um modelo' })].concat(PRESET_THEMES.map(function (pr) {
+        return h('div', { class: 'id-head-row' }, [h('b', { text: pr[0] }), h('button', { type: 'button', class: 'btn ghost small', text: 'Pré-visualizar', onclick: function () { identityView = { kind: 'theme', name: pr[0], value: normIdentity(pr[1]) }; refreshPreview(); drawPanel(); } }),
+          h('button', { type: 'button', class: 'btn ghost small', text: 'Salvar como tema', onclick: function () { if (T.themes.some(function (x) { return x.name.toLowerCase() === pr[0].toLowerCase(); })) return toast('Já existe um tema com esse nome.', 'warn'); T.themes.push({ id: uidT(), name: pr[0], identity: normIdentity(pr[1]), createdAt: new Date().toISOString() }); saveThemes(T, 'Tema “' + pr[0] + '” salvo.'); } })]);
+      }))));
+      // Restaurar a publicada anterior (guardada pelo servidor ao publicar)
+      if (themesCache.prev) body.append(h('div', { class: 'id-head-row' }, [h('button', { type: 'button', class: 'btn ghost small', text: 'Trazer a aparência publicada anterior para o rascunho', onclick: function () { var n = normIdentity(themesCache.prev); Object.keys(n).forEach(function (k) { I[k] = n[k]; }); redraw(); toast('A aparência anterior está no rascunho. Publique para voltar a ela.'); } })]));
+      // Campanhas
+      var camp = h('details', { class: 'opt-more', open: !!T.schedules.length }, [h('summary', { text: 'Campanhas com tema programado' + (T.schedules.length ? ' · ' + T.schedules.length : '') }),
+        h('p', { class: 'hint', text: 'No período, a loja usa o tema. Ao terminar, volta sozinha para a identidade publicada, sem perder nada.' })]);
+      T.schedules.forEach(function (sc, i) {
+        var th = T.themes.filter(function (x) { return x.id === sc.themeId; })[0], live = Date.parse(sc.startsAt) <= now && now < Date.parse(sc.endsAt);
+        camp.append(h('div', { class: 'id-theme' + (live ? ' on' : '') }, [h('div', { class: 'id-theme-main' }, [h('b', { text: (sc.name || 'Campanha') + ' · ' + (th ? th.name : 'tema removido') }), h('small', { class: 'muted', text: (live ? 'No ar agora · ' : '') + A.when(sc.startsAt) + ' até ' + A.when(sc.endsAt) })]),
+          h('button', { type: 'button', class: 'btn ghost small', text: 'Remover', onclick: function () { T.schedules.splice(i, 1); saveThemes(T, 'Campanha removida.'); } })]));
+      });
+      if (T.themes.length) {
+        var ns = { themeId: T.themes[0].id, name: '', startsAt: null, endsAt: null };
+        camp.append(h('div', { class: 'stack' }, [fSelect(ns, 'themeId', 'Tema', T.themes.map(function (x) { return [x.id, x.name]; }), function () {}), fText(ns, 'name', 'Nome da campanha', { max: 80, placeholder: 'Ex.: Black Friday 2027' }, function () {}),
+          h('div', { class: 'grid2' }, [fDate(ns, 'startsAt', 'Começa em', function () {}), fDate(ns, 'endsAt', 'Termina em', function () {})]),
+          h('button', { type: 'button', class: 'btn small', text: 'Programar campanha', onclick: function () { if (!ns.startsAt || !ns.endsAt) return toast('Escolha início e término.', 'warn'); if (ns.startsAt >= ns.endsAt) return toast('O término precisa ser depois do início.', 'warn'); T.schedules.push({ id: uidT(), themeId: ns.themeId, name: ns.name || '', startsAt: ns.startsAt, endsAt: ns.endsAt }); saveThemes(T, 'Campanha programada.'); } })]));
+      }
+      body.append(camp);
     }
     function drawPhotos() {
       var st = pageSettings(), cfg = Object.assign({ style: 'graphite', c1: '#2a2a30', c2: '#0d0d10', hero: false }, st.photoStage || {});
@@ -2430,6 +2572,7 @@
     main.append(h('div', { class: 've' }, [top, h('div', { class: 've-main' }, [tree, pv.el, panel])]));
     window.addEventListener('hashchange', function once() { pv.destroy(); app.classList.remove('editing'); main.classList.remove('ve-host'); clearTimeout(saveTimer); if (!dead && unsaved) saveNow(); dead = true; window.removeEventListener('hashchange', once); });
     if (/\?topo/.test(location.hash)) panelMode = 'hero';
+    if (/^#\/identidade/.test(location.hash)) panelMode = 'identity';
     drawPanel(); refreshPreview(); syncButtons();
     status.textContent = data.editor && data.editor.working ? 'Rascunho salvo. A loja ainda não mudou.' : 'Igual à loja publicada.';
   }

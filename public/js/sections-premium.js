@@ -9,7 +9,7 @@
 
   /* ---------- tipografia validada (schema: typeStyleSchema) ----------
      Classes para fonte/tamanho/caixa/sombra/largura; estilos só com números ou #rrggbb conferidos aqui de novo. */
-  var HEX = /^#[0-9a-f]{6}$/i, FONTS = ['unbounded', 'syncopate', 'space-grotesk', 'montserrat', 'inter', 'bebas-neue', 'sora', 'manrope', 'archivo-black', 'outfit'];
+  var HEX = /^#[0-9a-f]{6}$/i, FONTS = ((window.AcantoFonts && window.AcantoFonts.ids) || []).filter(function (f) { return f !== 'system'; }); // lista única: public/js/fonts.js
   var SIZES = ['xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl', 'mega'], WEIGHTS = ['300', '400', '500', '600', '700', '800', '900'];
   function num(v, lo, hi, d) { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }
   function typeApply(node, st) {

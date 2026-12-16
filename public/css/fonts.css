@@ -23,20 +23,20 @@
 @font-face { font-family: "AT Oswald"; src: url(/fonts/oswald-var.woff2) format("woff2"); font-weight: 200 700; font-style: normal; font-display: swap; }
 @font-face { font-family: "AT Playfair Display"; src: url(/fonts/playfair-display-var.woff2) format("woff2"); font-weight: 400 900; font-style: normal; font-display: swap; }
 @font-face { font-family: "AT Syne"; src: url(/fonts/syne-var.woff2) format("woff2"); font-weight: 400 800; font-style: normal; font-display: swap; }
-.ff-unbounded[class] { font-family: "AT Unbounded", var(--font-sys); }
-.ff-syncopate[class] { font-family: "AT Syncopate", var(--font-sys); }
-.ff-space-grotesk[class] { font-family: "AT Space Grotesk", var(--font-sys); }
-.ff-montserrat[class] { font-family: "AT Montserrat", var(--font-sys); }
-.ff-inter[class] { font-family: "AT Inter", var(--font-sys); }
-.ff-bebas-neue[class] { font-family: "AT Bebas Neue", Impact, "Arial Narrow", sans-serif; }
-.ff-sora[class] { font-family: "AT Sora", var(--font-sys); }
-.ff-manrope[class] { font-family: "AT Manrope", var(--font-sys); }
-.ff-archivo-black[class] { font-family: "AT Archivo Black", "Arial Black", sans-serif; }
-.ff-outfit[class] { font-family: "AT Outfit", var(--font-sys); }
-.ff-dm-sans[class] { font-family: "AT DM Sans", var(--font-sys); }
-.ff-poppins[class] { font-family: "AT Poppins", var(--font-sys); }
-.ff-roboto[class] { font-family: "AT Roboto", var(--font-sys); }
-.ff-oswald[class] { font-family: "AT Oswald", "Arial Narrow", sans-serif; }
-.ff-playfair-display[class] { font-family: "AT Playfair Display", Georgia, serif; }
-.ff-syne[class] { font-family: "AT Syne", var(--font-sys); }
-.ff-system[class] { font-family: var(--font-sys); }
+.ff-unbounded.ff-unbounded[class] { font-family: "AT Unbounded", var(--font-sys); }
+.ff-syncopate.ff-syncopate[class] { font-family: "AT Syncopate", var(--font-sys); }
+.ff-space-grotesk.ff-space-grotesk[class] { font-family: "AT Space Grotesk", var(--font-sys); }
+.ff-montserrat.ff-montserrat[class] { font-family: "AT Montserrat", var(--font-sys); }
+.ff-inter.ff-inter[class] { font-family: "AT Inter", var(--font-sys); }
+.ff-bebas-neue.ff-bebas-neue[class] { font-family: "AT Bebas Neue", Impact, "Arial Narrow", sans-serif; }
+.ff-sora.ff-sora[class] { font-family: "AT Sora", var(--font-sys); }
+.ff-manrope.ff-manrope[class] { font-family: "AT Manrope", var(--font-sys); }
+.ff-archivo-black.ff-archivo-black[class] { font-family: "AT Archivo Black", "Arial Black", sans-serif; }
+.ff-outfit.ff-outfit[class] { font-family: "AT Outfit", var(--font-sys); }
+.ff-dm-sans.ff-dm-sans[class] { font-family: "AT DM Sans", var(--font-sys); }
+.ff-poppins.ff-poppins[class] { font-family: "AT Poppins", var(--font-sys); }
+.ff-roboto.ff-roboto[class] { font-family: "AT Roboto", var(--font-sys); }
+.ff-oswald.ff-oswald[class] { font-family: "AT Oswald", "Arial Narrow", sans-serif; }
+.ff-playfair-display.ff-playfair-display[class] { font-family: "AT Playfair Display", Georgia, serif; }
+.ff-syne.ff-syne[class] { font-family: "AT Syne", var(--font-sys); }
+.ff-system.ff-system[class] { font-family: var(--font); }

@@ -4,6 +4,8 @@ import { db } from './db';
 import { sectionSchema, promotionSchema, systemType, SYSTEM_TYPES, type SystemType } from './site-schema';
 import { checkReferences, addVersion, newId } from './site';
 import { loadSettings, settingsSchema, SETTINGS_KEY } from './commerce';
+import { themesSchema } from './site-schema';
+export const THEMES_KEY = 'store.themes';
 
 type Ok = (data: unknown, status?: number) => Response;
 type Fail = (status: number, message: string) => Response;
@@ -25,7 +27,7 @@ const EDITOR_KEY = 'home.editor.working';
 const MAX_WORKING = 800_000;
 type Working = { sections: { id: string; payload: any; hidden: boolean }[]; removed: string[]; settings?: Record<string, unknown> };
 // Partes das configurações que o editor da página pode mudar (topo, abertura, movimento, navegação rápida). Preços e pagamento ficam fora.
-const PAGE_SETTINGS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero', 'photoStage', 'productPage', 'footer', 'typography'] as const;
+const PAGE_SETTINGS = ['headline', 'description', 'intro', 'motion', 'quickNav', 'hero', 'photoStage', 'productPage', 'footer', 'identity'] as const;
 function looksLikeWorking(w: any): w is Working {
   const id = (x: unknown) => typeof x === 'string' && /^(tmp-)?[a-z0-9-]{1,80}$/.test(x);
   return w && Array.isArray(w.sections) && w.sections.length <= 300 && w.sections.every((x: any) => x && id(x.id) && typeof x.hidden === 'boolean' && x.payload && typeof x.payload === 'object' && !Array.isArray(x.payload))
@@ -42,6 +44,20 @@ async function editorRoute(path: string, method: string, req: Request, actor: st
     const value = JSON.stringify(b.working);
     const r = await db.siteSetting.upsert({ where: { key: EDITOR_KEY }, create: { key: EDITOR_KEY, value }, update: { value } });
     return ok({ ok: true, savedAt: r.updatedAt });
+  }
+  /* Temas salvos e campanhas de tema (biblioteca, fora do rascunho da página): gravados na hora, validados aqui.
+     Aplicar um tema copia a identidade dele para o rascunho; só publicar muda a loja. */
+  if (path === 'admin/themes' && method === 'GET') {
+    const row = await db.siteSetting.findUnique({ where: { key: THEMES_KEY } });
+    const cur = await loadSettings();
+    return ok({ ...(row ? themesSchema.parse(JSON.parse(row.value)) : { themes: [], schedules: [] }), prev: cur.identityPrev ?? null, published: cur.identity ?? null });
+  }
+  if (path === 'admin/themes' && method === 'POST') {
+    const body = themesSchema.parse(await req.json());
+    const value = JSON.stringify(body);
+    await db.siteSetting.upsert({ where: { key: THEMES_KEY }, create: { key: THEMES_KEY, value }, update: { value } });
+    await audit('site.themes', `${body.themes.length} temas, ${body.schedules.length} campanhas`);
+    return ok(body);
   }
   if (path === 'admin/site/publish' && method === 'POST') {
     // Publica a página inteira de uma vez. Cada espaço passa pelo schema completo antes de qualquer gravação.
@@ -74,8 +90,10 @@ async function editorRoute(path: string, method: string, req: Request, actor: st
     let nextSettings: any = null;
     if (w.settings && Object.keys(w.settings).length) {
       const merged = settingsSchema.safeParse({ ...current, ...w.settings });
-      if (!merged.success) { const issue = merged.error.issues[0]; return Response.json({ error: (issue.path[0] === 'footer' ? 'Rodapé: ' : 'Topo da loja: ') + (issue.code === 'custom' ? issue.message : issue.path.includes('url') ? 'um link precisa começar com https://' : issue.path.includes('email') ? 'o e-mail não é válido' : 'confira os campos'), section: -1, component: -1, settings: true, footer: issue.path[0] === 'footer' }, { status: 400 }); }
+      if (!merged.success) { const issue = merged.error.issues[0]; return Response.json({ error: (issue.path[0] === 'footer' ? 'Rodapé: ' : issue.path[0] === 'identity' ? 'Identidade visual: ' : 'Topo da loja: ') + (issue.code === 'custom' ? issue.message : issue.path.includes('url') ? 'um link precisa começar com https://' : issue.path.includes('email') ? 'o e-mail não é válido' : 'confira os campos'), section: -1, component: -1, settings: true, footer: issue.path[0] === 'footer' }, { status: 400 }); }
       nextSettings = merged.data;
+      // Identidade visual: guarda a publicada antes desta para "Restaurar a aparência anterior".
+      if ('identity' in w.settings && JSON.stringify(current.identity ?? null) !== JSON.stringify(nextSettings.identity ?? null)) nextSettings.identityPrev = current.identity ?? null;
       // Slides do topo só com destinos que existem (produto, espaço, promoção, categoria).
       for (const [i, x] of (nextSettings.hero?.slides || []).entries()) {
         const n = i + 1, ok = x.kind === 'product' ? await db.product.findFirst({ where: { id: x.ref, archivedAt: null } })

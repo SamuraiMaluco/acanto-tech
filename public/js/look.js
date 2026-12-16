@@ -1,16 +1,14 @@
 /* Motor universal de aparência (loja e pré-visualização do painel usam o mesmo arquivo).
    Três níveis, do mais geral ao mais específico:
-     1. identidade global (settings.typography) → variáveis no <html>;
+     1. identidade global (settings.identity: cores, fontes, medidas) → variáveis no <html>;
      2. aparência do componente / seção / célula ('look') → variáveis e classes no contêiner;
      3. estilo do elemento (linhas do Título Editorial, título da vitrine) → classes/estilo no próprio texto.
    Cada nível só define o que foi escolhido; o resto herda. Uma mudança global nunca apaga o que foi escolhido
    num componente. Nada aqui aceita CSS livre: cada valor é conferido de novo contra listas fechadas. */
 (function () {
   'use strict';
-  var FONTS = { system: 'var(--font-sys)', unbounded: '"AT Unbounded", var(--font-sys)', syncopate: '"AT Syncopate", var(--font-sys)', 'space-grotesk': '"AT Space Grotesk", var(--font-sys)',
-    montserrat: '"AT Montserrat", var(--font-sys)', inter: '"AT Inter", var(--font-sys)', 'bebas-neue': '"AT Bebas Neue", Impact, "Arial Narrow", sans-serif', sora: '"AT Sora", var(--font-sys)',
-    manrope: '"AT Manrope", var(--font-sys)', 'archivo-black': '"AT Archivo Black", "Arial Black", sans-serif', outfit: '"AT Outfit", var(--font-sys)', 'dm-sans': '"AT DM Sans", var(--font-sys)',
-    poppins: '"AT Poppins", var(--font-sys)', roboto: '"AT Roboto", var(--font-sys)', oswald: '"AT Oswald", "Arial Narrow", sans-serif', 'playfair-display': '"AT Playfair Display", Georgia, serif', syne: '"AT Syne", var(--font-sys)' };
+  // Fontes: lista única em public/js/fonts.js (a mesma do painel e do servidor).
+  var FONTS = (window.AcantoFonts && window.AcantoFonts.stack) || { system: 'var(--font)' };
   var SIZES = { xs: '12px', sm: '15px', md: 'clamp(18px, 1.6vw, 22px)', lg: 'clamp(24px, 2.4vw, 32px)', xl: 'clamp(32px, 4vw, 52px)', '2xl': 'clamp(40px, 5.6vw, 76px)', '3xl': 'clamp(48px, 7.6vw, 108px)', mega: 'clamp(56px, 10.5vw, 160px)' };
   var WEIGHTS = ['300', '400', '500', '600', '700', '800', '900'];
   var HEX = /^#[0-9a-fA-F]{6}$/, MEDIA = /^\/api\/media\/[a-f0-9-]{36}(\?v=\d{1,6})?$/;
@@ -104,21 +102,54 @@
     return node;
   }
 
-  /* ---------- identidade global ---------- */
-  var ROLE = { heading: 'head', subheading: 'sub', price: 'price', button: 'btn' };
+  /* ---------- identidade global (design tokens) ----------
+     Cada token escolhido vira uma variável CSS no <html> e, quando precisa de regra própria, uma classe 'id-*'
+     (css/look.css). Token ausente = valor original do Acanto Tech. Chamado de novo, primeiro limpa tudo. */
+  // Cor → variáveis CSS que a folha original já usa (assim todos os componentes acompanham).
+  var COLOR_VARS = { primary: ['--accent'], primaryInk: ['--accent-ink'], bg: ['--bg'], bg2: ['--bg-2'], card: ['--panel'], text: ['--text'], text2: ['--text-2'],
+    border: ['--line', '--line-2'], error: ['--danger'] };
+  // Cor → variável própria + classe (regras em look.css).
+  var COLOR_CLASS = ['secondary', 'accent', 'heading', 'link', 'price', 'discount', 'badge', 'badgeInk', 'divider', 'icon', 'btn', 'btnInk', 'btn2', 'btn2Ink', 'hover', 'focus', 'success', 'warning', 'info', 'headerBg', 'headerText', 'footerBg', 'footerText'];
+  var ROLE = { heading: 'head', subheading: 'sub', price: 'price', button: 'btn', menu: 'menu', description: 'desc' };
+  var DUR = { '--dur-instant': 120, '--dur-fast': 180, '--dur-base': 280, '--dur-slow': 520, '--dur-scene': 900 };
+  var applied = { vars: [], classes: [] };
+  function rgba(hex, a) { var n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ', ' + a + ')'; }
   function identity(t, root) {
     root = root || document.documentElement;
     var y = root.style;
-    ['--font', '--ty-head', '--ty-sub', '--ty-price', '--ty-btn', '--fs-base', '--ty-bw', '--ty-hw', '--ty-tr', '--ty-lh'].forEach(function (k) { y.removeProperty(k); });
-    ['ty-head', 'ty-sub', 'ty-price', 'ty-btn', 'ty-bw', 'ty-hw', 'ty-tr', 'ty-lh'].forEach(function (c) { root.classList.remove(c); });
+    applied.vars.forEach(function (k) { y.removeProperty(k); }); applied.classes.forEach(function (c) { root.classList.remove(c); });
+    applied = { vars: [], classes: [] };
     if (!t || typeof t !== 'object') return;
-    if (FONTS[t.body] && t.body !== 'system') y.setProperty('--font', FONTS[t.body]);
-    Object.keys(ROLE).forEach(function (k) { if (FONTS[t[k]]) { y.setProperty('--ty-' + ROLE[k], FONTS[t[k]]); root.classList.add('ty-' + ROLE[k]); } });
-    var bs = num(t.baseSize, 14, 19, 16); if (bs !== 16) y.setProperty('--fs-base', bs + 'px');
-    if (['300', '500'].indexOf(String(t.bodyWeight)) > -1) { y.setProperty('--ty-bw', String(t.bodyWeight)); root.classList.add('ty-bw'); }
-    if (['500', '600', '700', '800', '900'].indexOf(String(t.headWeight)) > -1) { y.setProperty('--ty-hw', String(t.headWeight)); root.classList.add('ty-hw'); }
-    var tr = num(t.tracking, -6, 12, 0); if (tr) { y.setProperty('--ty-tr', (tr / 100) + 'em'); root.classList.add('ty-tr'); }
-    var lh = num(t.leading, 130, 190, 150); if (lh !== 150) { y.setProperty('--ty-lh', String(lh / 100)); root.classList.add('ty-lh'); }
+    var v = function (k, val) { y.setProperty(k, val); applied.vars.push(k); }, c = function (n) { root.classList.add(n); applied.classes.push(n); };
+    var col = t.colors || {}, ty = t.type || {}, sh = t.shape || {};
+    Object.keys(COLOR_VARS).forEach(function (k) { if (HEX.test(col[k] || '')) COLOR_VARS[k].forEach(function (name) { v(name, col[k]); }); });
+    if (HEX.test(col.bg || '')) c('id-bg');
+    if (HEX.test(col.primary || '')) v('--accent-soft', rgba(col.primary, 0.1));
+    if (HEX.test(col.bg || '')) { var n = parseInt(col.bg.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; if (lum > 0.6) { v('color-scheme', 'light'); c('id-light'); } }
+    COLOR_CLASS.forEach(function (k) { if (HEX.test(col[k] || '')) { v('--c-' + k, col[k]); c('id-c-' + k); } });
+    // Tipografia
+    if (FONTS[ty.body] && ty.body !== 'system') v('--font', FONTS[ty.body]);
+    Object.keys(ROLE).forEach(function (k) { if (ty[k] && ty[k] !== 'inherit' && FONTS[ty[k]]) { v('--ty-' + ROLE[k], FONTS[ty[k]]); c('ty-' + ROLE[k]); } });
+    var bs = num(ty.baseSize, 14, 19, 16); if (bs !== 16) v('--fs-base', bs + 'px');
+    if (['300', '500'].indexOf(String(ty.bodyWeight)) > -1) { v('--ty-bw', String(ty.bodyWeight)); c('ty-bw'); }
+    if (['500', '600', '700', '800', '900'].indexOf(String(ty.headWeight)) > -1) { v('--ty-hw', String(ty.headWeight)); c('ty-hw'); }
+    var tr = num(ty.tracking, -6, 12, 0); if (tr) { v('--ty-tr', (tr / 100) + 'em'); c('ty-tr'); }
+    var lh = num(ty.leading, 130, 190, 150); if (lh !== 150) { v('--ty-lh', String(lh / 100)); c('ty-lh'); }
+    if (['none', 'upper', 'capitalize'].indexOf(ty.headCase) > -1) { v('--ty-tt', { none: 'none', upper: 'uppercase', capitalize: 'capitalize' }[ty.headCase]); c('ty-tt'); }
+    // Forma, espaçamento e movimento (limites iguais aos do servidor)
+    if (has(sh, 'radiusCard')) { var r = num(sh.radiusCard, 0, 32, 20); v('--r-md', r + 'px'); v('--r-lg', Math.round(r * 1.4) + 'px'); v('--r-sm', Math.round(r * 0.6) + 'px'); }
+    if (has(sh, 'radiusButton')) { var rb = num(sh.radiusButton, 0, 40, 40); v('--id-btn-r', rb >= 40 ? '999px' : rb + 'px'); c('id-btn-r'); }
+    if (has(sh, 'border')) { v('--id-bw', num(sh.border, 0, 3, 1) + 'px'); c('id-bw'); }
+    if (['none', 'soft', 'medium', 'strong'].indexOf(sh.shadow) > -1) c('id-sh-' + sh.shadow);
+    if (has(sh, 'cardPad')) { v('--id-pad', num(sh.cardPad, 0, 32, 22) + 'px'); c('id-pad'); }
+    if (has(sh, 'sectionGap')) { v('--id-sg', num(sh.sectionGap, 24, 160, 72) + 'px'); c('id-sg'); }
+    if (has(sh, 'maxWidth')) { v('--id-mw', num(sh.maxWidth, 960, 1600, 1180) + 'px'); c('id-mw'); }
+    if (has(sh, 'productGap')) { v('--id-gap', num(sh.productGap, 8, 40, 18) + 'px'); c('id-gap'); }
+    if (has(sh, 'buttonHeight')) { v('--id-btn-h', num(sh.buttonHeight, 36, 60, 44) + 'px'); c('id-btn-h'); }
+    if (['outline', 'soft'].indexOf(sh.buttonStyle) > -1) c('id-btn-' + sh.buttonStyle);
+    if (has(sh, 'iconSize')) { v('--id-ic', String(num(sh.iconSize, 80, 140, 100) / 100)); c('id-ic'); }
+    if (has(sh, 'transition')) { var f = num(sh.transition, 0, 200, 100) / 100; Object.keys(DUR).forEach(function (k) { v(k, Math.round(DUR[k] * f) + 'ms'); }); }
+    if (sh.headerBlur === false) c('id-noblur');
   }
 
   window.AcantoLook = { claim: claim, apply: apply, typo: typo, background: background, identity: identity, FONTS: FONTS, SIZES: SIZES };

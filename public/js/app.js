@@ -231,7 +231,7 @@
   // OFFERS = desconto do produto + desconto de prateleira + promoções, já resolvidos pelo servidor; nunca se somam.
   var PROMOS = [], SECTIONS = [], OFFERS = [], SERVER_OFFERS = [], SET = {}, SERVER_OFFSET = 0;
   // Identidade tipográfica global (fontes, tamanho base, pesos): public/js/look.js.
-  function applyIdentity() { if (window.AcantoLook) window.AcantoLook.identity(SET.typography || null); }
+  function applyIdentity() { if (window.AcantoLook) window.AcantoLook.identity(SET.identity || null); }
   function payments() { return (SET.payments || []); }
   function payLabel(id) { var p = payments().filter(function (x) { return x.id === id; })[0]; return p ? p.label : ''; }
   function centsOf(p) {

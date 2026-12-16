@@ -2,46 +2,103 @@
    Especificidade em degraus para a herança: global (html.ty-*) → componente (.lk-*) → elemento (.ff-*[class],
    estilos do próprio texto). Cada regra só existe quando a opção foi escolhida (classe presente). */
 
-/* ---------- 1. identidade global ---------- */
+/* ---------- 1. identidade global (design tokens; public/js/look.js → identity) ----------
+   Variáveis originais (--bg, --panel, --text, --accent, --line, --r-md, --font, --dur-*) são trocadas direto no
+   <html>. As regras abaixo só existem com a classe do token escolhido; sem identidade, nada aqui vale. */
 html.ty-head :is(h1, h2, h3, h4) { font-family: var(--ty-head); }
-html.ty-sub :is(.bc-sub, .shelf-sub, .hero-sub, .sec-sub, .cin-text, .hl-subtitle) { font-family: var(--ty-sub); }
-html.ty-price :is(.price, .spot-price, .fin-price, .pdp-price, .bt-price) { font-family: var(--ty-price); }
+html.ty-sub :is(.bc-sub, .shelf-sub, .hero-sub, .sec-sub, .cin-text, .hl-subtitle, .bt-sub) { font-family: var(--ty-sub); }
+html.ty-price :is(.price, .spot-price, .fin-price, .pdp-price, .bt-price, .slide-price) { font-family: var(--ty-price); }
 html.ty-btn :is(.btn, .chip) { font-family: var(--ty-btn); }
+html.ty-menu :is(#header .links a, #header .nav a, .mega a, .qn-item) { font-family: var(--ty-menu); }
+html.ty-desc :is(.lead, .rich, .bt-text, .card-body .muted, .pdp .desc, .about p, .howto p) { font-family: var(--ty-desc); }
 html.ty-hw :is(h1, h2, h3, h4) { font-weight: var(--ty-hw); }
 html.ty-tr :is(h1, h2, h3, h4) { letter-spacing: var(--ty-tr); }
+html.ty-tt :is(h1, h2, h3) { text-transform: var(--ty-tt); }
 html.ty-bw body { font-weight: var(--ty-bw); }
 html.ty-lh body { line-height: var(--ty-lh); }
 
+html.id-c-heading :is(h1, h2, h3, h4) { color: var(--c-heading); }
+html.id-c-link :is(.rich, .legal, .about, .howto, .pdp, .foot-desc) a:not(.btn) { color: var(--c-link); }
+html.id-c-price :is(.price, .spot-price, .fin-price b, .bt-price b, .pdp-price, .slide-price) { color: var(--c-price); }
+html.id-c-discount :is(.promo-badge, .bt-off, .off, .saved) { color: var(--c-discount); }
+html.id-c-discount .promo-badge:not([style]) { background: var(--c-discount); color: var(--c-badgeInk, #111); }
+html.id-c-badge :is(.badge:not(.promo-badge), .bt-badge) { background: var(--c-badge); }
+html.id-c-badgeInk :is(.badge:not(.promo-badge), .bt-badge) { color: var(--c-badgeInk); }
+html.id-c-accent :is(.eyebrow, .bt-eyebrow, .chip-tag, .bc-eyebrow, .t-accent) { color: var(--c-accent); }
+html.id-c-secondary :is(.chip, .qn-item, .cond) { border-color: var(--c-secondary); }
+html.id-c-divider :is(hr, .bc-divider, #footer, .foot .legal) { border-color: var(--c-divider); }
+html.id-c-icon :is(.ico, .bt-ico, .check) { color: var(--c-icon); }
+html.id-c-btn .btn:not(.ghost):not(.wa) { background: var(--c-btn); border-color: var(--c-btn); }
+html.id-c-btnInk .btn:not(.ghost):not(.wa) { color: var(--c-btnInk); }
+html.id-c-btn2 .btn.ghost { border-color: var(--c-btn2); }
+html.id-c-btn2Ink .btn.ghost { color: var(--c-btn2Ink); }
+html.id-c-hover :is(.btn:not(.ghost):not(.wa)):hover { background: var(--c-hover); border-color: var(--c-hover); filter: none; }
+html.id-c-hover :is(.btn.ghost, .links a, .foot a):hover { color: var(--c-hover); border-color: var(--c-hover); }
+html.id-c-focus :focus-visible { outline-color: var(--c-focus) !important; }
+html.id-c-success { --wa: var(--c-success); }
+html.id-c-warning .out-label { background: var(--c-warning); color: #111; }
+/* Cabeçalho acompanha o fundo escolhido (a cor própria do cabeçalho, abaixo, vence). */
+html.id-bg #header { background: color-mix(in srgb, var(--bg) 88%, transparent); border-bottom-color: var(--line); }
+/* Palcos escuros por desenho (carrossel do topo, vitrine cinematográfica, blocos escuros) mantêm texto claro mesmo
+   num tema claro: nada some por falta de contraste. */
+html.id-light :is(.carousel, .cin, .bt.tone-deep, .bt.tone-glow, .bt.tone-brand, .conc, .bt.has-media:not(.bt-split)) { --text: #f5f5f7; --text-2: #c7c7cc; --muted: #8e8e93; --line: #2a2a2e; --line-2: #3d3d43; color: var(--text); }
+html.id-light :is(.carousel, .cin, .bt.tone-deep, .bt.tone-glow, .bt.tone-brand, .conc) .btn:not(.ghost):not(.wa) { background: #f5f5f7; color: #111114; border-color: #f5f5f7; }
+html.id-light :is(.carousel, .cin, .bt.tone-deep, .bt.tone-glow, .bt.tone-brand, .conc) :is(.price, .slide-price, .bt-price b, h1, h2, h3, h4) { color: #f5f5f7; }
+html.id-light :is(.carousel, .cin, .bt.tone-deep, .bt.tone-glow, .bt.tone-brand, .conc) .btn.ghost { color: #f5f5f7; border-color: rgba(255, 255, 255, .4); }
+html.id-c-headerBg #header { background: color-mix(in srgb, var(--c-headerBg) 90%, transparent); }
+html.id-c-headerText #header { color: var(--c-headerText); }
+html.id-c-headerText #header :is(a, button, .links a) { color: var(--c-headerText); }
+html.id-c-footerBg #footer { background: var(--c-footerBg); }
+html.id-c-footerText #footer, html.id-c-footerText #footer :is(a, h4, p, .logo) { color: var(--c-footerText); }
+html.id-light ::selection { color: var(--accent-ink); }
+
+html.id-btn-r .btn { border-radius: var(--id-btn-r); }
+html.id-btn-h .btn { min-height: var(--id-btn-h); }
+html.id-btn-outline .btn:not(.ghost):not(.wa) { background: transparent; color: var(--accent); }
+html.id-btn-soft .btn:not(.ghost):not(.wa) { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+html.id-bw :is(.bt, .conc, .fin-card, .card-img, .spot-media) { border-style: solid; border-width: var(--id-bw); border-color: var(--line); }
+html.id-sh-none :is(.card-img, .bt, .spot-media, .fin-card) { box-shadow: none; }
+html.id-sh-soft :is(.card-img, .bt, .spot-media, .fin-card) { box-shadow: 0 10px 26px rgba(0, 0, 0, .22); }
+html.id-sh-medium :is(.card-img, .bt, .spot-media, .fin-card) { box-shadow: 0 18px 44px rgba(0, 0, 0, .34); }
+html.id-sh-strong :is(.card-img, .bt, .spot-media, .fin-card) { box-shadow: 0 28px 70px rgba(0, 0, 0, .5); }
+html.id-pad :is(.bt, .conc, .fin-card) { padding: var(--id-pad); }
+html.id-sg .bsec { --sp: var(--id-sg); } html.id-sg .bsec.sp-compact { --sp: calc(var(--id-sg) * .55); } html.id-sg .bsec.sp-airy { --sp: calc(var(--id-sg) * 1.55); }
+html.id-mw .wrap:not(.wide) { width: min(var(--id-mw), 100% - 40px); } html.id-mw .wrap.wide { width: min(calc(var(--id-mw) + 220px), 100% - 40px); }
+html.id-gap .track { gap: var(--id-gap); } html.id-gap .custom-grid { column-gap: var(--id-gap); } html.id-gap .bento-grid { --gapb: var(--id-gap); }
+html.id-ic .ico { width: calc(1em * var(--id-ic)); height: calc(1em * var(--id-ic)); }
+html.id-noblur #header { -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (max-width: 700px) { html.id-sg .bsec { --sp: calc(var(--id-sg) * .7); } html.id-mw .wrap { width: calc(100% - 32px); } }
+
 /* ---------- 2. aparência do componente / seção / célula ---------- */
 /* Títulos (t) e textos (b) dentro do contêiner. Preço, botões e selos ficam com a regra deles. */
-.lk-t-ff :is(h1, h2, h3, h4, .bt-title) { font-family: var(--lk-t-ff); }
-.lk-t-fs :is(h1, h2, h3, h4, .bt-title) { font-size: var(--lk-t-fs); }
+.lk-t-ff :is(h1, h2, h3, h4, .bt-title):not([class*="ff-"]) { font-family: var(--lk-t-ff); }
+.lk-t-fs :is(h1, h2, h3, .bt-title):not([class*="tsz-"]) { font-size: var(--lk-t-fs); }
 .lk-t-fw :is(h1, h2, h3, h4, .bt-title) { font-weight: var(--lk-t-fw); }
 .lk-t-col :is(h1, h2, h3, h4, .bt-title) { color: var(--lk-t-col); }
 .lk-t-it :is(h1, h2, h3, h4, .bt-title) { font-style: italic; }
 .lk-t-noit :is(h1, h2, h3, h4, .bt-title) { font-style: normal; }
 .lk-t-ul :is(h1, h2, h3, h4, .bt-title) { text-decoration: underline; text-decoration-thickness: .06em; text-underline-offset: .14em; }
 .lk-t-al :is(h1, h2, h3, h4, .bt-title) { text-align: var(--lk-t-al); }
-.lk-t-tt :is(h1, h2, h3, h4, .bt-title) { text-transform: var(--lk-t-tt); }
+.lk-t-tt :is(h1, h2, h3, h4, .bt-title):not([class*="tcase-"]) { text-transform: var(--lk-t-tt); }
 .lk-t-ls :is(h1, h2, h3, h4, .bt-title) { letter-spacing: var(--lk-t-ls); }
 .lk-t-lh :is(h1, h2, h3, h4, .bt-title) { line-height: var(--lk-t-lh); }
-.lk-t-grad :is(h1, h2, h3, h4, .bt-title) { background: linear-gradient(100deg, var(--lk-t-g1), var(--lk-t-g2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.lk-t-hollow :is(h1, h2, h3, h4, .bt-title) { color: transparent; }
-.lk-t-stroke :is(h1, h2, h3, h4, .bt-title) { -webkit-text-stroke: var(--lk-t-sw) var(--lk-t-sc); paint-order: stroke fill; }
+.lk-t-grad :is(h1, h2, h3, h4, .bt-title):not(.t-grad):not(.t-hollow) { background: linear-gradient(100deg, var(--lk-t-g1), var(--lk-t-g2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lk-t-hollow :is(h1, h2, h3, h4, .bt-title):not(.t-grad):not(.t-hollow) { color: transparent; }
+.lk-t-stroke :is(h1, h2, h3, h4, .bt-title):not(.t-stroke) { -webkit-text-stroke: var(--lk-t-sw) var(--lk-t-sc); paint-order: stroke fill; }
 
-.lk-b-ff :is(p, li, dd, dt, blockquote, .bt-text, .rich):not(.price, .spot-price, .fin-price, .bt-price, .badge, .btn) { font-family: var(--lk-b-ff); }
-.lk-b-fs :is(p, li, dd, blockquote, .bt-text):not(.price, .spot-price, .fin-price, .bt-price, .badge, .btn) { font-size: var(--lk-b-fs); }
+.lk-b-ff :is(p, li, dd, dt, blockquote, .bt-text, .rich):not(.price, .spot-price, .fin-price, .bt-price, .badge, .btn):not([class*="ff-"]) { font-family: var(--lk-b-ff); }
+.lk-b-fs :is(p, li, dd, blockquote, .bt-text):not(.price, .spot-price, .fin-price, .bt-price, .badge, .btn):not([class*="tsz-"]) { font-size: var(--lk-b-fs); }
 .lk-b-fw :is(p, li, dd, blockquote, .bt-text):not(.price, .spot-price, .fin-price, .bt-price, .badge, .btn) { font-weight: var(--lk-b-fw); }
 .lk-b-col :is(p, li, dd, dt, blockquote, .bt-text):not(.price, .spot-price, .fin-price, .bt-price, .badge, .btn) { color: var(--lk-b-col); }
 .lk-b-it :is(p, li, dd, blockquote, .bt-text):not(.price, .badge, .btn) { font-style: italic; }
 .lk-b-ul :is(p, li, dd, blockquote, .bt-text):not(.price, .badge, .btn) { text-decoration: underline; text-underline-offset: .16em; }
 .lk-b-al :is(p, li, dd, blockquote, .bt-text) { text-align: var(--lk-b-al); }
-.lk-b-tt :is(p, li, dd, blockquote, .bt-text):not(.price, .badge, .btn) { text-transform: var(--lk-b-tt); }
+.lk-b-tt :is(p, li, dd, blockquote, .bt-text):not(.price, .badge, .btn):not([class*="tcase-"]) { text-transform: var(--lk-b-tt); }
 .lk-b-ls :is(p, li, dd, blockquote, .bt-text):not(.price, .badge, .btn) { letter-spacing: var(--lk-b-ls); }
 .lk-b-lh :is(p, li, dd, blockquote, .bt-text) { line-height: var(--lk-b-lh); }
-.lk-b-grad :is(p, .bt-text):not(.price, .badge, .btn) { background: linear-gradient(100deg, var(--lk-b-g1), var(--lk-b-g2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.lk-b-hollow :is(p, .bt-text):not(.price, .badge, .btn) { color: transparent; }
-.lk-b-stroke :is(p, .bt-text):not(.price, .badge, .btn) { -webkit-text-stroke: var(--lk-b-sw) var(--lk-b-sc); paint-order: stroke fill; }
+.lk-b-grad :is(p, .bt-text):not(.price, .badge, .btn):not(.t-grad):not(.t-hollow) { background: linear-gradient(100deg, var(--lk-b-g1), var(--lk-b-g2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lk-b-hollow :is(p, .bt-text):not(.price, .badge, .btn):not(.t-grad):not(.t-hollow) { color: transparent; }
+.lk-b-stroke :is(p, .bt-text):not(.price, .badge, .btn):not(.t-stroke) { -webkit-text-stroke: var(--lk-b-sw) var(--lk-b-sc); paint-order: stroke fill; }
 
 .lk-text { color: var(--lk-text); }
 .lk-text :is(h1, h2, h3, h4, p, li, .muted, .bc-sub, .shelf-sub, .bt-text) { color: inherit; }

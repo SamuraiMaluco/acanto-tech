@@ -173,7 +173,7 @@
   }
 
   /* ---------- estrutura ---------- */
-  var NAV = [['painel', 'Início'], ['produtos', 'Produtos'], ['precos', 'Preços e estoque'], ['promocoes', 'Promoções'], ['site', 'Meu site'], ['midia', 'Fotos e vídeos'], ['privacidade', 'Privacidade'], ['historico', 'Histórico']];
+  var NAV = [['painel', 'Início'], ['produtos', 'Produtos'], ['precos', 'Preços e estoque'], ['promocoes', 'Promoções'], ['site', 'Meu site'], ['identidade', 'Identidade visual'], ['midia', 'Fotos e vídeos'], ['privacidade', 'Privacidade'], ['historico', 'Histórico']];
   var main;
   function shell() {
     app.className = 'adm';
@@ -198,7 +198,7 @@
     document.querySelectorAll('.adm-nav a').forEach(function (a) { if (a.dataset.sec === sec) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     main.replaceChildren();
     var S = window.AcantoAdminSite || {}, P = window.AcantoAdminPages || {};
-    var ext = { painel: P.dashboard, produtos: P.products, precos: P.prices, midia: P.media, site: S.sections, promocoes: S.promotions };
+    var ext = { painel: P.dashboard, produtos: P.products, precos: P.prices, midia: P.media, site: S.sections, identidade: S.sections, promocoes: S.promotions };
     if (sec === 'categorias' || sec === 'conteudo' || sec === 'historico' || sec === 'privacidade') ext[sec] = null;
     if (ext[sec]) { ext[sec](main, id); main.focus({ preventScroll: true }); window.scrollTo(0, 0); return; }
     ({ categorias: viewCategories, conteudo: id ? function () { viewBlock(id); } : viewBlocks, historico: viewHistory, privacidade: viewPrivacy }[sec] || function () { P.dashboard(main); })();

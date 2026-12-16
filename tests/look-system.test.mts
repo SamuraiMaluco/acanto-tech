@@ -3,7 +3,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { siteRoute } from '../lib/site-routes';
-import { componentSchema, sectionSchema, lookSchema, typePatchSchema, bgSchema, typographySchema, TYPOGRAPHY_DEFAULT, references } from '../lib/site-schema';
+import { componentSchema, sectionSchema, lookSchema, typePatchSchema, bgSchema, identitySchema, references } from '../lib/site-schema';
 import { settingsSchema, publicSettings, SETTINGS_KEY } from '../lib/commerce';
 import { publicSections, checkReferences } from '../lib/site';
 import { db } from '../lib/db';
@@ -50,7 +50,7 @@ test('herança: cada propriedade ausente herda; ajuste parcial é válido; resta
   const L = lookSchema.parse({});
   assert.deepEqual(L, { typo: null, bg: null, pad: 'inherit', radius: 'inherit', border: 'inherit', shadow: 'inherit', textColor: '', mobile: null });
   assert.equal(bgSchema.parse({}).kind, 'inherit');
-  assert.deepEqual(typographySchema.parse({}), TYPOGRAPHY_DEFAULT, 'identidade padrão = site de sempre');
+  const id0 = identitySchema.parse({}); assert.deepEqual([id0.colors, id0.shape, id0.type.body, id0.type.heading], [{}, {}, 'system', 'inherit'], 'identidade padrão = site de sempre');
   // Restaurar o padrão do componente: o conteúdo cadastrado fica igual.
   const c = componentSchema.parse({ ...base, ...heading, look: { pad: 'lg' } }) as any;
   const restored = componentSchema.parse({ ...c, look: null }) as any;
@@ -72,9 +72,9 @@ test('segurança: nada de CSS, HTML ou URL livre; números e mídias com limite'
     ['véu acima do limite', { bg: { kind: 'color', overlay: 100 } }],
     ['valor fora da lista', { radius: '9999px' }]];
   for (const [why, look] of bad) assert.ok(!comp({ ...heading, look }).success, why);
-  assert.ok(!typographySchema.safeParse({ body: 'comic-sans' }).success);
-  assert.ok(!typographySchema.safeParse({ baseSize: 40 }).success);
-  assert.ok(!typographySchema.safeParse({ heading: 'inter', css: 'x' }).success);
+  assert.ok(!identitySchema.safeParse({ type: { body: 'comic-sans' } }).success);
+  assert.ok(!identitySchema.safeParse({ type: { baseSize: 40 } }).success);
+  assert.ok(!identitySchema.safeParse({ type: { heading: 'inter', css: 'x' } }).success);
 });
 
 const tile = (x: object) => ({ id: 't' + Math.random().toString(36).slice(2, 8), kind: 'text', title: 'Bloco', ...x });
@@ -124,24 +124,24 @@ test('publicar: aparência, fundo da seção, Bento 2.0 e identidade global pers
   const look = { typo: { title: { font: 'syne', weight: '800' }, text: null } };
   const S = { name: 'Vitrine', slot: 'meio', look: { bg: { kind: 'image', image: M(3), pos: { x: 30, y: 70 }, posMobile: { x: 50, y: 20 }, overlay: 30 } },
     components: [{ ...base, ...heading, look }, { ...base, id: 'c2', type: 'bento', template: 'main-three', main: 'b', tiles: [tile({ id: 'a', kind: 'product', productId: 'iphone-17' }), tile({ id: 'b', kind: 'category', ref: 'ipad' }), tile({ id: 'c', kind: 'video', video: M(9) }), tile({ id: 'd', kind: 'brand', ref: 'Apple' })] }] };
-  let r = await call('admin/site/publish', working([S], { typography: { body: 'inter', heading: 'playfair-display', price: 'dm-sans', baseSize: 17 } }));
+  let r = await call('admin/site/publish', working([S], { identity: { type: { body: 'inter', heading: 'playfair-display', price: 'dm-sans', baseSize: 17 } } }));
   assert.equal(r.status, 200, JSON.stringify(r.body));
   let pub = await publicSections() as any[];
   const sec = pub.find(x => x.name === 'Vitrine');
   assert.deepEqual(sec.look.bg.posMobile, { x: 50, y: 20 }); assert.equal(sec.components[0].look.typo.title.font, 'syne');
   assert.equal(sec.components[1].tiles.length, 4); assert.equal(sec.components[1].main, 'b');
   const read = () => publicSettings(settingsSchema.parse(JSON.parse(store.siteSetting.find((x: any) => x.key === SETTINGS_KEY).value)) as any) as any;
-  assert.equal(read().typography.heading, 'playfair-display'); assert.equal(read().typography.baseSize, 17);
+  assert.equal(read().identity.type.heading, 'playfair-display'); assert.equal(read().identity.type.baseSize, 17);
   // Mudança só global: o título personalizado do componente continua com a fonte dele.
-  r = await call('admin/site/publish', working([{ id: store.siteSection[0].id, payload: S }], { typography: { body: 'roboto', heading: 'oswald' } }));
+  r = await call('admin/site/publish', working([{ id: store.siteSection[0].id, payload: S }], { identity: { type: { body: 'roboto', heading: 'oswald' } } }));
   assert.equal(r.status, 200, JSON.stringify(r.body));
   pub = await publicSections() as any[];
   assert.equal(pub.find(x => x.name === 'Vitrine').components[0].look.typo.title.font, 'syne', 'individual preservado');
-  assert.equal(read().typography.heading, 'oswald');
+  assert.equal(read().identity.type.heading, 'oswald');
   // Restaurar o padrão global (null) volta à tipografia de sempre sem tocar em nada mais.
-  r = await call('admin/site/publish', working([{ id: store.siteSection[0].id, payload: S }], { typography: null }));
-  assert.equal(r.status, 200); assert.equal(read().typography, null);
+  r = await call('admin/site/publish', working([{ id: store.siteSection[0].id, payload: S }], { identity: null }));
+  assert.equal(r.status, 200); assert.equal(read().identity, null);
   // Identidade inválida é recusada pelo servidor.
-  r = await call('admin/site/publish', working([{ id: store.siteSection[0].id, payload: S }], { typography: { body: 'arial' } }));
+  r = await call('admin/site/publish', working([{ id: store.siteSection[0].id, payload: S }], { identity: { type: { body: 'arial' } } }));
   assert.notEqual(r.status, 200);
 });

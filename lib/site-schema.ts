@@ -130,22 +130,66 @@ export const lookSchema = z.object({
   mobile: z.object({ align: z.enum(['inherit', 'start', 'center']).default('inherit'), pad: z.enum(['inherit', 'none', 'sm', 'md']).default('inherit'), scale: z.number().int().min(60).max(100).default(100) }).strict().nullable().default(null)
 }).strict();
 export type Look = z.infer<typeof lookSchema>;
-/** Identidade tipográfica do site inteiro (nível global da herança). 'inherit' = segue a fonte principal. */
+/* ---------- identidade visual global (design tokens) ----------
+   Nível 2 da herança: original do Acanto Tech → identidade global → componente → elemento. Cada token é opcional:
+   ausente = valor original da loja (nada muda até o dono escolher). Só cores #rrggbb, fontes da biblioteca e números
+   dentro de limites que não quebram o layout: nada de CSS livre. */
 const fontOrInherit = z.enum(FONT_IDS).or(z.literal('inherit'));
-export const typographySchema = z.object({
-  body: z.enum(FONT_IDS).default('system'),
-  heading: fontOrInherit.default('inherit'),
-  subheading: fontOrInherit.default('inherit'),
-  price: fontOrInherit.default('inherit'),
-  button: fontOrInherit.default('inherit'),
-  baseSize: z.number().int().min(14).max(19).default(16),
-  bodyWeight: z.enum(['300', '400', '500']).default('400'),
-  headWeight: z.enum(['inherit', '500', '600', '700', '800', '900']).default('inherit'),
-  tracking: z.number().int().min(-6).max(12).default(0),       // títulos, centésimos de em
-  leading: z.number().int().min(130).max(190).default(150)     // texto, %
+const COLOR_KEYS = ['primary', 'primaryInk', 'secondary', 'accent', 'bg', 'bg2', 'card', 'text', 'text2', 'heading', 'link', 'price', 'discount', 'badge', 'badgeInk',
+  'border', 'divider', 'icon', 'btn', 'btnInk', 'btn2', 'btn2Ink', 'hover', 'focus', 'success', 'error', 'warning', 'info', 'headerBg', 'headerText', 'footerBg', 'footerText'] as const;
+export const IDENTITY_COLOR_KEYS = COLOR_KEYS;
+export const identitySchema = z.object({
+  colors: z.object(Object.fromEntries(COLOR_KEYS.map(k => [k, hexColor.optional()])) as Record<typeof COLOR_KEYS[number], z.ZodOptional<typeof hexColor>>).strict().default({}),
+  type: z.object({
+    body: z.enum(FONT_IDS).default('system'),
+    heading: fontOrInherit.default('inherit'), subheading: fontOrInherit.default('inherit'), price: fontOrInherit.default('inherit'),
+    button: fontOrInherit.default('inherit'), menu: fontOrInherit.default('inherit'), description: fontOrInherit.default('inherit'),
+    baseSize: z.number().int().min(14).max(19).default(16),
+    bodyWeight: z.enum(['300', '400', '500']).default('400'),
+    headWeight: z.enum(['inherit', '500', '600', '700', '800', '900']).default('inherit'),
+    tracking: z.number().int().min(-6).max(12).default(0),        // títulos, centésimos de em
+    leading: z.number().int().min(130).max(190).default(150),     // texto, %
+    headCase: z.enum(['inherit', 'none', 'upper', 'capitalize']).default('inherit')
+  }).strict().default(() => ({ body: 'system' as const, heading: 'inherit' as const, subheading: 'inherit' as const, price: 'inherit' as const, button: 'inherit' as const, menu: 'inherit' as const, description: 'inherit' as const,
+    baseSize: 16, bodyWeight: '400' as const, headWeight: 'inherit' as const, tracking: 0, leading: 150, headCase: 'inherit' as const })),
+  shape: z.object({
+    radiusCard: z.number().int().min(0).max(32).optional(),
+    radiusButton: z.number().int().min(0).max(40).optional(),    // 40 = pílula
+    border: z.number().int().min(0).max(3).optional(),
+    shadow: z.enum(['none', 'soft', 'medium', 'strong']).optional(),
+    cardPad: z.number().int().min(0).max(32).optional(),
+    sectionGap: z.number().int().min(24).max(160).optional(),
+    maxWidth: z.number().int().min(960).max(1600).optional(),
+    productGap: z.number().int().min(8).max(40).optional(),
+    buttonHeight: z.number().int().min(36).max(60).optional(),
+    buttonStyle: z.enum(['solid', 'outline', 'soft']).optional(),
+    iconSize: z.number().int().min(80).max(140).optional(),       // % do tamanho original
+    transition: z.number().int().min(0).max(200).optional(),      // % da duração original (0 = sem transição)
+    headerBlur: z.boolean().optional()
+  }).strict().default({})
 }).strict();
-export type Typography = z.infer<typeof typographySchema>;
-export const TYPOGRAPHY_DEFAULT: Typography = { body: 'system', heading: 'inherit', subheading: 'inherit', price: 'inherit', button: 'inherit', baseSize: 16, bodyWeight: '400', headWeight: 'inherit', tracking: 0, leading: 150 };
+export type Identity = z.infer<typeof identitySchema>;
+/** Temas salvos (biblioteca) e campanhas que trocam a identidade num período. Nada de catálogo dentro do tema. */
+export const themeSchema = z.object({ id: uid, name: req(60), identity: identitySchema, createdAt: z.string().datetime() }).strict();
+export const themeScheduleSchema = z.object({ id: uid, themeId: uid, name: text(80).default(''), startsAt: z.string().datetime(), endsAt: z.string().datetime() }).strict()
+  .refine(s => s.startsAt < s.endsAt, 'O término da campanha precisa ser depois do início');
+export const themesSchema = z.object({
+  themes: z.array(themeSchema).max(24).default([]),
+  schedules: z.array(themeScheduleSchema).max(24).default([])
+}).strict().superRefine((v, ctx) => {
+  if (new Set(v.themes.map(t => t.id)).size !== v.themes.length) ctx.addIssue({ code: 'custom', message: 'Tema repetido' });
+  if (new Set(v.themes.map(t => t.name.toLowerCase())).size !== v.themes.length) ctx.addIssue({ code: 'custom', message: 'Já existe um tema com esse nome' });
+  for (const s of v.schedules) if (!v.themes.some(t => t.id === s.themeId)) ctx.addIssue({ code: 'custom', message: 'A campanha usa um tema que não existe' });
+  const sorted = [...v.schedules].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  for (let i = 1; i < sorted.length; i++) if (sorted[i].startsAt < sorted[i - 1].endsAt) ctx.addIssue({ code: 'custom', message: 'Duas campanhas de tema no mesmo período' });
+});
+export type Themes = z.infer<typeof themesSchema>;
+/** Tema de campanha ativo agora (ou null): ao terminar, a loja volta sozinha para a identidade publicada. */
+export function activeThemeIdentity(t: Themes | null, now = Date.now()): Identity | null {
+  if (!t) return null;
+  const s = t.schedules.find(x => Date.parse(x.startsAt) <= now && now < Date.parse(x.endsAt));
+  return s ? (t.themes.find(x => x.id === s.themeId)?.identity ?? null) : null;
+}
 
 const base = {
   look: lookSchema.nullable().default(null),
