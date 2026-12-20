@@ -435,9 +435,25 @@ export const bentoTileSchema = z.object({
   if ((t.image || t.imageMobile) && !t.alt && !t.title) need('Descreva a foto do bloco');
   if (t.button && t.link) need('Use botão ou bloco clicável, não os dois');
 });
+/* Largura e espaçamento do "Título e subtítulo". null = como sempre foi (largura do site, texto automático).
+   Largura do contêiner (até onde vai o fundo) e largura do conteúdo (até onde vai o texto) são escolhas separadas;
+   espaçamentos em px com limites, valores próprios para o celular opcionais. Nada de CSS livre. */
+const px = (max: number) => z.number().int().min(0).max(max);
+const headingSpacing = {
+  marginTop: px(200).nullable().default(null), marginBottom: px(200).nullable().default(null),
+  padY: px(160).nullable().default(null), padX: px(120).nullable().default(null), gap: px(80).nullable().default(null)
+};
+export const headingLayoutSchema = z.object({
+  container: z.enum(['site', 'row', 'bleed', 'custom']).default('site'),
+  customWidth: z.number().int().min(320).max(1920).default(960),
+  content: z.enum(['auto', 'narrow', 'wide', 'full']).default('auto'),
+  ...headingSpacing,
+  mobile: z.object(headingSpacing).strict().nullable().default(null)
+}).strict();
+export type HeadingLayout = z.infer<typeof headingLayoutSchema>;
 export const componentSchema = z.discriminatedUnion('type', [
   // Título: 'accent' é a segunda parte, desenhada só com contorno ("EXPERIÊNCIA em movimento"); 'outline' contorna o título todo.
-  c('heading', { title: req(160), subtitle: text(300).default(''), size: z.enum(['md', 'lg', 'xl', 'display']).default('lg'), eyebrow: text(60).default(''), accent: text(120).default(''), outline: z.boolean().default(false) }),
+  c('heading', { title: req(160), subtitle: text(300).default(''), size: z.enum(['md', 'lg', 'xl', 'display']).default('lg'), eyebrow: text(60).default(''), accent: text(120).default(''), outline: z.boolean().default(false), layout: headingLayoutSchema.nullable().default(null) }),
   c('text', { body: req(4000) }),
   c('description', { title: req(160), body: req(2000), button: button.nullable().default(null) }),
   c('list', { title: text(160).default(''), items: z.array(req(200)).min(1).max(30), style: z.enum(['bullets', 'numbered', 'checks']).default('bullets') }),

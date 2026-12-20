@@ -305,6 +305,37 @@
     });
     return h('div', { class: 'afield' }, [h('span', { class: 'flabel', text: label }), g]);
   }
+  /* "Título e subtítulo": largura do fundo × largura do texto e espaçamentos (headingLayoutSchema). Campo vazio =
+     padrão do site; o celular pode ter valores próprios. "Restaurar" volta exatamente ao comportamento anterior. */
+  var HD_SPACING = [['marginTop', 'Margem superior', 200], ['marginBottom', 'Margem inferior', 200], ['padY', 'Espaço interno vertical', 160], ['padX', 'Espaço interno horizontal', 120], ['gap', 'Distância entre título e subtítulo', 80]];
+  function headingLayoutForm(c, ch) {
+    var box = h('details', { class: 'opt-more hd-layout', open: !!c.layout });
+    function L() { if (!c.layout) c.layout = { container: 'site', customWidth: 960, content: 'auto', marginTop: null, marginBottom: null, padY: null, padX: null, gap: null, mobile: null }; return c.layout; }
+    function pxField(o, k, label, max, onset) {
+      var i = h('input', { type: 'number', min: '0', max: String(max), step: '1', inputmode: 'numeric', placeholder: 'Padrão', value: o && typeof o[k] === 'number' ? String(o[k]) : '', 'aria-label': label + ' (px)' });
+      i.addEventListener('change', function () { var v = i.value.trim() === '' ? null : Math.max(0, Math.min(max, Math.round(+i.value) || 0)); if (v !== null) i.value = String(v); onset()[k] = v; ch(); });
+      return fld(label + ' (px)', i);
+    }
+    function draw() {
+      var o = c.layout || {};
+      var kids = [h('summary', { text: 'Largura e espaçamento' })];
+      var cont = h('select', { 'aria-label': 'Largura do fundo' }, [['site', 'Largura padrão do site'], ['row', 'Linha inteira da área de conteúdo'], ['bleed', 'Tela inteira, de ponta a ponta'], ['custom', 'Largura personalizada']].map(function (x) { return h('option', { value: x[0], text: x[1] }); }));
+      cont.value = o.container || 'site'; cont.addEventListener('change', function () { L().container = cont.value; ch(); draw(); });
+      kids.push(fld('Largura do fundo (contêiner)', cont, 'Até onde vai o fundo do componente. Em tela inteira o fundo encosta nas duas bordas, também no celular, e os cantos ficam retos.'));
+      if (o.container === 'custom') { L(); kids.push(fRange(c.layout, 'customWidth', 'Largura personalizada', 320, 1920, 10, ' px', ch, 'Nunca passa da tela: no celular ocupa a largura disponível.')); }
+      var seg = { content: o.content || 'auto' };
+      kids.push(fSegment(seg, 'content', 'Largura do texto (conteúdo)', [['auto', 'Automática'], ['narrow', 'Restrita'], ['wide', 'Ampla'], ['full', 'Toda a largura']], function () { L().content = seg.content; ch(); }));
+      kids.push(h('p', { class: 'hint', text: 'O texto tem margem própria dentro do fundo. Centralizar não estreita o texto.' }));
+      kids.push(h('div', { class: 'grid2' }, HD_SPACING.map(function (x) { return pxField(o, x[0], x[1], x[2], L); })));
+      var m = o.mobile || {};
+      kids.push(h('p', { class: 'flabel', text: 'No celular (opcional)' }));
+      kids.push(h('div', { class: 'grid2' }, HD_SPACING.map(function (x) { return pxField(m, x[0], x[1], x[2], function () { var l = L(); if (!l.mobile) l.mobile = { marginTop: null, marginBottom: null, padY: null, padX: null, gap: null }; return l.mobile; }); })));
+      kids.push(h('p', { class: 'hint', text: 'Tamanho do título no celular: grupo "Celular", em "Tamanho dos títulos no celular".' }));
+      if (c.layout) kids.push(h('button', { type: 'button', class: 'btn ghost sm', text: 'Restaurar largura e espaçamento originais', onclick: function () { c.layout = null; ch(); draw(); } }));
+      box.replaceChildren.apply(box, kids);
+    }
+    draw(); return box;
+  }
   function fDate(o, k, label, ch, hint, required) {
     var i = h('input', { type: 'datetime-local', value: A.toLocalInput(o[k]) });
     i.addEventListener('change', function () { o[k] = A.fromLocalInput(i.value) || (required ? o[k] : null); ch(); });
@@ -1147,7 +1178,7 @@
       case 'heading': f.push(fText(c, 'eyebrow', 'Etiqueta acima (opcional)', { max: 60, placeholder: 'Ex.: Imersão de estúdio' }, ch), fText(c, 'title', 'Título', { max: 160 }, ch),
         fText(c, 'accent', 'Continuação contornada (opcional)', { max: 120, placeholder: 'Ex.: em movimento', hint: 'Aparece depois do título, só com o contorno das letras.' }, ch),
         fText(c, 'subtitle', 'Subtítulo (opcional)', { max: 300, multiline: true, rows: 2 }, ch), fSegment(c, 'size', 'Tamanho', [['md', 'Médio'], ['lg', 'Grande'], ['xl', 'Muito grande'], ['display', 'Gigante']], ch),
-        fToggle(c, 'outline', 'Título todo contornado', ch)); break;
+        fToggle(c, 'outline', 'Título todo contornado', ch), headingLayoutForm(c, ch)); break;
       case 'text': f.push(fText(c, 'body', 'Texto', { max: 4000, multiline: true, rows: 8, hint: 'Linha em branco separa parágrafos. **negrito**, *itálico*. Comece linhas com "- " para lista.' }, ch)); break;
       case 'description': f.push(fText(c, 'title', 'Título', { max: 160 }, ch), fText(c, 'body', 'Descrição', { max: 2000, multiline: true, rows: 6, hint: '**negrito**, *itálico* e listas com "- ".' }, ch), fButton(c, 'button', 'Mostrar botão', ch, true)); break;
       case 'list': f.push(fText(c, 'title', 'Título (opcional)', { max: 160 }, ch), fSegment(c, 'style', 'Marcador', [['checks', 'Visto'], ['bullets', 'Ponto'], ['numbered', 'Número']], ch), fStrings(c.items, 'Itens', '+ Item', 200, ch)); break;

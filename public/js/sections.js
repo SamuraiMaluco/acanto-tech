@@ -284,6 +284,26 @@ window.AcantoSections = (function () {
     return root;
   }
 
+  /* Largura e espaçamento do "Título e subtítulo" (lib/site-schema.ts headingLayoutSchema). Só classes conhecidas e
+     números conferidos aqui de novo; a largura do fundo (contêiner) e a do texto (conteúdo) são independentes. */
+  function headingLayout(cell, L, sec) {
+    var C = ['site', 'row', 'bleed', 'custom'], T = ['auto', 'narrow', 'wide', 'full'];
+    var n = function (v, max) { return typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : null; };
+    var cont = C.indexOf(L.container) > -1 ? L.container : 'site', text = T.indexOf(L.content) > -1 ? L.content : 'auto';
+    if (cont !== 'site') cell.classList.add('hd-' + cont);
+    if (cont === 'bleed' || cont === 'custom') sec.classList.add('hd-cq'); // a seção vira referência de largura (sem a barra de rolagem)
+    if (cont === 'custom') cell.style.setProperty('--hd-cw', (n(L.customWidth, 1920) || 960) + 'px');
+    if (text !== 'auto') cell.classList.add('hd-c-' + text);
+    function vars(o, pre, cls) {
+      if (!o) return;
+      [['marginTop', 'mt', 200], ['marginBottom', 'mb', 200], ['padY', 'py', 160], ['padX', 'px', 120], ['gap', 'gap', 80]].forEach(function (k) {
+        var v = n(o[k[0]], k[2]); if (v === null) return;
+        cell.style.setProperty('--hd-' + pre + k[1], v + 'px'); cell.classList.add(cls + k[1]);
+      });
+    }
+    vars(L, '', 'hd-'); vars(L.mobile, 'm', 'hd-m-');
+  }
+
   /* ---------- componentes ---------- */
   var R = {
     heading: function (c) {
@@ -500,6 +520,7 @@ window.AcantoSections = (function () {
       var cell = el('div', ['bc', 'bt-' + c.type, 'span-' + c.span, 'align-' + c.align, 'vis-' + c.visibility].join(' '));
       cell.dataset.component = c.id; cell.append(node); grid.append(cell);
       if (c.look && window.AcantoLook) window.AcantoLook.apply(cell, c.look, function (io) { observers.push(io); });
+      if (c.type === 'heading' && c.layout) headingLayout(cell, c.layout, sec);
       if (!firstHeading) firstHeading = cell.querySelector('h2, h3');
       animate(cell, c.animation, c.motion);
     });

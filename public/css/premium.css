@@ -498,3 +498,44 @@ a.bt:hover .bt-go { background: var(--accent); color: var(--accent-ink); border-
   .fin-card { flex: 0 0 min(54vw, 210px); }
   .fin-stage { padding-top: 8px; }
 }
+
+/* ============================================================
+   TÍTULO E SUBTÍTULO — largura do fundo × largura do texto, espaçamentos (headingLayoutSchema)
+   Sem configuração: exatamente como antes. Com configuração, cada valor só age pela sua classe.
+   ============================================================ */
+.bsec.hd-cq { container-type: inline-size; }
+/* Contêiner: linha inteira ignora a divisão da linha; tela inteira vai de ponta a ponta (largura da seção, sem a
+   barra de rolagem); personalizada centraliza na largura escolhida, podendo passar da área de conteúdo. */
+.bc.hd-row, .bc.hd-bleed, .bc.hd-custom { grid-column: 1 / -1; }
+.bc.hd-bleed { width: 100vw; margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); border-radius: 0; }
+.bc.hd-custom { width: min(var(--hd-cw), 100vw - 32px); margin-inline: calc((100% - min(var(--hd-cw), 100vw - 32px)) / 2); }
+@supports (width: 1cqw) {
+  .bc.hd-bleed { width: 100cqw; margin-inline: calc(50% - 50cqw); padding-inline: calc(50cqw - 50%); }
+  .bc.hd-custom { width: min(var(--hd-cw), 100cqw - 32px); margin-inline: calc((100% - min(var(--hd-cw), 100cqw - 32px)) / 2); }
+}
+/* Conteúdo: restrita/ampla limitam o bloco de texto; toda a largura tira os limites. Centralizar não estreita. */
+.bc.hd-c-narrow .bc-heading { max-width: 640px; } .bc.hd-c-wide .bc-heading { max-width: 1040px; }
+.bc.align-center:is(.hd-c-narrow, .hd-c-wide) .bc-heading { margin-inline: auto; }
+.bc:is(.hd-c-narrow, .hd-c-wide, .hd-c-full) .bc-sub { max-width: none; }
+.bc:is(.hd-c-narrow, .hd-c-wide, .hd-c-full) .bc-heading :is(h2, h3) { text-wrap: pretty; }
+/* Espaçamentos (px escolhidos no painel). O interno horizontal substitui o alinhamento automático. */
+.bc.hd-mt { margin-top: var(--hd-mt); } .bc.hd-mb { margin-bottom: var(--hd-mb); }
+.bc.bt-heading.hd-py { padding-top: var(--hd-py); padding-bottom: var(--hd-py); }
+.bc.bt-heading.hd-px { padding-left: var(--hd-px); padding-right: var(--hd-px); }
+.bc.hd-gap .bc-sub { margin-top: var(--hd-gap); }
+.bc.hd-gap .eyebrow-line { margin-bottom: min(var(--hd-gap), 10px); }
+
+/* Celular: o texto usa a largura de verdade. Antes, a margem do site (16 px) somava com o interno "Grande" (mínimo
+   28 px) e o tamanho "Gigante" nunca descia de 44 px: a 320 px o título tinha 232 px de largura e 7 linhas. */
+.bc-heading :is(h2, h3) { overflow-wrap: break-word; }
+@media (max-width: 700px) {
+  /* Interno "Grande"/"Médio" mais enxuto no celular, só onde o painel não definiu um valor próprio. */
+  .bc.bt-heading.lk-pad-lg:not(.hd-py) { padding-top: 24px; padding-bottom: 24px; } .bc.bt-heading.lk-pad-md:not(.hd-py) { padding-top: 20px; padding-bottom: 20px; }
+  .bc.bt-heading.lk-pad-lg:not(.hd-px):not(.hd-bleed) { padding-left: 18px; padding-right: 18px; } .bc.bt-heading.lk-pad-md:not(.hd-px):not(.hd-bleed) { padding-left: 16px; padding-right: 16px; }
+  .bc.bt-heading:not(.lk-t-fs) .bc-heading.size-display h2 { font-size: clamp(32px, 10.6vw, 44px); }
+  .bc.bt-heading:not(.lk-t-fs) .bc-heading.size-xl h2 { font-size: clamp(28px, 8.6vw, 32px); }
+  .bc.bt-heading.hd-m-mt { margin-top: var(--hd-mmt); } .bc.bt-heading.hd-m-mb { margin-bottom: var(--hd-mmb); }
+  .bc.bt-heading.hd-m-py { padding-top: var(--hd-mpy) !important; padding-bottom: var(--hd-mpy) !important; }
+  .bc.bt-heading.hd-m-px { padding-left: var(--hd-mpx) !important; padding-right: var(--hd-mpx) !important; }
+  .bc.hd-m-gap .bc-sub { margin-top: var(--hd-mgap); }
+}
