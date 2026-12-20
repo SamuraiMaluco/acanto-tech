@@ -151,6 +151,7 @@ a.benefit.is-link:hover h4 { color: var(--accent); }
 .amb-video { position: relative; }
 .amb-toggle { position: absolute; right: 14px; bottom: 14px; z-index: 3; width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .22); background: rgba(10, 10, 12, .55); color: #fff; display: grid; place-items: center; cursor: pointer; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .amb-toggle .ico { width: 14px; height: 14px; }
+.amb-failed .amb-toggle { display: none; }
 .amb-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 899px) {
   .cin, .cin.lay-asym, .cin.lay-split, .cin.cin-ext { grid-template-columns: 1fr; min-height: 0; }
@@ -461,3 +462,39 @@ a.bt:hover .bt-go { background: var(--accent); color: var(--accent-ink); border-
 .bt.bt-split.v-start .bt-media.fit-contain { margin: 10px 0 0; }
 .bt.bt-split .bt-body { flex: none; }
 .bt.bt-split .bt-media.fit-contain :is(img, svg) { position: absolute; inset: 0; }
+
+/* ============================================================
+   MOBILE FIRST — Bento automático, vitrine com vídeo, acabamentos
+   ============================================================ */
+@media (max-width: 599px) {
+  /* Bento no modo automático: destaque principal em largura total e com altura contida; produtos lado a lado;
+     blocos de texto com a altura do próprio conteúdo. Os modos escolhidos pelo editor (uma por linha, duas por
+     linha, carrossel) não mudam. */
+  .bento-grid.m-auto { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; grid-template-rows: none !important; grid-auto-rows: auto; }
+  .bento-grid.m-auto > .bt { grid-column: auto !important; grid-row: auto !important; min-height: 196px; }
+  .bento-grid.m-auto > .bt:is(.bt-main, .bt-wide, .bt-large, .bt-panorama) { grid-column: 1 / -1 !important; min-height: min(78vw, 340px); }
+  .bento-grid.m-auto > .bt:is(.k-text, .k-benefit, .k-contact, .k-countdown, .k-list, .k-specs, .k-shelf, .k-promotion):not(.has-media) { grid-column: 1 / -1 !important; min-height: 0; }
+  .bento-grid.m-auto > .bt:not(.bt-main) .bt-title { font-size: 15px; }
+  .bento-grid.m-auto > .bt:not(.bt-main) { padding: 14px; }
+  .bento-grid.m-auto > .bt:not(.bt-main):has(.bt-go) .bt-body { padding-right: 0; }
+  .bento-grid.m-auto > .bt:not(.bt-main) .bt-go { display: none; }
+  .bento-grid.m-auto .bt-split .bt-media.fit-contain { min-height: 96px; }
+}
+@media (max-width: 899px) {
+  /* Vitrine com vídeo ou foto de fundo: no celular o fundo vira uma faixa e o texto fica abaixo dela, sobre o
+     painel. Assim o texto do container nunca se sobrepõe ao texto que já existe no vídeo, e o produto não é
+     cortado. A foto do produto sobe um pouco sobre a faixa (camada original preservada). */
+  .cin:is(.lay-side, .lay-asym, .lay-center, .lay-immersive):not(.cin-color):not(.cin-plain):not(.cin-ext) { display: flex; flex-direction: column; align-items: stretch; min-height: 0; background: var(--panel); }
+  .cin:is(.lay-side, .lay-asym, .lay-center, .lay-immersive):not(.cin-color):not(.cin-plain):not(.cin-ext) .cin-bg { position: relative; inset: auto; z-index: 0; order: -2; aspect-ratio: 16 / 10; max-height: 62vh; overflow: hidden; }
+  .cin:is(.lay-side, .lay-asym, .lay-center, .lay-immersive):not(.cin-color):not(.cin-plain):not(.cin-ext) .cin-shade { background: linear-gradient(0deg, var(--panel), transparent 38%); }
+  .cin:is(.lay-side, .lay-asym, .lay-center, .lay-immersive):not(.cin-color):not(.cin-plain):not(.cin-ext) .cin-product:not(.ly-free) { order: -1; margin-top: -18vw; padding: 0 24px; z-index: 2; }
+  .cin:is(.lay-side, .lay-asym, .lay-center, .lay-immersive):not(.cin-color):not(.cin-plain):not(.cin-ext) .cin-product img { max-height: 200px; width: auto; max-width: 70%; }
+  .cin-body { padding: 18px 20px 24px; }
+  .cin-title { font-size: clamp(28px, 8.4vw, 40px); }
+  .amb-toggle { width: 44px; height: 44px; }
+  .fin-tab { height: 44px; }
+  /* Acabamentos: cartões menores, ações empilhadas sem perder a área de toque. */
+  .fin { padding: 20px; }
+  .fin-card { flex: 0 0 min(54vw, 210px); }
+  .fin-stage { padding-top: 8px; }
+}

@@ -75,6 +75,32 @@ if (process.env.MOCK_MEDIA_QA === 'true') {
   store.siteSection ||= [];
   store.siteSection.push(shelf('qa-escura', 'Vitrine escura', false, [{ id: ids[0], src: PC }]), shelf('qa-clara', 'Vitrine clara', true, [{ id: ids[0], src: PC }, { id: ids[1], src: TC }]));
   globalThis.__QA_MEDIA = { P, PC, T, TC, W, WC, TR, ids };
+  // MOCK_MOBILE_QA=true: cenário da auditoria mobile. Relógios com foto por cor (uma cor sem foto, como o Prata
+  // do Series 11 relatado), leque de cores, Bento, vitrine com vídeo e título editorial.
+  if (process.env.MOCK_MOBILE_QA === 'true') {
+    const { componentSchema, sectionSchema } = await import('../lib/site-schema.ts');
+    const wPhoto = (band, face = '#111') => studio(`<rect x="330" y="120" width="240" height="660" rx="30" fill="${band}"/><rect x="290" y="300" width="320" height="300" rx="70" fill="${face}" stroke="#e5e5e5" stroke-width="6"/>`);
+    const wPreto = await mk(await wPhoto('#2a2a2f'), 'series-11-preto.jpg'), wRosa = await mk(await wPhoto('#f3c1cf'), 'series-11-rosa.jpg');
+    const seMeia = await mk(await wPhoto('#1f2433'), 'se-3-meia-noite.jpg'), seEst = await mk(await wPhoto('#efe6d6', '#222'), 'se-3-estelar.jpg');
+    const s11 = store.product.find(x => x.id === 'watch-series-11'), se3 = store.product.find(x => x.id === 'watch-se-3');
+    s11.colors = JSON.stringify([['Preto', '#2a2a2f', wPreto], ['Prata', '#dcdce1'], ['Rosa', '#f3c1cf', wRosa]]); s11.gallery = JSON.stringify([wPreto, wRosa]); s11.published = true; s11.available = true;
+    se3.colors = JSON.stringify([['Meia-noite', '#1f2433', seMeia], ['Estelar', '#efe6d6', seEst]]); se3.gallery = JSON.stringify([seMeia, seEst]); se3.published = true; se3.available = true;
+    const video = (await uploadVideo(fs.readFileSync(process.env.MOCK_VIDEO || '/tmp/qa18/clip.mp4'), 'campanha.mp4')).url;
+    const comp = (o) => componentSchema.parse({ id: 'q' + Math.random().toString(36).slice(2, 9), span: 'full', align: 'start', animation: 'none', visibility: 'all', startsAt: null, endsAt: null, ...o });
+    const sec = (id, name, components, extra = {}) => ({ id, position: 40 + store.siteSection.length, hidden: false, draft: null, live: JSON.stringify(sectionSchema.parse({ name, slot: 'meio', components, ...extra })) });
+    store.siteSection.push(
+      sec('qa-headline', 'Título editorial', [comp({ type: 'headline', lines: [{ id: 'l1', role: 'eyebrow', text: 'Coleção Watch', style: {} }, { id: 'l2', role: 'title', text: 'TEMPO EM MOVIMENTO', style: { size: 'mega', weight: '800' } }, { id: 'l3', role: 'title2', text: 'no seu pulso', style: { size: '3xl', fill: 'none', stroke: 2 } }, { id: 'l4', role: 'text', text: 'Escolha a cor, o tamanho e fale com a gente pelo WhatsApp.', style: {} }] })]),
+      sec('qa-finishes', 'Acabamentos', [comp({ type: 'finishes', title: 'Escolha a sua cor', items: [{ productId: 'watch-series-11' }, { productId: 'watch-se-3' }] })]),
+      sec('qa-cinema', 'Vitrine com vídeo', [comp({ type: 'cinema', title: 'Series 11', accent: 'mais brilho', text: 'Tela mais brilhante e bateria para o dia todo.', media: 'upload', video, poster: wPreto, productId: 'watch-series-11', productImage: wRosa, badges: ['GPS', 'Lacrado'], buttons: [{ label: 'Ver o relógio', style: 'primary', link: { kind: 'product', id: 'watch-series-11' } }] })]),
+      sec('qa-bento', 'Bento', [comp({ type: 'bento', title: 'Destaques', template: 'main-sides', tiles: [
+        { id: 't1', kind: 'product', productId: 'watch-series-11', size: 'large', showPrice: true },
+        { id: 't2', kind: 'product', productId: 'watch-se-3', showPrice: true },
+        { id: 't3', kind: 'text', title: 'Troca facilitada', text: 'Seu aparelho usado vale desconto.', tone: 'brand' },
+        { id: 't4', kind: 'product', productId: ids[0] }] })]),
+      sec('qa-carrossel', 'Relógios', [comp({ type: 'products', title: 'Relógios', layout: 'carousel', productIds: ['watch-series-11', 'watch-se-3', ids[0], ids[1], ids[2]] })])
+    );
+    globalThis.__QA_MEDIA = { ...globalThis.__QA_MEDIA, wPreto, wRosa, seMeia, seEst, video };
+  }
   console.log('QA media', JSON.stringify(globalThis.__QA_MEDIA));
 }
 

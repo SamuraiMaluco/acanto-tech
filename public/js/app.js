@@ -80,6 +80,39 @@
     if (i === 0 && p.gallery && p.gallery[0]) return p.gallery[0];
     return '';
   }
+  /* Foto de uma cor na página do produto e nos seletores de cor. A cor é identificada pela posição dela no cadastro
+     (o mesmo número que vai para o WhatsApp e é conferido pelo servidor), nunca pelo nome. Quando a cor não tem foto
+     própria, a foto de outra cor não é mostrada como se fosse ela:
+       own     → foto cadastrada para esta cor;
+       general → nenhuma cor tem foto própria: foto geral do produto, identificada como ilustrativa;
+       none    → outras cores têm foto e esta não: ilustração desenhada na cor, identificada como tal.
+     Produto de uma cor só (ou sem nomes de cor) segue como sempre: a primeira foto é a foto do produto. */
+  function namedColors(p) { return p.colors.filter(function (c) { return c[0]; }).length; }
+  function colorPhoto(p, i) {
+    var col = p.colors[i] || [];
+    if (col[2]) return { src: col[2], kind: 'own' };
+    if (namedColors(p) < 2) { var one = photoFor(p, i); return { src: one, kind: one ? 'own' : 'none' }; }
+    if (p.colors.some(function (c) { return c[2]; })) return { src: '', kind: 'none' };
+    var g = (p.gallery || [])[0] || '';
+    return { src: g, kind: g ? 'general' : 'none' };
+  }
+  function colorNote(p, i, kind) {
+    var name = (p.colors[i] || [])[0] || '';
+    if (kind === 'general') return 'Foto ilustrativa. A cor ' + name + ' pode ter outro acabamento.';
+    if (kind === 'none' && namedColors(p) > 1) return 'Foto da cor ' + name + ' indisponível. Mostramos uma ilustração.';
+    return '';
+  }
+  function noteTag(text) { return text ? '<p class="ph-note" role="note">' + svgIcon('M10 6.5v4.2M10 13.6v.1M10 2.8a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4z') + '<span>' + esc(text) + '</span></p>' : ''; }
+  // Chave da cor no endereço (?cor=2-prata): posição + nome. Se a posição não bate mais com o nome (cores
+  // reordenadas), procura pelo nome; se nenhum bate, a escolha é ignorada.
+  function colorKey(p, i) { var c = p.colors[i]; return c ? i + (c[0] ? '-' + slugify(c[0]) : '') : ''; }
+  function colorFromKey(p, key) {
+    var m = /^(\d{1,2})(?:-([a-z0-9-]{1,60}))?$/.exec(String(key || '')); if (!m) return -1;
+    var i = +m[1], c = p.colors[i];
+    if (c && (!m[2] || slugify(c[0]) === m[2])) return i;
+    if (m[2]) for (var k = 0; k < p.colors.length; k++) if (slugify(p.colors[k][0]) === m[2]) return k;
+    return -1;
+  }
   /* Foto do produto numa prateleira/componente (photo = escolha do editor para aquele lugar; null = como sempre).
      Ordem: foto escolhida à mão para o produto → versão sem fundo da foto principal (se pedida e existir) →
      foto principal. Nunca muda o produto: a página dele e as outras prateleiras seguem com as fotos de sempre. */
@@ -143,7 +176,10 @@
     if (!p) { img.remove(); return; }
     var span = document.createElement('span'); span.className = 'art-fallback';
     span.innerHTML = art(p, +parts[1] || 0, false, true);
+    var box = img.parentElement;
     img.replaceWith(span);
+    // No palco do produto, a troca é avisada: a foto existe no cadastro, mas o arquivo não carregou.
+    if (box && box.classList.contains('stage') && !box.querySelector('.ph-note')) box.insertAdjacentHTML('beforeend', noteTag('Foto indisponível no momento. Mostramos uma ilustração.'));
   }, true);
 
   /* ---------- ilustrações (usadas quando o produto não tem foto) ---------- */
@@ -999,24 +1035,43 @@
     (p.gallery || []).forEach(function (src) { add(src); });
     p.colors.forEach(function (c, i) { add(c[2], i); });
     // Cores sem foto própria continuam com a ilustração quando há mais de uma cor para escolher.
-    if (p.colors.length > 1) p.colors.forEach(function (c, i) { if (!photoFor(p, i)) items.push({ key: 'c:' + i, art: i, colors: [i] }); });
+    if (p.colors.length > 1) p.colors.forEach(function (c, i) { if (!colorPhoto(p, i).src) items.push({ key: 'c:' + i, art: i, colors: [i] }); });
     return items;
   }
   function stageKey(p) {
     if (state.view === -2 && p.videoId) return 'video';
     if (state.media && galleryItems(p).some(function (x) { return x.key === state.media; })) return state.media;
-    var src = photoFor(p, state.color);
+    var src = colorPhoto(p, state.color).src;
     return src ? mediaKey(src) : 'c:' + state.color;
   }
   function stageMedia(p, look) {
     if (state.media) { var it = galleryItems(p).filter(function (x) { return x.key === state.media && x.src; })[0]; if (it) { var all = galleryItems(p).filter(function (x) { return x.src; }), n = all.indexOf(it) + 1; return photoTag(viewSrc(p, it.src, look), p, it.colors.length === 1 ? it.colors[0] : state.color, true, it.colors.length === 1 ? '' : p.name + ', foto ' + n + ' de ' + all.length); } }
     if (state.view === -2 && p.videoId) return '<iframe src="https://www.youtube-nocookie.com/embed/' + esc(p.videoId) + '?autoplay=1&rel=0" title="Vídeo: ' + esc(p.name) + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
-    var main = photoFor(p, state.color);
-    return art(p, state.color, true, false, main ? viewSrc(p, main, look) : '');
+    var cp = colorPhoto(p, state.color);
+    return art(p, state.color, true, !cp.src, cp.src ? viewSrc(p, cp.src, look) : '') + noteTag(colorNote(p, state.color, cp.kind));
   }
   function curOpts(p) { return p.options.map(function (o, i) { return state.opts[i] || 0; }); }
   function firstFree(list, out) { for (var i = 0; i < list.length; i++) if ((out || []).indexOf(i) < 0) return i; return 0; }
 
+  /** Escolha atual em palavras (cor e opções), a mesma no resumo, na barra fixa e na mensagem do WhatsApp. */
+  function selection(p, opts) {
+    var col = p.colors[state.color] || p.colors[0] || [];
+    return [namedColors(p) ? col[0] : ''].concat(p.options.map(function (op, i) { var v = op.values[opts[i]]; return v ? v[0].split(' · ')[0] : ''; })).filter(Boolean);
+  }
+  /* Barra fixa: escondida enquanto o bloco "Sua escolha" (com o mesmo botão) ou o rodapé aparece na tela, para não
+     duplicar a ação nem cobrir o rodapé. O estado sobrevive ao redesenho (trocar cor não faz a barra piscar). */
+  var bbIO = null, bbHidden = false, bbSeen = {};
+  function watchBuybar() {
+    if (bbIO) bbIO.disconnect(); bbSeen = {};
+    var bar = $('#product .buybar'); if (!bar || !('IntersectionObserver' in window)) return;
+    var targets = [$('#product #buy'), $('#footer') || document.querySelector('footer')].filter(Boolean);
+    bbIO = new IntersectionObserver(function (en) {
+      en.forEach(function (x) { bbSeen[x.target.id || 'foot'] = x.isIntersecting; });
+      bbHidden = Object.keys(bbSeen).some(function (k) { return bbSeen[k]; });
+      var b = $('#product .buybar'); if (b) b.classList.toggle('bb-off', bbHidden);
+    }, { rootMargin: '0px 0px -12% 0px' });
+    targets.forEach(function (t) { bbIO.observe(t); });
+  }
   function renderProduct(p, animate) {
     var cat = catOf(p), sibs = inCat(p.cat), at = sibs.indexOf(p);
     var start = Math.max(0, Math.min(at - 1, sibs.length - 4)), near = sibs.slice(start, start + 4);
@@ -1026,17 +1081,19 @@
     var o = info.offer, until = o && o.show && o.show.countdown ? offerUntil(o) : '';
     var promoLine = o ? '<p class="promo-line">' + promoBadge(info) + '<span>' + esc(o.kind === 'product' && o.name === 'Oferta' ? 'Oferta deste produto' : o.name) + (o.conditionLabel ? ' · ' + esc(o.conditionLabel) : '') + (o.endsAt ? ' · ' + esc(offerUntil(o)) : '') + '</span></p>' : '';
 
-    var models = sibs.length > 1 ? '<section><h2><b>Modelo.</b> Qual é o ideal para você?</h2>' + near.map(function (m) {
+    var models = sibs.length > 1 ? '<section class="models"><h2><b>Modelo.</b> Qual é o ideal para você?</h2>' + near.map(function (m) {
       var mi = priceInfo(m);
       return '<a class="opt' + (m === p ? ' on' : '') + '" href="' + esc(productHref(m.id)) + '"' + (m === p ? ' aria-current="page"' : '') + '><span><b>' + esc(m.name) + '</b><small>' + esc([m.brand, m.cond].filter(Boolean).join(' · ')) +
         (m.available === false ? ' · indisponível' : '') + '</small></span>' + (!mi.hidden ? '<em>' + brl0(mi.total) + '</em>' : '') + '</a>';
     }).join('') + '</section>' : '';
 
     var named = p.colors.some(function (c) { return c[0]; });
-    var colors = p.colors.length > 1 || named ? '<section><h2><b>Cor.</b> Escolha a sua favorita.</h2><p class="small">Cor: <b>' + esc(col[0] || '—') + '</b>' + (colorOut ? ' · <span class="sold">esgotada</span>' : '') + '</p><div class="swatches" role="group" aria-label="Cores">' +
+    // Seletor de cor: bolinha + nome + marca de seleção (não depende só da cor). No celular vem logo abaixo da foto.
+    var colors = p.colors.length > 1 || named ? '<section class="colors"><h2><b>Cor.</b> Escolha a sua favorita.</h2><p class="small sw-now" aria-live="polite">Cor: <b>' + esc(col[0] || '—') + '</b>' + (colorOut ? ' · <span class="sold">esgotada</span>' : '') + '</p><div class="swatches" role="group" aria-label="Cores">' +
       p.colors.map(function (c, i) {
-        var so = (p.colorsOut || []).indexOf(i) > -1;
-        return '<button type="button" class="sw' + (i === state.color ? ' on' : '') + (so ? ' sold-out' : '') + '" data-color="' + i + '" style="--sw:' + hex(c[1]) + '" aria-label="' + esc((c[0] || 'Cor ' + (i + 1)) + (so ? ', esgotada' : '')) + '" aria-pressed="' + (i === state.color) + '"' + (so ? ' aria-disabled="true"' : '') + '></button>';
+        var so = (p.colorsOut || []).indexOf(i) > -1, on = i === state.color, nophoto = named && namedColors(p) > 1 && !colorPhoto(p, i).src;
+        return '<button type="button" class="sw' + (on ? ' on' : '') + (so ? ' sold-out' : '') + '" data-color="' + i + '" style="--sw:' + hex(c[1]) + '" aria-label="' + esc((c[0] || 'Cor ' + (i + 1)) + (so ? ', esgotada' : '') + (nophoto ? ', sem foto própria' : '')) + '" aria-pressed="' + on + '"' + (so ? ' aria-disabled="true"' : '') + '>' +
+          '<span class="sw-dot" aria-hidden="true">' + (on ? svgIcon('M5 10.5l3.2 3.2L15 7') : '') + '</span><span class="sw-name" aria-hidden="true">' + esc(c[0] || 'Cor ' + (i + 1)) + '</span></button>';
       }).join('') + '</div></section>' : '';
 
     var options = p.options.map(function (op, oi) {
@@ -1055,7 +1112,7 @@
         return '<button type="button" role="radio" class="chip' + (on ? ' on' : '') + '" data-pay="' + esc(x.id) + '" aria-checked="' + on + '">' + esc(x.label) + (ci && ci.total < info.regular && ci.total < priceInfo(p, opts).total ? ' <small>' + brl0(ci.total) + '</small>' : '') + '</button>';
       }).join('') + '</div><p class="muted small">É só uma preferência para o atendimento. Nenhum pagamento é feito no site.</p></section>' : '';
 
-    var resumo = [p.name, col[0]].concat(p.options.map(function (op, i) { return op.values[opts[i]][0].split(' · ')[0]; })).filter(Boolean).join(' · ');
+    var cfg = selection(p, opts), resumo = [p.name].concat(cfg).join(' · ');
     var blocked = out || colorOut || optOut;
     var cta = blocked
       ? '<button type="button" class="btn full" disabled>' + (out ? 'Indisponível no momento' : 'Esta opção esgotou') + '</button>' +
@@ -1105,10 +1162,13 @@
       '<div class="config">' + models + colors + options + payBox + buy + unitBox + specs + '</div></div>' +
       (others.length ? '<div class="row related"><div class="row-head"><h3>Veja também</h3></div>' + track(others, 'Veja também') + '</div>' : '') +
       '</div>' +
-      // Barra fixa do celular: um só chamado comercial (o botão flutuante do WhatsApp some nesta página).
-      '<div class="buybar"><div><b>' + (info.hidden ? 'Consultar preço' : brl(info.total * state.qty)) + '</b><small>' + esc([info.hidden ? '' : (pay ? 'no ' + payLabel(pay) : info.conditional[0] ? 'ou ' + brl0(info.conditional[0].total) + ' ' + info.conditional[0].label : SET.priceLabel || ''), col[0]].filter(Boolean).join(' · ')) + '</small></div>' +
-      (blocked ? '<span class="muted small">' + (out ? 'Indisponível' : 'Opção esgotada') + '</span>' : '<a class="btn wa" target="_blank" rel="noopener" href="#" data-purchase="true">' + WA_ICON + 'Tenho interesse</a>') + '</div>';
-    initTracks($('#product'));
+      // Barra fixa do celular: produto, escolha e preço legíveis + um só chamado comercial (o botão flutuante do
+      // WhatsApp some nesta página). Some quando o bloco de negociação ou o rodapé está na tela (ver watchBuybar).
+      '<div class="buybar' + (bbHidden ? ' bb-off' : '') + '" role="region" aria-label="Resumo da sua escolha">' +
+      '<button type="button" class="bb-info" data-bb="toggle" aria-expanded="false" aria-label="Ver a escolha completa"><b class="bb-name">' + esc(p.name) + '</b>' + (cfg.length ? '<span class="bb-cfg">' + esc(cfg.join(' · ')) + '</span>' : '') +
+      '<span class="bb-price">' + (info.hidden ? 'Consultar preço' : brl(info.total * state.qty) + ((pay ? ' no ' + payLabel(pay) : SET.priceLabel ? ' ' + SET.priceLabel : '') ? '<small>' + esc(pay ? 'no ' + payLabel(pay) : SET.priceLabel || '') + '</small>' : '')) + '</span></button>' +
+      (blocked ? '<span class="bb-off-label">' + (out ? 'Indisponível' : 'Opção esgotada') + '</span>' : '<a class="btn wa" target="_blank" rel="noopener" href="#" data-purchase="true">' + WA_ICON + 'Tenho interesse</a>') + '</div>';
+    initTracks($('#product')); watchBuybar();
     // Só os espaços das fotos (palco e miniaturas) mudam; o resto da página segue a identidade da loja.
     var gal = $('#product .gallery');
     if (gal && window.AcantoSections) { if (look.stage) window.AcantoSections.applyStage(gal, look.stage); if (look.stage && look.stage.style === 'graphite') { gal.style.setProperty('--shelf', 'radial-gradient(70% 58% at 50% 36%, rgba(255, 255, 255, .075), transparent 72%), linear-gradient(180deg, var(--shelf-1), var(--shelf-2))'); gal.style.setProperty('--shelf-edge', 'inset 0 0 0 1px rgba(255, 255, 255, .055)'); gal.style.setProperty('--cutout-shadow', 'drop-shadow(0 16px 16px rgba(0, 0, 0, .5))'); } if (look.photo) window.AcantoSections.photoClass(gal, look.photo); delete gal.dataset.stage; delete gal.dataset.photo; }
@@ -1159,6 +1219,7 @@
       return;
     }
     var b = e.target.closest('button'); if (!b || !p || b.classList.contains('fav')) return;
+    if (b.dataset.bb === 'toggle') { var bar = b.closest('.buybar'), open = !bar.classList.contains('bb-open'); bar.classList.toggle('bb-open', open); b.setAttribute('aria-expanded', String(open)); return; }
     var focusSel, animate = false;
     if (b.dataset.color !== undefined) {
       if ((p.colorsOut || []).indexOf(+b.dataset.color) > -1 && b.classList.contains('sw')) toast('Esta cor está esgotada no momento.', 'warn');
@@ -1169,7 +1230,7 @@
       var before = stageKey(p);
       state.view = -1;
       // Foto de uma única cor seleciona essa cor; foto geral (ou de várias cores) só troca a imagem.
-      if (it.colors.length === 1 && (it.src ? mediaKey(photoFor(p, it.colors[0])) === it.key : true)) { state.color = it.colors[0]; state.media = null; }
+      if (it.colors.length === 1 && (it.src ? mediaKey(colorPhoto(p, it.colors[0]).src) === it.key : true)) { state.color = it.colors[0]; state.media = null; }
       else state.media = it.key;
       animate = stageKey(p) !== before;
       focusSel = '.thumb[data-media="' + b.dataset.media + '"]';
@@ -1182,9 +1243,18 @@
     else if (b.dataset.pay !== undefined) { state.pay = b.dataset.pay; focusSel = '[data-pay="' + b.dataset.pay + '"]'; }
     else if (b.dataset.qty !== undefined) { state.qty = Math.max(1, Math.min(10, state.qty + +b.dataset.qty)); focusSel = '[data-qty="' + b.dataset.qty + '"]'; }
     else return;
+    // Redesenho sem salto: a posição da página e o foco ficam onde estavam.
+    var y = window.scrollY;
     renderProduct(p, animate);
+    if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
     var f = $(focusSel, $('#product')); if (f && !f.disabled) f.focus({ preventScroll: true });
+    // A cor escolhida fica no endereço (recarregar ou compartilhar abre na mesma cor).
+    if (!PREVIEW && b.dataset.color !== undefined) syncColorUrl(p);
   });
+  function syncColorUrl(p) {
+    var named = namedColors(p) > 1, url = '/produtos/' + p.id + (named && state.color !== firstFree(p.colors, p.colorsOut) ? '?cor=' + encodeURIComponent(colorKey(p, state.color)) : '');
+    if (location.pathname + location.search !== url) history.replaceState(history.state, '', url);
+  }
 
   /* ---------- vitrine filtrada: busca, categoria, marca, condição, ofertas, favoritos ---------- */
   function params(h) { var o = {}; (h.split('?')[1] || '').split('&').forEach(function (kv) { if (!kv) return; var i = kv.indexOf('='); try { o[decodeURIComponent(kv.slice(0, i < 0 ? kv.length : i))] = i < 0 ? '1' : decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); } catch (e) { /* ignora parâmetro malformado */ } }); return o; }
@@ -1293,12 +1363,22 @@
         if (p) {
           if (state.id !== p.id) {
             state = { id: p.id, color: firstFree(p.colors, p.colorsOut), opts: p.options.map(function (o) { return firstFree(o.values, o.soldOut); }), view: -1, media: null, qty: 1, pay: '' };
-            // Cor escolhida no carrossel do topo ou na galeria de acabamentos: a página abre nela (se existir e não estiver esgotada).
-            if (pickedColor && pickedColor.id === p.id && p.colors[pickedColor.color] && (p.colorsOut || []).indexOf(pickedColor.color) < 0) state.color = pickedColor.color;
+            // Troca de modelo: leva só o que existe no novo produto (cor e opções com o mesmo nome, pagamento, quantidade).
+            if (carry && carry.from !== p.id) {
+              var ci = p.colors.map(function (c) { return norm(c[0]); }).indexOf(norm(carry.color));
+              if (carry.color && ci > -1 && (p.colorsOut || []).indexOf(ci) < 0) state.color = ci;
+              p.options.forEach(function (o, oi) { var want = carry.opts[norm(o.label)]; if (!want) return; var vi = o.values.map(function (v) { return norm(v[0]); }).indexOf(want); if (vi > -1 && (o.soldOut || []).indexOf(vi) < 0) state.opts[oi] = vi; });
+              if (payments().some(function (x) { return x.id === carry.pay; })) state.pay = carry.pay;
+              state.qty = carry.qty;
+            }
+            // Cor escolhida na origem (carrossel do topo, acabamentos, Bento, endereço ?cor=): a página abre nela, se existir e não estiver esgotada.
+            var fromUrl = PREVIEW ? -1 : colorFromKey(p, new URLSearchParams(location.search).get('cor'));
+            var want = pickedColor && pickedColor.id === p.id ? pickedColor.color : fromUrl;
+            if (want > -1 && p.colors[want] && (p.colorsOut || []).indexOf(want) < 0) state.color = want;
           }
-          pickedColor = null;
+          pickedColor = null; carry = null;
           renderProduct(p); remember(p.id);
-          if (!PREVIEW && location.pathname + location.hash !== '/produtos/' + p.id) history.replaceState(null, '', '/produtos/' + p.id);
+          if (!PREVIEW) syncColorUrl(p);
         } else { state.id = null; renderMissing(); }
       } else { state.id = null; renderExplore(params(h), fav); }
       home.hidden = true; prod.hidden = false; document.body.classList.toggle('on-product', !!m); document.body.classList.toggle('on-page', !m);
@@ -1329,7 +1409,7 @@
     var m = motionPreset(), root = document.documentElement;
     ['off', 'subtle', 'fluid', 'cinematic'].forEach(function (k) { root.classList.toggle('motion-' + k, k === m); });
     if (m === 'off' || !('IntersectionObserver' in window)) { if (revealIO) revealIO.disconnect(); revealIO = null; $$('.rv').forEach(function (e) { e.classList.add('in'); }); return; }
-    if (!revealIO) revealIO = new IntersectionObserver(function (en) { en.forEach(function (x) { if (x.isIntersecting) { x.target.classList.add('in'); revealIO.unobserve(x.target); } }); }, { rootMargin: '0px 0px -6% 0px' });
+    if (!revealIO) revealIO = new IntersectionObserver(function (en) { en.forEach(function (x) { if (x.isIntersecting) { x.target.classList.add('in'); revealIO.unobserve(x.target); } }); }, { rootMargin: '0px 0px 8% 0px' }); // começa um pouco antes de entrar na tela: ninguém espera o efeito para ver o produto
   }
   function reveal(root) {
     var vh = window.innerHeight;
@@ -1393,7 +1473,7 @@
     // depois no espaço escolhido no editor; sem esse espaço, volta ao lugar de sempre (antes de "depois do catálogo").
     var catalogEl = $('#catalogo'), instEls = { howto: $('#como-comprar'), about: $('#sobre') };
     window.AcantoSections.render({ slots: { topo: $('#slot-topo'), meio: $('#slot-meio'), catalogo: $('#slot-catalogo'), final: $('#slot-final') }, announce: $('#announce'),
-      sections: SECTIONS, promotions: PROMOS, card: card, art: art, photoSrc: shelfPhoto, colorPhoto: photoFor, byId: byId, wa: wa, waIcon: WA_ICON, priceInfo: priceInfo, priceLine: priceLine, offerById: offerById, offset: SERVER_OFFSET, preview: !!window.ACANTO_PREVIEW, edit: !!window.ACANTO_EDIT, init: initTracks,
+      sections: SECTIONS, promotions: PROMOS, card: card, art: art, photoSrc: shelfPhoto, colorPhoto: photoFor, colorShot: function (p, i) { var c = colorPhoto(p, i); return { src: c.src, note: colorNote(p, i, c.kind) }; }, byId: byId, wa: wa, waIcon: WA_ICON, priceInfo: priceInfo, priceLine: priceLine, offerById: offerById, offset: SERVER_OFFSET, preview: !!window.ACANTO_PREVIEW, edit: !!window.ACANTO_EDIT, init: initTracks,
       products: PRODUCTS, cats: CATS, recentIds: recentIds, navHTML: navHTML, linkHref: linkHref });
     placeCatalog(catalogEl);
     placeInstitutional(instEls); renderInstitutional();
@@ -1459,6 +1539,16 @@
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[data-pick-color]'); if (!a) return;
     var m = /^([a-z0-9-]{1,80}):(\d{1,2})$/.exec(a.dataset.pickColor || ''); pickedColor = m ? { id: m[1], color: +m[2] } : null;
+    // O endereço leva a cor também (abrir em nova aba, recarregar ou compartilhar mantém a escolha).
+    var p = m && byId(m[1]);
+    if (p && !PREVIEW && p.colors[+m[2]] && /^\/produtos\/[a-z0-9-]+$/.test(a.getAttribute('href') || '')) a.setAttribute('href', '/produtos/' + p.id + '?cor=' + encodeURIComponent(colorKey(p, +m[2])));
+  }, true);
+  // Troca de modelo pela página do produto: guarda a escolha atual para levar o que for compatível.
+  var carry = null;
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#product .models a.opt'), p = a && byId(state.id); if (!p) return;
+    var o = {}; p.options.forEach(function (op, i) { var v = op.values[state.opts[i] || 0]; if (v) o[norm(op.label)] = norm(v[0]); });
+    carry = { from: p.id, color: (p.colors[state.color] || [])[0] || '', opts: o, pay: state.pay, qty: state.qty };
   }, true);
   // Links internos com endereço real abrem sem recarregar a página; links com # a partir de /produtos voltam à raiz.
   if (!PREVIEW) document.addEventListener('click', function (e) {
@@ -1469,7 +1559,7 @@
     if (href.charAt(0) === '#') { if (location.pathname === '/' || href === '#main') return; e.preventDefault(); history.pushState(null, '', '/' + href); route(); return; }
     if (!PATH_RE.test(u.pathname) && u.pathname !== '/') return;
     e.preventDefault();
-    if (u.pathname + u.hash !== location.pathname + location.hash) history.pushState(null, '', u.pathname + u.hash);
+    if (u.pathname + u.search + u.hash !== location.pathname + location.search + location.hash) history.pushState(null, '', u.pathname + u.search + u.hash);
     route();
   });
   window.addEventListener('acanto:refresh', function () { window.AcantoCatalog.load().then(applyData); });

@@ -61,7 +61,12 @@
     v.muted = true; v.defaultMuted = true; v.playsInline = true; v.loop = opt.loop !== false; v.preload = 'metadata';
     v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.tabIndex = -1; v.disablePictureInPicture = true;
     if (media(poster)) v.poster = poster;
-    v.src = src;
+    // O arquivo só começa a baixar perto da tela (vídeos fora da área visível não carregam juntos). Sem
+    // reprodução possível (erro, economia de dados), a capa continua no lugar.
+    var near = !('IntersectionObserver' in window);
+    function attach() { if (v.getAttribute('src')) return; v.preload = 'metadata'; v.src = src; }
+    if (near) attach(); else { v.preload = 'none'; K.observe(new IntersectionObserver(function (en, io) { if (en[0].isIntersecting) { attach(); io.disconnect(); if (visible && !userPaused) v.play().catch(function () {}); } }, { rootMargin: '300px 0px' })).observe(wrap); }
+    v.addEventListener('error', function () { wrap.classList.add('amb-failed'); });
     var auto = opt.autoplay !== false && !K.reduced, userPaused = !auto;
     var tog = el('button', 'amb-toggle'); tog.type = 'button';
     function label() { var on = !v.paused; tog.setAttribute('aria-label', on ? 'Pausar vídeo' : 'Reproduzir vídeo'); tog.replaceChildren(K.icon(on ? 'pause' : 'play')); }
@@ -70,8 +75,8 @@
     if (!v.loop) v.addEventListener('ended', function () { userPaused = true; });
     var visible = false;
     if (opt.inView !== false && 'IntersectionObserver' in window) {
-      K.observe(new IntersectionObserver(function (en) { visible = en[0].isIntersecting; if (visible && !userPaused) v.play().catch(function () {}); else if (!visible) v.pause(); }, { threshold: 0.25 })).observe(wrap);
-    } else if (auto) { v.autoplay = true; }
+      K.observe(new IntersectionObserver(function (en) { visible = en[0].isIntersecting; if (visible && !userPaused) { attach(); v.play().catch(function () {}); } else if (!visible) v.pause(); }, { threshold: 0.25 })).observe(wrap);
+    } else if (auto) { attach(); v.autoplay = true; }
     var ac = new AbortController(); K.timer({ clear: function () { ac.abort(); v.pause(); } }); // limpo a cada nova renderização
     document.addEventListener('visibilitychange', function () { if (document.hidden) v.pause(); else if (visible && !userPaused) v.play().catch(function () {}); }, { signal: ac.signal });
     label(); wrap.append(v, tog); return wrap;
@@ -119,6 +124,7 @@
 
   /* ---------------- Galeria de acabamentos em leque ---------------- */
   function finishes(c, ctx) {
+    function shot(p, ci) { return ctx.colorShot ? ctx.colorShot(p, ci) : { src: ctx.colorPhoto ? ctx.colorPhoto(p, ci) : '', note: '' }; }
     var items = c.items.map(function (it) {
       var p = ctx.byId(it.productId); if (!p || p.available === false) return null;
       var out = p.colorsOut || [], all = p.colors.map(function (_, i) { return i; });
@@ -160,9 +166,9 @@
         var col = p.colors[ci], b = el('button', 'fin-card'); b.type = 'button';
         var off = j - mid; b.style.setProperty('--k', off.toFixed(2)); b.style.setProperty('--k2', (off * off).toFixed(2)); b.style.setProperty('--i', j);
         b.dataset.color = ci; b.setAttribute('aria-pressed', String(ci === sel)); b.setAttribute('aria-label', (col[0] || 'Cor ' + (ci + 1)) + ' — ' + p.name);
-        var ph = el('span', 'fin-ph'), src = it.imgs[ci] || (ctx.colorPhoto ? ctx.colorPhoto(p, ci) : '');
+        var ph = el('span', 'fin-ph'), src = it.imgs[ci] || shot(p, ci).src;
         if (src) { var im = el('img'); im.src = src; im.alt = ''; im.loading = 'lazy'; im.decoding = 'async'; ph.append(im); }
-        else ph.innerHTML = ctx.art(p, ci, false, true); // ilustração gerada pelo próprio código (escapada em app.js)
+        else { ph.innerHTML = ctx.art(p, ci, false, true); if (!it.imgs[ci] && shot(p, ci).note) ph.append(el('span', 'ph-flag', 'Ilustração')); } // ilustração gerada pelo próprio código (escapada em app.js)
         var lab = el('span', 'fin-lab'), dot = el('i', 'fin-dot'); dot.style.setProperty('--sw', /^#[0-9a-f]{6}$/i.test(col[1] || '') ? col[1] : '#888');
         lab.append(dot, el('span', '', col[0] || 'Cor ' + (ci + 1)));
         b.append(ph, lab);
@@ -180,8 +186,10 @@
     function pick(ci, quiet) {
       sel = ci; var p = items[cur].p, col = p.colors[ci] || [];
       Array.prototype.forEach.call(fan.children, function (b) { var on = +b.dataset.color === ci; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); });
-      if (big) { var it0 = items[cur], bs = it0.imgs[ci] || (ctx.colorPhoto ? ctx.colorPhoto(p, ci) : ''); big.replaceChildren(); if (bs) { var bi = el('img'); bi.src = bs; bi.alt = p.name + (col[0] ? ' na cor ' + col[0] : ''); bi.decoding = 'async'; big.append(bi); } else big.innerHTML = ctx.art(p, ci, false, true); big.classList.remove('swap'); void big.offsetWidth; big.classList.add('swap'); } // ilustração do próprio código
-      cap.textContent = quiet ? '' : 'Cor escolhida: ' + (col[0] || 'Cor ' + (ci + 1));
+      var sh = items[cur].imgs[ci] ? { src: items[cur].imgs[ci], note: '' } : shot(p, ci);
+      if (big) { var bs = sh.src; big.replaceChildren(); if (bs) { var bi = el('img'); bi.src = bs; bi.alt = p.name + (col[0] ? ' na cor ' + col[0] : ''); bi.decoding = 'async'; big.append(bi); } else big.innerHTML = ctx.art(p, ci, false, true); big.classList.remove('swap'); void big.offsetWidth; big.classList.add('swap'); } // ilustração do próprio código
+      // Sem foto própria da cor: avisado na legenda (nunca a foto de outra cor como se fosse esta).
+      cap.textContent = (quiet ? '' : 'Cor escolhida: ' + (col[0] || 'Cor ' + (ci + 1)) + '. ') + (sh.note || '');
       root.style.setProperty('--glow-c', /^#[0-9a-f]{6}$/i.test(col[1] || '') ? col[1] : '#f7d046');
       acts.replaceChildren();
       if (c.details) { var d = el('a', 'btn ghost', 'Ver ficha técnica'); d.href = href(p); d.dataset.pickColor = p.id + ':' + ci; acts.append(d); }

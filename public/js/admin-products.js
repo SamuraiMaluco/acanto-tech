@@ -136,7 +136,7 @@
         cb.addEventListener('change', function () { picked[p.id] = cb.checked; drawBar(); });
         var d = hasDisc(p) ? p.extra.discount : null;
         return h('div', { class: 'list-row prod-row' + (picked[p.id] ? ' picked' : '') }, [cb, h('a', { class: 'row-link', href: '#/produtos/' + p.id, 'aria-label': 'Editar ' + p.name }), h('span', { class: 'lthumb' }, [A.thumbOf(p)]),
-          h('span', { class: 'lmain' }, [h('b', { text: p.name }), h('small', { text: [p.brand, p.cond, p.sku].filter(Boolean).join(' · ') || ' ' })]),
+          h('span', { class: 'lmain' }, [h('b', { text: p.name }), h('small', { text: [p.brand, p.cond, p.sku].filter(Boolean).join(' · ') || ' ' }), missingPhotos(p) ? h('small', { class: 'nophoto-tag', title: 'Na loja, essas cores aparecem com ilustração e um aviso de foto indisponível.', text: missingPhotos(p) === 1 ? '1 cor sem foto' : missingPhotos(p) + ' cores sem foto' }) : null]),
           h('span', { class: 'lprice' }, [h('span', { text: p.priceCents ? A.money(p.priceCents) : 'Sem preço' }), d ? h('small', { class: 'disc-tag', text: (d.mode === 'percent' ? '−' + d.value + '%' : 'desconto') }) : null, p.priceVisibility === 'consult' ? h('small', { class: 'muted', text: 'consultar' }) : null]),
           h('span', { class: 'lstatus' }, [{ live: A.pill('Na loja', 'live'), draft: A.pill('Rascunho', 'draft'), hidden: A.pill('Oculto', 'draft'), archived: A.pill('Arquivado', 'ended') }[stateOf(p)], !p.available && !p.archivedAt ? A.pill('Indisponível', 'ended') : null]),
           rowMenu(p)]);
@@ -289,6 +289,8 @@
   };
   var UNIT_SPECS = ['Estado de conservação', 'Saúde da bateria', 'Acessórios inclusos', 'Garantia'];
   var STEPS = ['O produto', 'Fotos e vídeo', 'Opções e ficha', 'Preço e condições', 'Revisar e publicar'];
+  /** Cores com nome que não têm foto própria (só conta quando o cliente escolhe entre duas ou mais cores). */
+  function missingPhotos(p) { var named = (p.colors || []).filter(function (c) { return c[0]; }); return named.length > 1 ? named.filter(function (c) { return !c[2]; }).length : 0; }
   function catType(id) { var c = data.categories.filter(function (x) { return x.id === id; })[0]; return c && BY_TYPE[c.type] ? c.type : 'other'; }
   function brands() { return data.products.map(function (p) { return (p.brand || '').trim(); }).filter(function (b, i, a) { return b && a.indexOf(b) === i; }).sort(); }
   function payments() { return (data.settings && data.settings.payments) || []; }
@@ -468,7 +470,8 @@
             var on = c[2] === u;
             return h('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), 'aria-label': on ? 'Foto escolhida' : 'Usar esta foto', onclick: function () { if (on) c.length = 2; else c[2] = u; ch(); drawChosen(); } }, [h('img', { src: u, alt: '' })]);
           }) : [h('small', { class: 'muted', text: 'Envie fotos na etapa anterior para escolher a foto desta cor.' })]);
-          chosen.append(h('div', { class: 'color-card' }, [picker, h('div', { class: 'stack' }, [nameIn, h('span', { class: 'flabel', text: 'Foto desta cor (opcional)' }), photos]),
+          var noPhoto = named.length > 1 && c[0] && !c[2] ? h('small', { class: 'warn-text nophoto-note', text: 'Sem foto desta cor: a loja mostra uma ilustração e avisa o cliente que a foto não está disponível.' }) : null;
+          chosen.append(h('div', { class: 'color-card' + (noPhoto ? ' no-photo' : '') }, [picker, h('div', { class: 'stack' }, [nameIn, h('span', { class: 'flabel', text: 'Foto desta cor (opcional)' }), photos, noPhoto]),
             A.iconBtn('close', 'Remover cor ' + (c[0] || i + 1), function () { p.colors.splice(i, 1); p.extra.colorsOut = p.extra.colorsOut.filter(function (x) { return x !== i; }).map(function (x) { return x > i ? x - 1 : x; }); ch(); drawPresets(); drawChosen(); }, 'icon-x')]));
         });
       }

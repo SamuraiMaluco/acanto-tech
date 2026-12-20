@@ -1209,3 +1209,8 @@ button.mi-body { background: none; border: 0; padding: 0; color: inherit; font: 
 .danger-text { color: var(--danger); }
 .ok-contrast { color: #5ee49a; }
 @media (max-width: 560px) { .id-color { grid-template-columns: minmax(0, 1fr) 40px 86px; } .id-color .pill, .id-color .link-btn { grid-column: 1 / -1; justify-self: start; } }
+
+/* Cores sem foto própria: aviso na lista de produtos e no cadastro. */
+.nophoto-tag, .lmain .nophoto-tag { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 99px; background: rgba(247, 208, 70, .14); color: #f7d046; font-size: 11px; font-weight: 600; width: fit-content; }
+.color-card.no-photo { box-shadow: inset 3px 0 0 #f7d046; }
+.nophoto-note { display: block; margin-top: 6px; }

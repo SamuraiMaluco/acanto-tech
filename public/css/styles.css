@@ -486,9 +486,6 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
   .steps ol { grid-template-columns: 1fr; gap: 24px; } .grid4 { grid-template-columns: 1fr 1fr; gap: 24px; }
   .pgrid { grid-template-columns: 1fr; gap: 28px; } .gallery { position: static; }
   .foot { grid-template-columns: 1fr; }
-  .on-product .buybar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(20, 20, 23, .96); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
-  .buybar > div { min-width: 0; } .buybar b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .buybar small { color: var(--muted); font-size: var(--fs-xs); }
-  .buybar .btn { padding: 12px 18px; flex: none; }
   .on-product .wa-float { display: none; }
   .on-product .toasts { bottom: calc(86px + env(safe-area-inset-bottom)); }
 }
@@ -961,3 +958,89 @@ img[data-probe]:not([data-fit]) { opacity: 0; animation: probe-reveal 0s 1.5s fo
 .gallery.ph-integrate .thumb { background: rgba(255, 255, 255, .035); }
 .gallery.ph-original .thumb > img[data-fit="photo"] { object-fit: contain; }
 .gallery.stage-light .stage > img[data-fit="cutout"] { filter: drop-shadow(0 18px 20px rgba(0, 0, 0, .18)); }
+
+/* ============================================================
+   MOBILE FIRST — página do produto, seletor de cores, barra fixa, espaçamentos
+   ============================================================ */
+/* Seletor de cor: no computador continua a bolinha; a seleção ganha uma marca (não depende só da cor). */
+.sw { position: relative; display: inline-grid; place-items: center; padding: 0; color: #fff; }
+.sw-name { display: none; }
+.sw-dot { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; pointer-events: none; }
+.sw-dot .ico { width: 20px; height: 20px; padding: 3px; border-radius: 50%; background: rgba(10, 10, 12, .62); color: #fff; stroke-width: 2.4; }
+/* Foto que não é da cor escolhida (ou não carregou): aviso sobre o palco, sem esconder o produto. */
+.stage { position: relative; }
+.ph-note { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2; display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 7px 10px; border-radius: 10px; background: rgba(10, 10, 12, .8); color: #f5f5f7; font-size: 12px; line-height: 1.35; text-align: left; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.ph-note .ico { flex: none; width: 15px; height: 15px; margin-top: 1px; color: var(--accent); }
+.ph-flag { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 99px; background: rgba(10, 10, 12, .78); color: #f5f5f7; font-size: 11px; font-weight: 600; }
+.fin-ph { position: relative; }
+.buybar .bb-off-label { color: var(--muted); font-size: var(--fs-sm); flex: none; }
+
+@media (max-width: 899px) {
+  /* Ordem pensada para o celular: nome → marca e condição → foto → cores → modelo → opções → pagamento → resumo e
+     WhatsApp → ficha → relacionados. No computador a composição continua a mesma. */
+  .pdp { display: flex; flex-direction: column; padding: 14px 0 40px; }
+  .pdp > .crumbs { order: 0; margin-bottom: 14px; }
+  .pdp > .pdp-head { order: 1; } .pdp > .tags { order: 2; margin: 0 0 4px; } .pdp > p.muted { order: 3; font-size: var(--fs-sm); }
+  .pdp > .pgrid { order: 4; margin-top: 14px; gap: 18px; } .pdp > .related { order: 5; margin-top: 36px; }
+  .pdp-head h1 { margin-bottom: 4px; }
+  .config { display: flex; flex-direction: column; }
+  .config > .colors { order: -1; }
+  .config section { margin-bottom: 26px; }
+  .config h2 { font-size: 18px; margin-bottom: 10px; }
+  .thumbs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-top: 10px; padding-bottom: 2px; }
+  .thumbs::-webkit-scrollbar { display: none; }
+  .thumb { flex: none; width: 56px; height: 56px; }
+  .pdp .stage { max-height: 62vh; width: 100%; }
+  /* Cores em botões com nome: 44 px de altura, contorno e marca na escolhida. */
+  .swatches { gap: 8px; }
+  .sw { width: auto; height: 44px; min-width: 44px; border-radius: var(--r-pill); background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 6px; color: var(--text); }
+  .sw .sw-dot { width: 32px; height: 32px; flex: none; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+  .sw-name { display: inline; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .sw.on { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
+  .sw-now { display: none; }
+  .sw.sold-out::after { left: 21px; top: 8px; bottom: 8px; }
+  .buy { padding: 20px; }
+  .buy .big { font-size: 32px; }
+  .qty .icon-btn { width: 44px; height: 44px; }
+
+  /* Barra fixa: produto, escolha e preço em três linhas legíveis + "Tenho interesse". Respeita a área segura e some
+     quando o bloco "Sua escolha" ou o rodapé está na tela. Toque no resumo para ler a escolha inteira. */
+  .on-product .buybar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; align-items: center; gap: 12px; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: rgba(20, 20, 23, .97); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); transition: transform var(--dur-base) var(--ease-out), visibility 0s; }
+  .on-product .buybar.bb-off { transform: translateY(110%); visibility: hidden; transition: transform var(--dur-base) var(--ease-out), visibility 0s var(--dur-base); }
+  .bb-info { flex: 1 1 auto; min-width: 0; min-height: 44px; display: grid; align-content: center; gap: 1px; padding: 2px 0; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+  .bb-info > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bb-name { font-size: 13px; font-weight: 600; color: var(--text-2); }
+  .bb-cfg { font-size: 13px; color: var(--text); }
+  .bb-price { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+  .bb-price small { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .buybar.bb-open .bb-info > * { white-space: normal; }
+  .buybar .btn { flex: none; min-height: 48px; padding: 0 16px; }
+  html:has(body.on-product) { scroll-padding-bottom: 96px; }
+  /* Áreas de toque de pelo menos 44 px (o desenho dos controles não muda). */
+  .dot { height: 44px; width: 40px; }
+  .pause { position: relative; } .pause::after { content: ""; position: absolute; inset: -6px; }
+  .account-link { height: 40px; }
+  /* Revelação mais curta no celular: o conteúdo aparece logo, com um movimento discreto. */
+  html.motion-subtle .rv:not(.in), html.motion-fluid .rv:not(.in), html.motion-cinematic .rv:not(.in) { transform: translateY(10px); }
+  html.motion-subtle .rv, html.motion-fluid .rv, html.motion-cinematic .rv { transition: opacity .4s var(--ease-out), transform .5s var(--ease-out); }
+
+  /* Espaço entre seções proporcional à tela (as escolhas do editor continuam: compacto < normal < amplo). */
+  .bsec { --sp: 44px; } .bsec.sp-compact { --sp: 24px; } .bsec.sp-airy { --sp: 72px; }
+  .bsec.bg-panel, .bsec.bg-deep, .bsec.bg-stage, .bsec.bg-brand { margin-top: 28px; }
+  .catalog, .steps, .trust, .faq { padding-top: 52px; }
+  .row { margin-top: 36px; }
+  /* Fim das páginas: sem a margem de 110 px do computador antes do rodapé; filtros numa linha só. */
+  #footer { margin-top: 48px; padding: 40px 0 calc(96px + env(safe-area-inset-bottom)); }
+  .on-product #footer { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+  .explore { padding: 20px 0 32px; }
+  .ex-toggles { flex-wrap: nowrap; flex: none; }
+  .ex-tools > * { flex: none; }
+  /* Carrossel de destaques (um produto grande por vez): o próximo aparece na borda, indicando que dá para deslizar;
+     palco mais baixo para foto, nome e preço caberem juntos na tela. */
+  .spot-track { gap: 14px; } .spot-track .spotlight { flex: 0 0 86%; gap: 14px; }
+  .spot-track .spot-stage { aspect-ratio: 4 / 3; }
+}
+@media (max-width: 374px) {
+  .buybar .btn { padding: 0 12px; font-size: 14px; gap: 6px; }
+  .bb-price { font-size: 15px; }
+}
