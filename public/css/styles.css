@@ -93,6 +93,11 @@ main { min-height: 100vh; min-height: 100svh; }
 .search:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .search svg { width: 15px; height: 15px; flex: none; }
 .search input { background: none; border: 0; color: var(--text); font: inherit; font-size: var(--fs-sm); width: 150px; padding: 6px 0; outline: none; }
+/* Cabeçalho de computador entre 900 e 1100 px (tablet e celular em paisagem): logo, links e ferramentas passavam da
+   tela (até 963 px numa tela de 915) e o navegador do celular alargava a página inteira. Espaços menores e campo de
+   busca que encolhe; nenhum link some. */
+.tools, .search { min-width: 0; } .search input { min-width: 64px; flex: 1 1 auto; }
+@media (min-width: 900px) and (max-width: 1100px) { .nav { gap: 16px; } .links { gap: 14px; } .search input { width: 110px; } }
 .search input::placeholder { color: var(--muted); }
 .search input::-webkit-search-cancel-button { filter: invert(1) opacity(.5); }
 .results { position: absolute; top: 46px; right: 0; width: 340px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 8px; box-shadow: 0 24px 60px rgba(0, 0, 0, .55); animation: drop var(--dur-fast) var(--ease-out); }
@@ -131,7 +136,7 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
 .carousel::after { content: ""; position: absolute; inset: auto 0 0; height: 40%; background: linear-gradient(transparent, rgba(0, 0, 0, .25)); pointer-events: none; z-index: 0; }
 .carousel.is-loading { background: linear-gradient(110deg, #111114 30%, #17171a 50%, #111114 70%) 0 0 / 300% 100%; animation: shimmer 1.6s linear infinite; }
 @keyframes shimmer { to { background-position: -150% 0; } }
-.slide { position: absolute; inset: 0; z-index: 1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: 40px 64px 72px; opacity: 0; visibility: hidden;
+.slide { position: absolute; inset: 0; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; padding: 40px 64px 72px; opacity: 0; visibility: hidden;
   transition: opacity var(--dur-slow) var(--ease-out), visibility var(--dur-slow);
   background: radial-gradient(60% 90% at 78% 50%, color-mix(in srgb, var(--glow) 36%, transparent), transparent 70%); }
 .slide.on { opacity: 1; visibility: visible; }
@@ -476,7 +481,7 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
   .results { top: 60px; left: 12px; right: 12px; width: auto; }
   .hero { padding-top: 34px; }
   .carousel { min-height: 580px; border-radius: var(--r-md); }
-  .slide { grid-template-columns: 1fr; grid-template-rows: auto 1fr; padding: 30px 24px 64px; background: radial-gradient(90% 50% at 50% 78%, color-mix(in srgb, var(--glow) 36%, transparent), transparent 70%); }
+  .slide { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; padding: 30px 24px 64px; background: radial-gradient(90% 50% at 50% 78%, color-mix(in srgb, var(--glow) 36%, transparent), transparent 70%); }
   .slide-art svg, .slide-art img { width: min(260px, 72%); max-height: 260px; }
   .cats { gap: 18px; } .cats span { width: 58px; height: 58px; }
   .t2 .big { font-size: clamp(40px, 12vw, 60px); }
@@ -484,7 +489,7 @@ body.mega-open main { filter: blur(10px) brightness(.6); }
   .card { flex-basis: 200px; }
   .catalog, .steps, .trust, .faq { padding-top: 76px; }
   .steps ol { grid-template-columns: 1fr; gap: 24px; } .grid4 { grid-template-columns: 1fr 1fr; gap: 24px; }
-  .pgrid { grid-template-columns: 1fr; gap: 28px; } .gallery { position: static; }
+  .pgrid { grid-template-columns: minmax(0, 1fr); gap: 28px; } .gallery { position: static; } /* minmax(0,…): a coluna nunca passa da tela (texto ampliado, nomes longos) */
   .foot { grid-template-columns: 1fr; }
   .on-product .wa-float { display: none; }
   .on-product .toasts { bottom: calc(86px + env(safe-area-inset-bottom)); }
@@ -673,7 +678,7 @@ html.motion-subtle .card:hover .card-img { transform: none; }
   .slide .lead { font-size: var(--fs-sm); margin: 6px 0 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .slide .cta { margin-top: 14px; } .slide .cta .btn.ghost { display: none; }
   .slide-art svg, .slide-art img { width: 118px; max-height: 170px; }
-  .ex-tools { flex-wrap: nowrap; overflow-x: auto; margin-inline: -20px; padding: 0 20px 6px; scrollbar-width: none; }
+  .ex-tools { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding: 0 16px 6px; scrollbar-width: none; } /* = recuo lateral da página no celular (16 px): encosta na borda sem alargar a página */
   .ex-tools::-webkit-scrollbar { display: none; }
   .flt select { min-width: 132px; }
   .pdp-head h1 { font-size: clamp(26px, 7vw, 34px); }
@@ -723,7 +728,7 @@ a.brand:hover { text-decoration: underline; text-underline-offset: 3px; }
 .slide-art.fit-cover img { object-fit: cover; aspect-ratio: 4 / 3; }
 .slide-art.slide-video { width: 100%; } .slide-art.slide-video .video-wrap { width: 100%; }
 /* Foto de fundo (slide de foto ou composição livre): ocupa o slide, texto por cima com véu para leitura. */
-.slide.full { grid-template-columns: 1fr; align-items: end; }
+.slide.full { grid-template-columns: minmax(0, 1fr); align-items: end; }
 .slide-bg, .slide-bg picture { position: absolute; inset: 0; z-index: -1; }
 .slide-bg img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .slide.full.fit-contain .slide-bg img { object-fit: contain; }
@@ -769,7 +774,7 @@ a.brand:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ve-edit .ve-incomplete::before { content: attr(data-issue); position: absolute; z-index: 5; top: -14px; left: 8px; max-width: calc(100% - 16px); padding: 4px 10px; border-radius: 99px; background: #f0b429; color: #111; font-size: 12px; font-weight: 600; line-height: 1.3; }
 .carousel.h-compact .slide-art svg, .carousel.h-compact .slide-art img { max-height: 270px; }
 @media (max-width: 760px) { .car-arrow { top: auto; bottom: 14px; margin-top: 0; } .carousel.h-compact .slide-art svg, .carousel.h-compact .slide-art img { max-height: 150px; } }
-.slide.no-text { grid-template-columns: 1fr; justify-items: center; }
+.slide.no-text { grid-template-columns: minmax(0, 1fr); justify-items: center; }
 .slide.no-text .slide-art { width: min(760px, 100%); }
 .carousel { --car-h: 460px; } .carousel.h-compact { --car-h: 380px; } .carousel.h-tall { --car-h: 560px; }
 .slide.no-text .slide-art { width: min(760px, 100%, calc((var(--car-h) - 120px) * 16 / 9)); }
@@ -963,7 +968,8 @@ img[data-probe]:not([data-fit]) { opacity: 0; animation: probe-reveal 0s 1.5s fo
    MOBILE FIRST — página do produto, seletor de cores, barra fixa, espaçamentos
    ============================================================ */
 /* Seletor de cor: no computador continua a bolinha; a seleção ganha uma marca (não depende só da cor). */
-.sw { position: relative; display: inline-grid; place-items: center; padding: 0; color: #fff; }
+/* Só o seletor da página do produto (.swatches): as bolinhas do carrossel do topo têm regras próprias. */
+.swatches .sw { position: relative; display: inline-grid; place-items: center; padding: 0; color: #fff; }
 .sw-name { display: none; }
 .sw-dot { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; pointer-events: none; }
 .sw-dot .ico { width: 20px; height: 20px; padding: 3px; border-radius: 50%; background: rgba(10, 10, 12, .62); color: #fff; stroke-width: 2.4; }
@@ -993,12 +999,12 @@ img[data-probe]:not([data-fit]) { opacity: 0; animation: probe-reveal 0s 1.5s fo
   .pdp .stage { max-height: 62vh; width: 100%; }
   /* Cores em botões com nome: 44 px de altura, contorno e marca na escolhida. */
   .swatches { gap: 8px; }
-  .sw { width: auto; height: 44px; min-width: 44px; border-radius: var(--r-pill); background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 6px; color: var(--text); }
-  .sw .sw-dot { width: 32px; height: 32px; flex: none; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+  .swatches .sw { width: auto; height: 44px; min-width: 44px; border-radius: var(--r-pill); background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 6px; color: var(--text); }
+  .swatches .sw .sw-dot { width: 32px; height: 32px; flex: none; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
   .sw-name { display: inline; font-size: 14px; font-weight: 600; white-space: nowrap; }
-  .sw.on { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
+  .swatches .sw.on { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
   .sw-now { display: none; }
-  .sw.sold-out::after { left: 21px; top: 8px; bottom: 8px; }
+  .swatches .sw.sold-out::after { left: 21px; top: 8px; bottom: 8px; }
   .buy { padding: 20px; }
   .buy .big { font-size: 32px; }
   .qty .icon-btn { width: 44px; height: 44px; }
@@ -1043,4 +1049,31 @@ img[data-probe]:not([data-fit]) { opacity: 0; animation: probe-reveal 0s 1.5s fo
 @media (max-width: 374px) {
   .buybar .btn { padding: 0 12px; font-size: 14px; gap: 6px; }
   .bb-price { font-size: 15px; }
+}
+
+/* ============================================================
+   HOTFIX — carrossel do topo no celular
+   Os filhos de um slide nunca ficam mais largos que ele (colunas minmax(0, …) acima e min-width: 0 aqui); o título
+   quebra linha em vez de ser cortado pelo overflow do carrossel, com tamanho fluido que respeita a escolha do painel.
+   ============================================================ */
+.slide > * { min-width: 0; max-width: 100%; }
+.slide h2 { overflow-wrap: break-word; }
+@media (max-width: 899px) {
+  /* Altura acompanha o conteúdo no celular: os slides ficam empilhados na mesma célula do grid (em vez de absolutos
+     sobre uma altura fixa). O carrossel cresce até o slide mais alto em vez de cortar botão e cores, e não pula de
+     altura ao trocar de slide. A transição (opacidade) é a mesma. No computador nada muda. */
+  .carousel { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .carousel > .slide { position: relative; inset: auto; grid-area: 1 / 1; }
+}
+/* Celular deitado (tela de toque baixa, que já usa o layout de computador): mesma regra, para não cortar foto e cores. */
+@media (pointer: coarse) and (max-height: 520px) {
+  .carousel { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .carousel > .slide { position: relative; inset: auto; grid-area: 1 / 1; }
+}
+@media (max-width: 899px) {
+  .slide.lay-monument .slide-art { min-height: clamp(150px, 46vw, 240px); }
+  /* Pontos do carrossel (área de toque de 44 px) mais baixos, sem encostar no botão do slide. */
+  .car-ctl { bottom: 4px; }
+  .hero-search { min-width: 0; max-width: 100%; }
+  .hero-search input { min-width: 0; text-overflow: ellipsis; }
 }

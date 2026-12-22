@@ -102,6 +102,15 @@ if (process.env.MOCK_MEDIA_QA === 'true') {
         { id: 't4', kind: 'product', productId: ids[0] }] })]),
       sec('qa-carrossel', 'Relógios', [comp({ type: 'products', title: 'Relógios', layout: 'carousel', productIds: ['watch-series-11', 'watch-se-3', ids[0], ids[1], ids[2]] })])
     );
+    // Carrossel do topo com os layouts que mostram a pílula de cores (monumental, lateral, minimalista), um produto
+    // com 4 cores e um nome longo, como na loja publicada.
+    const ipad = store.product.find(x => x.id === 'ipad-11'); ipad.name = 'iPad Pro 13" M5 Wi-Fi + Cellular 1 TB Prata-estelar'; ipad.published = true; ipad.available = true;
+    const { SETTINGS_KEY } = await import('../lib/commerce.ts');
+    const hs = (id, ref, layout, extra = {}) => ({ id, kind: 'product', ref, layout, align: layout === 'side' ? 'start' : 'center', swatches: true, ...extra });
+    store.siteSetting ||= [];
+    const cur = store.siteSetting.find(x => x.key === SETTINGS_KEY), val = cur ? JSON.parse(cur.value) : {};
+    val.hero = { autoFill: false, autoplay: false, interval: 6, height: 'normal', dots: true, slides: [hs('h1', 'iphone-18-pro-max', 'monument', { bgText: 'PRO MAX' }), hs('h2', 'ipad-11', 'side'), hs('h3', 'watch-series-11', 'minimal'), hs('h4', 'iphone-16', 'classic')] };
+    if (cur) cur.value = JSON.stringify(val); else store.siteSetting.push({ key: SETTINGS_KEY, value: JSON.stringify(val), updatedAt: new Date() });
     globalThis.__QA_MEDIA = { ...globalThis.__QA_MEDIA, wPreto, wRosa, seMeia, seEst, video };
   }
   console.log('QA media', JSON.stringify(globalThis.__QA_MEDIA));

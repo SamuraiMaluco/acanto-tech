@@ -1505,6 +1505,13 @@
 
   renderHeader(); renderHome(); renderFooter();
   attachSearch($('#hero-q'), $('#hero-results'));
+  // Pesquisa do topo: no celular o texto de exemplo longo não cabe; usa uma frase curta (a busca é a mesma).
+  (function () {
+    var q = $('#hero-q'); if (!q || !window.matchMedia) return;
+    var full = q.getAttribute('placeholder'), mq = window.matchMedia('(max-width: 560px)');
+    function fit() { q.setAttribute('placeholder', mq.matches ? 'Qual produto você procura?' : full); }
+    fit(); if (mq.addEventListener) mq.addEventListener('change', fit); else if (mq.addListener) mq.addListener(fit);
+  })();
   window.addEventListener('hashchange', route);
   window.addEventListener('popstate', route);
   // Cor escolhida antes de abrir o produto (data-pick-color="id:índice"), lida pela rota do produto.

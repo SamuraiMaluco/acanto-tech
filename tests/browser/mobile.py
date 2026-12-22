@@ -20,7 +20,8 @@ def check(name, cond, extra=''):
     if cond: ok += 1; print('  ok  ', name)
     else: fail += 1; print('  FALHA', name, extra)
 
-NO_OVERFLOW = "document.documentElement.scrollWidth <= innerWidth + 1"
+# Conteúdo mais largo que a tela alarga a área de layout do celular (innerWidth cresce junto): compara com a tela real.
+NO_OVERFLOW = "innerWidth <= document.documentElement.clientWidth + 1 && document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1"
 def ctx_for(br, dev, **kw):
     c = br.new_context(**{**dev, **kw}); c.add_init_script("try{localStorage.setItem('acanto:abertura:v1','1')}catch(e){}"); return c
 def stage_src(pg): return pg.evaluate("(document.querySelector('.pdp .stage img')||{}).getAttribute ? document.querySelector('.pdp .stage img').getAttribute('src') : ''")
@@ -39,24 +40,24 @@ with sync_playwright() as p:
         pg.goto(B + '/produtos/watch-series-11'); pg.wait_for_timeout(1500)
         g = pg.evaluate("(()=>{const g=document.querySelector('.pdp .gallery').getBoundingClientRect(),s=document.querySelector('.pdp .swatches').getBoundingClientRect();return s.top-g.bottom})()")
         check('cores logo abaixo da foto (< 90 px)', g < 90, g)
-        sizes = pg.evaluate("[...document.querySelectorAll('.sw')].map(b=>{const r=b.getBoundingClientRect();return [r.width,r.height]})")
+        sizes = pg.evaluate("[...document.querySelectorAll('.pdp .sw')].map(b=>{const r=b.getBoundingClientRect();return [r.width,r.height]})")
         check('botões de cor com 44 × 44 px ou mais', all(w >= 44 and h >= 44 for w, h in sizes), sizes)
         check('Preto: foto do Preto', stage_src(pg) == QA['wPreto'])
         pg.evaluate("scrollTo(0, 240)"); pg.wait_for_timeout(200); y0 = pg.evaluate('scrollY')
-        pg.tap('.sw[data-color="2"]'); pg.wait_for_timeout(400)
+        pg.tap('.pdp .sw[data-color="2"]'); pg.wait_for_timeout(400)
         check('Rosa: foto do Rosa', stage_src(pg) == QA['wRosa'], stage_src(pg))
         check('Rosa: miniatura do Rosa marcada', pg.evaluate("document.querySelector('.thumb.on img').getAttribute('src')") == QA['wRosa'])
-        check('Rosa: nome, marca de seleção e aria-pressed', pg.evaluate("(()=>{const b=document.querySelector('.sw.on');return b.dataset.color==='2'&&b.getAttribute('aria-pressed')==='true'&&!!b.querySelector('.sw-dot svg')&&b.innerText.trim()==='Rosa'})()"))
+        check('Rosa: nome, marca de seleção e aria-pressed', pg.evaluate("(()=>{const b=document.querySelector('.pdp .sw.on');return b.dataset.color==='2'&&b.getAttribute('aria-pressed')==='true'&&!!b.querySelector('.sw-dot svg')&&b.innerText.trim()==='Rosa'})()"))
         check('Rosa: resumo e barra fixa atualizados', 'Rosa' in pg.inner_text('#buy .resumo') and 'Rosa' in (bar(pg) or {}).get('text', ''))
         check('sem salto de rolagem ao escolher a cor', abs(pg.evaluate('scrollY') - y0) <= 1, (y0, pg.evaluate('scrollY')))
         check('foco continua na cor escolhida', pg.evaluate("document.activeElement.dataset.color") == '2')
         check('cor no endereço (?cor=2-rosa)', pg.evaluate("location.search") == '?cor=2-rosa')
-        pg.tap('.sw[data-color="1"]'); pg.wait_for_timeout(400)
+        pg.tap('.pdp .sw[data-color="1"]'); pg.wait_for_timeout(400)
         check('Prata: não mostra a foto de outra cor', pg.query_selector('.pdp .stage img') is None)
         check('Prata: aviso de foto indisponível', 'Prata indisponível' in (pg.inner_text('.pdp .stage .ph-note') if pg.query_selector('.pdp .stage .ph-note') else ''))
         pg.screenshot(path=f'{OUT}/{label}-prata.png')
         pg.reload(); pg.wait_for_timeout(1500)
-        check('recarregar mantém a cor escolhida', pg.get_attribute('.sw.on', 'data-color') == '1')
+        check('recarregar mantém a cor escolhida', pg.get_attribute('.pdp .sw.on', 'data-color') == '1')
 
         # 4. Tamanho: preço e resumo acompanham.
         pg.goto(B + '/produtos/watch-series-11?cor=2-rosa'); pg.wait_for_timeout(1200)
@@ -86,7 +87,7 @@ with sync_playwright() as p:
         pg.evaluate("document.querySelector('.models').scrollIntoView({block:'center'})")
         pg.click('.models a.opt[href$="watch-se-3"]'); pg.wait_for_timeout(1000)
         check('troca de modelo abre o SE 3', pg.evaluate("location.pathname") == '/produtos/watch-se-3')
-        check('cor sem equivalente volta à primeira disponível', pg.get_attribute('.sw.on', 'data-color') == '0')
+        check('cor sem equivalente volta à primeira disponível', pg.get_attribute('.pdp .sw.on', 'data-color') == '0')
         check('tamanho sem equivalente volta ao primeiro', pg.get_attribute('[data-opt="0"].on', 'data-val') == '0')
         # Par de produtos da mesma categoria com uma cor e uma opção de mesmo nome (iPhones do catálogo de exemplo).
         prods = [x for x in CAT['products'] if x['cat'] == 'iphone' and x.get('available') is not False]
@@ -99,11 +100,11 @@ with sync_playwright() as p:
             if pair: break
         if pair:
             a, b2, cname = pair; ia = [x[0] for x in a['colors']].index(cname); ib = [x[0] for x in b2['colors']].index(cname)
-            pg.goto(B + '/produtos/' + a['id']); pg.wait_for_timeout(1200); pg.tap(f'.sw[data-color="{ia}"]'); pg.wait_for_timeout(300)
+            pg.goto(B + '/produtos/' + a['id']); pg.wait_for_timeout(1200); pg.tap(f'.pdp .sw[data-color="{ia}"]'); pg.wait_for_timeout(300)
             link = pg.query_selector(f'.models a.opt[href$="/{b2["id"]}"]')
             if link:
                 link.click(); pg.wait_for_timeout(1000)
-                check(f'troca de modelo mantém a cor compatível ({cname})', pg.get_attribute('.sw.on', 'data-color') == str(ib))
+                check(f'troca de modelo mantém a cor compatível ({cname})', pg.get_attribute('.pdp .sw.on', 'data-color') == str(ib))
 
         # 5. Disponibilidade.
         out = next((x for x in CAT['products'] if x.get('available') is False), None)
@@ -116,7 +117,7 @@ with sync_playwright() as p:
         pg.evaluate("document.querySelector('.fin').scrollIntoView({block:'start'})"); pg.wait_for_timeout(800)
         pg.click('.fin .fin-card[data-color="2"]'); pg.wait_for_timeout(300)
         pg.click('.fin .fin-acts a.btn:not(.ghost)'); pg.wait_for_timeout(1300)
-        check('"Escolher esta cor" abre o produto na cor escolhida', pg.evaluate("location.pathname+location.search") == '/produtos/watch-series-11?cor=2-rosa' and pg.get_attribute('.sw.on', 'data-color') == '2')
+        check('"Escolher esta cor" abre o produto na cor escolhida', pg.evaluate("location.pathname+location.search") == '/produtos/watch-series-11?cor=2-rosa' and pg.get_attribute('.pdp .sw.on', 'data-color') == '2')
         check('foto da cor escolhida na vitrine', stage_src(pg) == QA['wRosa'])
 
         # 10. Vídeo: só baixa perto da tela, tem capa e toca quando aparece.

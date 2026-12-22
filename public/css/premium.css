@@ -11,7 +11,7 @@
 .eyebrow-line { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .08em; color: var(--accent); margin-bottom: 10px; }
 .bc-heading.size-display h2 { font-size: var(--fs-3xl); line-height: .96; letter-spacing: -.045em; text-transform: none; }
 .pc-head { margin-bottom: 28px; }
-.pc-title { font-size: var(--fs-2xl); letter-spacing: -.04em; line-height: 1; text-wrap: balance; }
+.pc-title { font-size: var(--fs-2xl); letter-spacing: -.04em; line-height: 1; text-wrap: balance; overflow-wrap: break-word; }
 .chip-tag { display: inline-flex; align-items: center; height: 26px; padding: 0 12px; border-radius: var(--r-pill); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-bottom: 14px; }
 
 /* ---------- benefícios: ícones e disposições ---------- */
@@ -64,7 +64,7 @@ a.benefit.is-link:hover h4 { color: var(--accent); }
   color: transparent; -webkit-text-stroke: 1.2px rgba(245, 245, 247, .2); pointer-events: none; user-select: none; }
 .slide-art.swap img, .slide-art.swap svg { animation: swap var(--dur-base) var(--ease-out); }
 /* monumental: produto grande no centro, texto embaixo, cores na pílula */
-.slide.lay-monument { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto auto; align-items: stretch; justify-items: center; text-align: center; padding: 28px 40px 64px; row-gap: 14px; }
+.slide.lay-monument { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; align-items: stretch; justify-items: center; text-align: center; padding: 28px 40px 64px; row-gap: 14px; }
 .slide.lay-monument .slide-art { grid-row: 1; width: 100%; height: 100%; min-height: 0; overflow: visible; }
 .slide.lay-monument .slide-art img, .slide.lay-monument .slide-art svg { position: absolute; inset: 0; margin: auto; height: 100%; max-height: 100%; width: auto; max-width: 100%; }
 .slide.lay-monument .slide-art { position: relative; }
@@ -75,13 +75,13 @@ a.benefit.is-link:hover h4 { color: var(--accent); }
 .slide.lay-monument h2 { font-size: clamp(28px, 3.4vw, 44px); }
 .slide.lay-monument.tx-xl h2 { font-size: clamp(36px, 5vw, 64px); }
 /* produto lateral com descrição */
-.slide.lay-side { grid-template-columns: 1.1fr 1fr; column-gap: 48px; }
+.slide.lay-side { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: 48px; }
 .slide.lay-side .slide-art { order: -1; }
 .slide.lay-side .slide-art img, .slide.lay-side .slide-art svg { width: min(520px, 100%); max-height: 420px; }
 .slide.lay-side .lead { max-width: 40ch; }
 .slide.lay-side .hero-sw { grid-column: 1; grid-row: 2; justify-self: center; }
 /* minimalista: título e foto, muito respiro */
-.slide.lay-minimal { grid-template-columns: 1fr; justify-items: center; text-align: center; grid-template-rows: auto 1fr; padding: 48px 40px 64px; }
+.slide.lay-minimal { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; grid-template-rows: auto 1fr; padding: 48px 40px 64px; }
 .slide.lay-minimal .slide-txt { order: -1; display: grid; justify-items: center; }
 .slide.lay-minimal h2 { font-weight: 600; }
 .slide.lay-minimal .cta { justify-content: center; }
@@ -92,17 +92,23 @@ a.benefit.is-link:hover h4 { color: var(--accent); }
 .hero-sw { display: inline-flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-radius: var(--r-pill); background: rgba(14, 14, 16, .72); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); z-index: 2; }
 .hero-sw-name { font-size: var(--fs-sm); color: var(--text-2); margin-right: 6px; white-space: nowrap; }
 .hero-sw-name b { color: var(--text); }
-.hero-sw .sw { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .18); background: var(--sw); padding: 0; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast); }
+.hero-sw { max-width: 100%; flex-wrap: wrap; }
+.hero-sw .sw { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .18); background: var(--sw); padding: 0; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast); }
 .hero-sw .sw:hover { transform: scale(1.1); }
 .hero-sw .sw.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
 .hero-sw .sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .slide:not(.on) .hero-sw { opacity: 0; }
 @media (max-width: 899px) {
-  .slide.lay-side { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
+  .slide.lay-side { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
   .slide.lay-side .hero-sw { grid-column: 1; grid-row: 2; }
   .slide.lay-monument { padding: 20px 18px 60px; }
   .slide-bgtext { font-size: clamp(40px, 15vw, 88px); }
-  .hero-sw { padding: 6px 8px 6px 12px; gap: 6px; } .hero-sw-name { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+  /* Pílula de cores no celular: linha 1 = nome e cor escolhida (quebra naturalmente, nunca corta); linha 2 = todas
+     as cores, que quebram linha se forem muitas. Círculos de tamanho fixo, nunca achatados, com 44 px de toque. */
+  .hero-sw { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; max-width: 100%; min-width: 0; gap: 10px 16px; padding: 10px 16px 12px; border-radius: 22px; }
+  .hero-sw-name { flex: 1 1 100%; min-width: 0; margin: 0; white-space: normal; overflow-wrap: anywhere; text-align: center; line-height: 1.3; }
+  .hero-sw .sw { position: relative; flex: none; width: 28px; height: 28px; min-width: 0; aspect-ratio: 1; }
+  .hero-sw .sw::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
 }
 
 /* ---------- Vitrine cinematográfica ---------- */
@@ -475,6 +481,7 @@ a.bt:hover .bt-go { background: var(--accent); color: var(--accent-ink); border-
   .bento-grid.m-auto > .bt:is(.bt-main, .bt-wide, .bt-large, .bt-panorama) { grid-column: 1 / -1 !important; min-height: min(78vw, 340px); }
   .bento-grid.m-auto > .bt:is(.k-text, .k-benefit, .k-contact, .k-countdown, .k-list, .k-specs, .k-shelf, .k-promotion):not(.has-media) { grid-column: 1 / -1 !important; min-height: 0; }
   .bento-grid.m-auto > .bt:not(.bt-main) .bt-title { font-size: 15px; }
+  .bento-grid.m-auto > .bt:not(.bt-main) .bt-price b { font-size: clamp(14px, 4.4vw, 17px); max-width: 100%; overflow-wrap: anywhere; } /* preço nunca cortado em bloco estreito */
   .bento-grid.m-auto > .bt:not(.bt-main) { padding: 14px; }
   .bento-grid.m-auto > .bt:not(.bt-main):has(.bt-go) .bt-body { padding-right: 0; }
   .bento-grid.m-auto > .bt:not(.bt-main) .bt-go { display: none; }
@@ -538,4 +545,14 @@ a.bt:hover .bt-go { background: var(--accent); color: var(--accent-ink); border-
   .bc.bt-heading.hd-m-py { padding-top: var(--hd-mpy) !important; padding-bottom: var(--hd-mpy) !important; }
   .bc.bt-heading.hd-m-px { padding-left: var(--hd-mpx) !important; padding-right: var(--hd-mpx) !important; }
   .bc.hd-m-gap .bc-sub { margin-top: var(--hd-mgap); }
+}
+
+/* HOTFIX — títulos do carrossel do topo no celular: fluidos (clamp) e depois das regras de layout e tamanho acima,
+   para nenhum mínimo de computador (28–40 px) estourar a largura do slide. Fonte, cor e contorno não mudam. */
+@media (max-width: 899px) {
+  .slide h2 { font-size: clamp(22px, 7vw, 28px); }
+  .slide.tx-md h2 { font-size: clamp(20px, 6vw, 24px); }
+  .slide.tx-xl h2, .slide.lay-monument.tx-xl h2 { font-size: clamp(28px, 9vw, 40px); }
+  .slide.lay-monument h2 { font-size: clamp(22px, 7vw, 30px); }
+  .custom-slide.al-center .slide-txt { width: 100%; }
 }
