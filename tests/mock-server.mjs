@@ -95,6 +95,7 @@ if (process.env.MOCK_MEDIA_QA === 'true') {
         look: { typo: null, bg: { kind: 'gradient', c1: '#1b1640', c2: '#0a0a0c', angle: 160 }, pad: 'lg', radius: 'lg', border: 'inherit', shadow: 'inherit', textColor: '', mobile: null } })]),
       sec('qa-finishes', 'Acabamentos', [comp({ type: 'finishes', title: 'Escolha a sua cor', items: [{ productId: 'watch-series-11' }, { productId: 'watch-se-3' }] })]),
       sec('qa-cinema', 'Vitrine com vídeo', [comp({ type: 'cinema', title: 'Series 11', accent: 'mais brilho', text: 'Tela mais brilhante e bateria para o dia todo.', media: 'upload', video, poster: wPreto, productId: 'watch-series-11', productImage: wRosa, badges: ['GPS', 'Lacrado'], buttons: [{ label: 'Ver o relógio', style: 'primary', link: { kind: 'product', id: 'watch-series-11' } }] })]),
+      sec('qa-cinema-2', 'Vitrine AirPods', [comp({ type: 'cinema', title: 'AirPods Max 2', accent: 'som imersivo', text: 'Cancelamento de ruído e áudio espacial.', media: 'upload', video, productId: 'airpods-max-2', layout: 'center', badges: ['Lacrado'], buttons: [{ label: 'Tenho interesse', style: 'primary', link: { kind: 'product', id: 'airpods-max-2' } }, { label: 'Ver modelos', style: 'ghost', link: { kind: 'product', id: 'airpods-max-2' } }] })]),
       sec('qa-bento', 'Bento', [comp({ type: 'bento', title: 'Destaques', template: 'main-sides', tiles: [
         { id: 't1', kind: 'product', productId: 'watch-series-11', size: 'large', showPrice: true },
         { id: 't2', kind: 'product', productId: 'watch-se-3', showPrice: true },

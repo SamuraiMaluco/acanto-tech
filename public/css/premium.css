@@ -499,6 +499,10 @@ a.bt:hover .bt-go { background: var(--accent); color: var(--accent-ink); border-
   .cin-body { padding: 18px 20px 24px; }
   .cin-title { font-size: clamp(28px, 8.4vw, 40px); }
   .amb-toggle { width: 44px; height: 44px; }
+  /* Vitrine com vídeo no celular: Play/Pause no canto superior direito (sobre a faixa do vídeo), longe dos botões
+     comerciais, do texto e da foto do produto. Vale para toda vitrine com vídeo de fundo; computador sem mudança. */
+  .cin > .amb-toggle { top: 12px; right: 12px; bottom: auto; width: 44px; height: 44px; aspect-ratio: 1; background: rgba(10, 10, 12, .66); border-color: rgba(255, 255, 255, .32); }
+  .cin > .amb-toggle .ico { width: 16px; height: 16px; }
   .fin-tab { height: 44px; }
   /* Acabamentos: cartões menores, ações empilhadas sem perder a área de toque. */
   .fin { padding: 20px; }
