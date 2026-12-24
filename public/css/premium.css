@@ -560,3 +560,37 @@ a.bt:hover .bt-go { background: var(--accent); color: var(--accent-ink); border-
   .slide.lay-monument h2 { font-size: clamp(22px, 7vw, 30px); }
   .custom-slide.al-center .slide-txt { width: 100%; }
 }
+
+/* ============================================================
+   HOLOGRAMA 3D — palco com altura própria (nada se desloca ao carregar), reserva estática nítida (SVG com a mesma
+   geometria), texto e botões reaproveitados. Fundo, espaço interno e visibilidade vêm da Aparência comum.
+   ============================================================ */
+.holo { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: clamp(20px, 4vw, 56px); }
+.holo.has-text.place-left { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+.holo.has-text.place-right { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
+.holo.has-text.place-right .holo-stage { order: 2; }
+.holo.has-text.place-center { text-align: center; }
+.holo-stage { position: relative; min-width: 0; height: var(--holo-h, 460px); touch-action: pan-y; isolation: isolate; }
+.holo-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+.holo-glow { position: absolute; inset: 14% 20%; z-index: 0; border-radius: 50%; background: radial-gradient(closest-side, var(--holo-c1), transparent 72%); opacity: .13; filter: blur(28px); pointer-events: none; }
+.holo-fallback { position: absolute; left: 50%; top: 50%; z-index: 1; height: var(--holo-fs, 78%); width: auto; max-width: 92%; object-fit: contain; transform: translate(-50%, -50%); filter: drop-shadow(0 0 22px rgba(245, 197, 24, .28)); transition: opacity .7s var(--ease-out, ease); pointer-events: none; }
+.holo.holo-on .holo-fallback { opacity: 0; }
+.holo-toggle { position: absolute; top: 10px; right: 10px; z-index: 3; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .28); background: rgba(10, 10, 12, .62); color: #fff; display: grid; place-items: center; cursor: pointer; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.holo-toggle .ico { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.holo-toggle .ico-play { display: none; fill: currentColor; } .holo-toggle.is-paused .ico-pause { display: none; } .holo-toggle.is-paused .ico-play { display: block; }
+.holo-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.holo-body { min-width: 0; }
+.holo-title { font-size: var(--fs-2xl); letter-spacing: -.03em; line-height: 1.02; overflow-wrap: break-word; text-wrap: balance; margin: 0 0 14px; }
+.holo-text { color: var(--text-2); max-width: 56ch; margin: 0 0 20px; }
+.holo.place-center .holo-text, .holo.place-center .holo-title { margin-inline: auto; }
+.holo.place-center .cta { justify-content: center; }
+.holo .cta { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
+@media (max-width: 899px) {
+  .holo.has-text, .holo.has-text.place-left, .holo.has-text.place-right { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .holo.has-text.place-right .holo-stage { order: 0; }
+  .holo.mo-content .holo-stage { order: 2 !important; }
+  .holo-stage { height: var(--holo-hm, 340px); }
+  .holo-fallback { height: var(--holo-fsm, 86%); }
+  .holo-title { font-size: clamp(26px, 8vw, 40px); }
+  .bc.holo-m-first { order: -1; } .bc.holo-m-last { order: 99; }
+}

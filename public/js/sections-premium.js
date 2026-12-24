@@ -360,7 +360,85 @@
     return root;
   }
 
+  /* ---------- Holograma 3D ----------
+     Palco com altura definida pelo próprio componente (sem deslocar o layout ao carregar) e a imagem original do
+     emblema como reserva estática: é o que aparece antes do 3D, sem WebGL, com o contexto perdido ou para robôs.
+     O motor (holo.js) e a geometria (holo-emblem.js) só são baixados quando o componente chega perto da tela. */
+  var holoLoad = null;
+  function loadHolo() {
+    if (window.AcantoHolo && (window.AcantoHoloModels || {}).emblem) return Promise.resolve();
+    if (holoLoad) return holoLoad;
+    function js(src) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.async = true; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+    holoLoad = Promise.all([js('/js/holo-emblem.js'), js('/js/holo.js')]).catch(function (e) { holoLoad = null; throw e; });
+    return holoLoad;
+  }
+  var HOLO_NUM = { intensity: [20, 150, 100], opacity: [20, 100, 100], size: [40, 100, 78], sizeMobile: [40, 100, 86], height: [240, 900, 460], heightMobile: [200, 700, 340], particles: [0, 100, 35], speed: [0, 100, 30], tilt: [-30, 30, 8], float: [0, 100, 40], beams: [0, 100, 45], pulse: [0, 100, 35] };
+  function holoOpts(c) {
+    var o = { model: c.model === 'emblem' ? 'emblem' : 'emblem', direction: c.direction === 'ccw' ? 'ccw' : 'cw', play: c.play === 'always' ? 'always' : 'inview', interactive: c.interactive !== false, animate: c.animate !== false };
+    Object.keys(HOLO_NUM).forEach(function (k) { var r = HOLO_NUM[k], v = +c[k]; o[k] = isFinite(v) ? Math.max(r[0], Math.min(r[1], Math.round(v))) : r[2]; });
+    // Cor vazia = herda da identidade visual (amarelo da marca e dourado do emblema).
+    var css = getComputedStyle(document.documentElement), pick = function (v, fb) { return /^#[0-9a-f]{6}$/i.test(v || '') ? v : fb; };
+    o.color1 = pick(c.color1, pick((css.getPropertyValue('--accent') || '').trim(), '#f5c518'));
+    o.color2 = pick(c.color2, '#b7a179');
+    return o;
+  }
+  function hologram(c, ctx) {
+    var hasText = !!(c.eyebrow || c.title || c.text || (c.buttons && c.buttons.length));
+    var place = ['center', 'left', 'right'].indexOf(c.place) > -1 ? c.place : 'center';
+    var root = el('div', 'holo place-' + place + (hasText ? ' has-text' : ' solo') + (c.mobileOrder === 'content' ? ' mo-content' : ' mo-holo'));
+    var o = holoOpts(c);
+    root.style.setProperty('--holo-h', o.height + 'px'); root.style.setProperty('--holo-hm', o.heightMobile + 'px');
+    var stage = el('div', 'holo-stage'); stage.setAttribute('role', 'img'); stage.setAttribute('aria-label', c.alt || 'Emblema da Acanto Tech em holograma');
+    var glow = el('span', 'holo-glow'); glow.setAttribute('aria-hidden', 'true');
+    glow.style.setProperty('--holo-c1', o.color1); glow.style.setProperty('--holo-c2', o.color2);
+    var fb = el('img', 'holo-fallback'); fb.src = '/img/acanto-emblem.svg'; fb.alt = ''; fb.decoding = 'async'; fb.setAttribute('aria-hidden', 'true');
+    fb.style.setProperty('--holo-fs', o.size + '%'); fb.style.setProperty('--holo-fsm', o.sizeMobile + '%');
+    stage.append(glow, fb);
+    var tog = null;
+    if (o.animate) {
+      tog = el('button', 'holo-toggle'); tog.type = 'button';
+      tog.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true" class="ico ico-pause"><path d="M7 4.5v11M13 4.5v11"/></svg><svg viewBox="0 0 20 20" aria-hidden="true" class="ico ico-play"><path d="M7 4.5l9 5.5-9 5.5z"/></svg>';
+      tog.hidden = true; stage.append(tog);
+    }
+    root.append(stage);
+    if (hasText) {
+      var body = el('div', 'holo-body');
+      if (c.eyebrow) body.append(el('p', 'eyebrow', c.eyebrow));
+      if (c.title) { var ttl = K.titleLine('h2', c.title, c.accent, 'holo-title'); if (c.typo && c.typo.title) { ttl.classList.add('typo-own'); typeApply(ttl, c.typo.title); } body.append(ttl); }
+      if (c.text) body.append(el('p', 'holo-text', c.text));
+      var btns = (c.buttons || []).map(function (b) { return K.button(b, ctx); }).filter(Boolean);
+      if (btns.length) { var cta = el('p', 'cta'); btns.forEach(function (b) { cta.append(b); }); body.append(cta); }
+      root.append(body);
+    }
+    // No celular, lugar do holograma entre os outros itens da seção (a célula recebe a classe ao ser montada).
+    if (c.mobileSlot === 'first' || c.mobileSlot === 'last') requestAnimationFrame(function () { var cell = root.closest('.bc'); if (cell) cell.classList.add('holo-m-' + c.mobileSlot); });
+
+    var inst = null, dead = false;
+    function setTog() { if (!tog || !inst) return; var on = inst.isPlaying(); tog.hidden = false; tog.classList.toggle('is-paused', !on); tog.setAttribute('aria-label', on ? 'Pausar animação do holograma' : 'Reproduzir animação do holograma'); tog.setAttribute('aria-pressed', String(!on)); }
+    if (tog) tog.addEventListener('click', function () { if (!inst) return; if (inst.isPlaying()) inst.pause(); else inst.play(); setTog(); });
+    function start() {
+      if (dead || inst) return;
+      loadHolo().then(function () {
+        if (dead || inst || !window.AcantoHolo) return;
+        inst = window.AcantoHolo.mount(stage, Object.assign({}, o, {
+          onReady: function () { root.classList.add('holo-on'); },
+          onFail: function () { root.classList.remove('holo-on'); root.classList.add('holo-static'); if (tog) tog.hidden = true; }
+        }));
+        if (!inst) { root.classList.add('holo-static'); return; }
+        setTog();
+      }).catch(function () { root.classList.add('holo-static'); });
+    }
+    if ('IntersectionObserver' in window) {
+      var near = K.observe(new IntersectionObserver(function (en) { if (en[0].isIntersecting) { near.disconnect(); start(); } }, { rootMargin: '400px 0px' }));
+      near.observe(stage);
+    } else start();
+    // Ao redesenhar a página (editor, troca de rota), o holograma é desmontado e o WebGL liberado.
+    K.observe({ disconnect: function () { dead = true; if (inst) { inst.dispose(); inst = null; } } });
+    return root;
+  }
+
   S.register('headline', headline);
+  S.register('hologram', hologram);
   S.register('cinema', cinema);
   S.register('finishes', finishes);
   S.register('bento', bento);

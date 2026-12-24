@@ -39,6 +39,7 @@
     divider: { label: 'Divisor', group: 'Ação', hint: 'Linha ou espaço entre blocos.', make: function () { return { style: 'line' }; } },
     headline: { label: 'Título Editorial', group: 'Texto', hint: 'Título em várias linhas, cada uma com fonte, tamanho, cor e contorno próprios.', make: function () { return applyTypoPreset({ lines: [hlLine('eyebrow', 'Imersão de estúdio'), hlLine('title', 'Experiência'), hlLine('title2', 'em movimento'), hlLine('text', '')].filter(function (l) { return l.text; }), align: 'start', alignMobile: 'inherit', scaleMobile: 70, button: null }, 'monument'); } },
     cinema: { label: 'Vitrine cinematográfica', group: 'Composição', hint: 'Vídeo ou foto de fundo, produto por cima, texto, ficha e botões.', make: function () { return { eyebrow: '', title: '', accent: '', text: '', media: 'upload', video: '', videoId: '', poster: '', image: '', imageMobile: '', alt: '', productId: '', productImage: '', productAlt: '', specs: [], features: [], buttons: [], layout: 'side', side: 'left', dim: 45, autoplay: true, loop: true, inView: true, height: 'lg', bgStyle: 'gradient', c1: '#17171b', c2: '#050506', badges: [], until: null, productCutout: true, layer: null, typo: null }; } },
+    hologram: { label: 'Holograma 3D', group: 'Composição', hint: 'O emblema da Acanto Tech girando em 3D, com luz, sozinho ou com texto e botões.', make: function () { return { model: 'emblem', eyebrow: '', title: '', accent: '', text: '', buttons: [], typo: null, place: 'center', mobileOrder: 'holo', mobileSlot: 'keep', color1: '', color2: '', intensity: 100, opacity: 100, size: 78, sizeMobile: 86, height: 460, heightMobile: 340, particles: 35, speed: 30, direction: 'cw', tilt: 8, float: 40, beams: 45, pulse: 35, play: 'inview', interactive: true, animate: true, alt: 'Emblema da Acanto Tech em holograma' }; } },
     finishes: { label: 'Galeria de acabamentos', group: 'Composição', hint: 'As cores do produto abrindo em leque, com ficha e botão.', make: function () { return { eyebrow: '', title: '', accent: '', items: [], spread: 55, trigger: 'enter', specs: 3, buy: true, details: true, glow: 'product', gap: 'normal', display: 'fan', price: true, bg: null, cardBg: null }; } },
     bento: { label: 'Bento Grid', group: 'Composição', hint: 'Blocos de tamanhos diferentes: categorias, produtos, campanhas, diferenciais.', make: function () { return { eyebrow: '', title: '', accent: '', tiles: [bentoTile('category', 'large'), bentoTile('category', 'square'), bentoTile('contact', 'square')], height: 'md', gap: 'normal' }; } },
     concierge: { label: 'Atendimento', group: 'Ação', hint: 'Produto não encontrado, encomendas e trocas direto no WhatsApp.', make: function () { return { eyebrow: '', title: 'Procura outra configuração?', text: '', buttonLabel: 'Falar no WhatsApp', message: 'Olá! Vim pelo site e procuro um produto que não encontrei.', topics: [], tone: 'brand' }; } },
@@ -220,6 +221,7 @@
       case 'divider': return c.style === 'line' ? 'Linha' : 'Espaço';
       case 'announcement': return c.text || 'Sem texto';
       case 'cinema': case 'concierge': return c.title || 'Sem título';
+      case 'hologram': return c.title ? 'Holograma · ' + c.title : 'Holograma do emblema';
       case 'headline': return c.lines.filter(function (l) { return l.role === 'title' || l.role === 'title2'; }).map(function (l) { return l.text; }).join(' ') || 'Sem título';
       case 'finishes': return c.items.length ? c.items.map(function (x) { return productName(x.productId); }).join(', ') : 'Escolha os produtos';
       case 'bento': return c.tiles.length + (c.tiles.length === 1 ? ' bloco' : ' blocos') + (c.title ? ' · ' + c.title : '');
@@ -986,6 +988,53 @@
     }
     draw(); return box;
   }
+  /* Holograma 3D: o essencial à vista (texto, botões, posição) e o resto em grupos recolhíveis. Valores iniciais
+     equilibrados; a prévia ao lado mostra cada ajuste na hora. */
+  function hologramForm(c, ch) {
+    var D = T.hologram.make(); Object.keys(D).forEach(function (k) { if (c[k] === undefined) c[k] = D[k]; });
+    var grp = function (title, kids, open) { return h('details', { class: 'opt-more', open: !!open }, [h('summary', { text: title })].concat(kids)); };
+    var px = function (k, label, min, max, step, hint) { return fRange(c, k, label, min, max, step, ' px', ch, hint); };
+    var pc = function (k, label, min, max, hint) { return fRange(c, k, label, min, max, 1, '%', ch, hint); };
+    var lv = function (k, label, hint) { return fRange(c, k, label, 0, 100, 1, '', ch, hint); };
+    return [
+      fText(c, 'eyebrow', 'Etiqueta (opcional)', { max: 60, placeholder: 'Ex.: Acanto Tech' }, ch),
+      fText(c, 'title', 'Título (opcional)', { max: 120, placeholder: 'Ex.: O futuro' }, ch),
+      fText(c, 'accent', 'Continuação contornada (opcional)', { max: 120, placeholder: 'Ex.: nas suas mãos' }, ch),
+      fText(c, 'text', 'Texto (opcional)', { max: 600, multiline: true, rows: 3 }, ch),
+      fButtons(c.buttons, 3, ch),
+      fSegment(c, 'place', 'Posição do holograma', [['center', 'Centro'], ['left', 'À esquerda'], ['right', 'À direita']], ch),
+      h('p', { class: 'hint', text: 'Sem texto, o holograma ocupa o espaço inteiro. Com texto, fica lado a lado no computador e empilhado no celular. Para combinar com prateleiras ou produtos, coloque-o na mesma seção e use "Largura" na Organização.' }),
+      grp('Aparência do holograma', [
+        h('div', { class: 'grid2' }, [fColor(c, 'color1', 'Cor principal (feixes)', ch, 'Usar a da identidade visual'), fColor(c, 'color2', 'Cor secundária (corpo)', ch, 'Usar o dourado do emblema')]),
+        pc('intensity', 'Intensidade da luz', 20, 150), pc('opacity', 'Opacidade', 20, 100),
+        pc('size', 'Tamanho do emblema', 40, 100), px('height', 'Altura do espaço', 240, 900, 10),
+        lv('particles', 'Partículas', '0 desliga.'),
+        h('p', { class: 'hint', text: 'Fundo (transparente, cor ou degradê), espaço interno e bordas ficam em "Aparência", logo abaixo.' })
+      ], true),
+      grp('Movimento', [
+        fToggle(c, 'animate', 'Animar o holograma', ch, 'Desligado, fica parado numa pose com profundidade.'),
+        lv('speed', 'Velocidade da rotação'), fSegment(c, 'direction', 'Sentido', [['cw', 'Horário'], ['ccw', 'Anti-horário']], ch),
+        fRange(c, 'tilt', 'Inclinação', -30, 30, 1, '°', ch), lv('float', 'Flutuação'),
+        lv('beams', 'Velocidade dos feixes'), lv('pulse', 'Pulsos de luz'),
+        fSegment(c, 'play', 'Começar', [['inview', 'Ao aparecer na tela (materializa)'], ['always', 'Já pronto']], ch),
+        fToggle(c, 'interactive', 'Reagir ao mouse e ao toque', ch, 'Mover o mouse ou arrastar para o lado inclina o emblema. A rolagem da página continua normal.'),
+        h('p', { class: 'hint', text: 'Fora da tela, com a aba em segundo plano ou para quem prefere menos movimento, a animação para sozinha. O visitante sempre tem um botão de pausa.' })
+      ]),
+      grp('Celular', [
+        px('heightMobile', 'Altura do espaço no celular', 200, 700, 10), pc('sizeMobile', 'Tamanho do emblema no celular', 40, 100),
+        fSegment(c, 'mobileOrder', 'Com texto, no celular', [['holo', 'Holograma primeiro'], ['content', 'Texto primeiro']], ch),
+        fSegment(c, 'mobileSlot', 'Lugar na seção, no celular', [['keep', 'Como no computador'], ['first', 'Primeiro'], ['last', 'Último']], ch),
+        h('p', { class: 'hint', text: 'Para esconder em um tipo de aparelho, use "Mostrar em", no grupo Avançado.' })
+      ]),
+      h('details', { class: 'opt-more' + (c.typo ? ' has-value' : '') }, [h('summary', { text: 'Tipografia do título' }), (function () {
+        var t = A.toggle('Tipografia própria', !!(c.typo && c.typo.title), 'Desligado, o título segue a tipografia do componente e da identidade visual.'), w = h('div');
+        function d2() { w.replaceChildren(c.typo && c.typo.title ? typoEditor(c.typo.title, ch, { noAnim: true }) : ''); }
+        t.input.addEventListener('change', function () { c.typo = t.input.checked ? { title: ts({ size: '2xl', weight: '800' }) } : null; ch(); d2(); });
+        d2(); return h('div', { class: 'stack' }, [t.el, w]);
+      })()]),
+      fText(c, 'alt', 'Descrição para leitores de tela', { max: 160 }, ch)
+    ];
+  }
   function cinemaForm(c, ch) {
     var box = h('div', { class: 'stack' });
     function draw() {
@@ -1232,6 +1281,7 @@
       case 'countdown': f.push(fText(c, 'title', 'Título', { max: 120, placeholder: 'Ex.: A oferta termina em' }, ch), fDate(c, 'until', 'Termina em', ch, 'Horário do seu computador.', true), fText(c, 'doneText', 'Texto depois que terminar (opcional)', { max: 120, hint: 'Vazio: o temporizador some.' }, ch)); break;
       case 'divider': f.push(fSegment(c, 'style', 'Tipo', [['line', 'Linha'], ['space', 'Espaço']], ch)); break;
       case 'cinema': f.push.apply(f, cinemaForm(c, ch)); break;
+      case 'hologram': f.push.apply(f, hologramForm(c, ch)); break;
       case 'headline': f.push.apply(f, headlineForm(c, ch)); break;
       case 'finishes': f.push.apply(f, finishesForm(c, ch)); break;
       case 'bento': f.push.apply(f, bentoForm(c, ch)); break;
@@ -1388,6 +1438,7 @@
      no painel. Tudo vai para uma cópia de trabalho salva sozinha; a loja só muda ao publicar.
      ====================================================================== */
   var THUMB = {
+    hologram: '<ellipse cx="60" cy="62" rx="26" ry="5" opacity=".35"/><path d="M60 10c6 8 4 14 10 18 6 4 12 2 16 8-6 2-10 6-12 12-4-4-8-4-12-2-1 4-1 9-2 12-1-3-1-8-2-12-4-2-8-2-12 2-2-6-6-10-12-12 4-6 10-4 16-8 6-4 4-10 10-18z" class="ac"/><rect x="14" y="30" width="4" height="20" rx="2" opacity=".4"/><rect x="102" y="26" width="4" height="26" rx="2" opacity=".4"/>',
     headline: '<rect x="12" y="14" width="26" height="4" rx="2" class="ac"/><rect x="12" y="24" width="72" height="12" rx="2"/><rect x="12" y="40" width="88" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".7"/><rect x="12" y="57" width="50" height="4" rx="2" opacity=".5"/>',
     cinema: '<rect x="8" y="10" width="104" height="52" rx="6" opacity=".35"/><rect x="16" y="24" width="40" height="7" rx="2"/><rect x="16" y="35" width="32" height="4" rx="2" opacity=".6"/><rect x="16" y="45" width="22" height="8" rx="4" class="ac"/><rect x="76" y="18" width="24" height="38" rx="5" opacity=".85"/>',
     finishes: '<g opacity=".9"><rect x="16" y="22" width="20" height="34" rx="4" transform="rotate(-10 26 56)"/><rect x="38" y="18" width="20" height="34" rx="4" transform="rotate(-3 48 52)"/><rect x="62" y="18" width="20" height="34" rx="4" transform="rotate(3 72 52)"/><rect x="84" y="22" width="20" height="34" rx="4" transform="rotate(10 94 56)"/></g><circle cx="26" cy="62" r="2" class="ac"/><circle cx="48" cy="60" r="2" class="ac"/><circle cx="72" cy="60" r="2" class="ac"/><circle cx="94" cy="62" r="2" class="ac"/>',
@@ -1420,6 +1471,7 @@
     popup: '<rect x="8" y="10" width="104" height="52" rx="3" opacity=".25"/><rect x="30" y="18" width="60" height="38" rx="4"/><rect x="40" y="44" width="22" height="7" rx="3.5" class="ac"/>'
   };
   var EXAMPLES = {
+    hologram: 'Ex.: o emblema girando ao lado de “O futuro nas suas mãos”.',
     heading: 'Ex.: “O iPhone 18 chegou.”', text: 'Ex.: um parágrafo sobre a loja.', description: 'Ex.: texto ao lado de um vídeo.', list: 'Ex.: o que vem na caixa.', specs: 'Ex.: tela, câmera, bateria.',
     benefits: 'Ex.: nota fiscal, garantia, entrega.', compare: 'Ex.: iPhone 17 × iPhone 18.', testimonials: 'Ex.: o que clientes disseram.', faq: 'Ex.: dúvidas sobre entrega.', shelf: 'Ex.: “Seminovos revisados”.',
     carousel: 'Ex.: três lançamentos em destaque.', grid: 'Ex.: todos os AirPods.', featured: 'Ex.: o produto do mês.', image: 'Ex.: foto da loja.', gallery: 'Ex.: fotos do aparelho.', mosaic: 'Ex.: cores do novo modelo.',

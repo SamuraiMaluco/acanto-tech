@@ -487,6 +487,30 @@ export const componentSchema = z.discriminatedUnion('type', [
     autoplay: z.boolean().default(true), loop: z.boolean().default(true), inView: z.boolean().default(true),
     height: z.enum(['md', 'lg', 'full']).default('lg')
   }),
+  /* Holograma 3D: o emblema original (geometria extraída do arquivo da marca, public/js/holo-emblem.js) girando em
+     WebGL com feixes, pulsos e partículas. Tudo são escolhas da lista ou números com limites: nenhum código, shader ou
+     arquivo 3D vindo do painel. 'model' já prevê outros modelos no futuro; hoje só existe o emblema. Fundo, espaço
+     interno, tipografia geral e visibilidade por aparelho vêm da Aparência comum a todos os componentes. Cor vazia
+     = cor da identidade visual (herança). */
+  c('hologram', {
+    model: z.enum(['emblem']).default('emblem'),
+    eyebrow: text(60).default(''), title: text(120).default(''), accent: text(120).default(''), text: text(600).default(''),
+    buttons: z.array(button).max(3).default([]),
+    typo: z.object({ title: typeStyleSchema.nullable().default(null) }).strict().nullable().default(null),
+    place: z.enum(['center', 'left', 'right']).default('center'),
+    mobileOrder: z.enum(['holo', 'content']).default('holo'),        // no celular: holograma antes ou depois do próprio texto
+    mobileSlot: z.enum(['keep', 'first', 'last']).default('keep'),   // no celular: lugar entre os outros itens da seção
+    color1: hexColor.or(z.literal('')).default(''), color2: hexColor.or(z.literal('')).default(''),
+    intensity: z.number().int().min(20).max(150).default(100), opacity: z.number().int().min(20).max(100).default(100),
+    size: z.number().int().min(40).max(100).default(78), sizeMobile: z.number().int().min(40).max(100).default(86),
+    height: z.number().int().min(240).max(900).default(460), heightMobile: z.number().int().min(200).max(700).default(340),
+    particles: z.number().int().min(0).max(100).default(35),
+    speed: z.number().int().min(0).max(100).default(30), direction: z.enum(['cw', 'ccw']).default('cw'),
+    tilt: z.number().int().min(-30).max(30).default(8), float: z.number().int().min(0).max(100).default(40),
+    beams: z.number().int().min(0).max(100).default(45), pulse: z.number().int().min(0).max(100).default(35),
+    play: z.enum(['inview', 'always']).default('inview'), interactive: z.boolean().default(true), animate: z.boolean().default(true),
+    alt: text(160).default('Emblema da Acanto Tech em holograma')
+  }),
   /* Galeria de acabamentos em leque: as cores cadastradas do produto, lado a lado. Cor esgotada não aparece e
      produto indisponível some; 'colors' vazio = todas as cores disponíveis; 'images' troca a foto de uma cor. */
   c('finishes', {
